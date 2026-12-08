@@ -19,7 +19,7 @@
 - `develop`은 기본 브랜치이자 개발·통합 브랜치다. 개발 환경에는 `develop`, 운영 환경에는 `main`을 배포한다.
 - 일반 작업은 `develop`에서 분기하고 `develop`을 대상으로 PR을 연다. 일반 PR은 Squash Merge, `develop`에서 `main`으로 가는 배포 PR은 Merge Commit을 사용한다.
 - 병합 전 작성자 외 팀원 한 명 이상이 승인하고, CI 통과와 리뷰 지적 해결을 확인한다. 일반 작업 브랜치는 병합 후 삭제한다. `develop`과 `main`의 직접 push, force push, 삭제는 금지한다. 긴급하게 `main`을 수정한 내용은 `develop`에도 반영한다.
-- GitHub Free의 Private 저장소에서는 필수 승인과 상태 검사를 강제할 수 없다. 병합하는 팀원이 PR 체크리스트에서 확인한다.
+- `main`과 `develop`에는 PR과 팀원 승인을 요구하는 브랜치 보호가 적용된다. GitHub Actions의 `Required CI`는 변경된 영역의 검사 결과를 모으며, 문서만 바뀐 PR에도 결과가 표시된다. 필수 상태 검사로 등록된 `Required CI`가 통과해야 병합할 수 있다.
 - 검토할 준비가 된 PR에 공식 Codex Code Review를 활용한다. Codex 리뷰 이후에도 팀원 승인과 CI 결과를 각각 확인한다.
 
 ## 구현과 검증
