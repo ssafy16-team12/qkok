@@ -5,6 +5,8 @@ on:
     branches: [develop, main]
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
+      - '.editorconfig'
+      - '.gitattributes'
       - 'frontend/**'
       - '.github/workflows/frontend-ci.yml'
 

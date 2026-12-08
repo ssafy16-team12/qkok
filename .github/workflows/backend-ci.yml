@@ -5,7 +5,10 @@ on:
     branches: [develop, main]
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
+      - '.editorconfig'
+      - '.gitattributes'
       - 'backend/**'
+      - 'compose.yml'
       - '.github/workflows/backend-ci.yml'
 
 permissions:
@@ -31,4 +34,15 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - run: ./gradlew --no-daemon build
+      - name: Build and verify local services
+        working-directory: .
+        run: |
+          export DB_PASSWORD="$(openssl rand -hex 16)"
+          export REDIS_PASSWORD="$(openssl rand -hex 16)"
+          export MINIO_ROOT_USER="ci-compose"
+          export MINIO_ROOT_PASSWORD="$(openssl rand -hex 16)"
+          export TEAM12_RUN_INFRA_TESTS=true
+          trap 'docker compose -f "$GITHUB_WORKSPACE/compose.yml" down -v' EXIT
+          docker compose up -d --wait --wait-timeout 90 postgres redis
+          cd backend
+          ./gradlew --no-daemon build
