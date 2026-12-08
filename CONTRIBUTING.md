@@ -1,5 +1,7 @@
 # 기여 안내
 
+저장소를 처음 받거나 프로젝트 보드 사용법을 확인하려면 [개발 시작 안내](docs/conventions/development-onboarding.md)를 읽습니다.
+
 ## 이슈와 작업 식별자
 
 1. [작업 요청 양식](.github/ISSUE_TEMPLATE/work.yml)에서 제목을 `[CHAT] 채팅 접수 구현` 형식으로 작성합니다. 관련 MVP 기능 ID, 구현 범위, 완료 조건과 검증 방법을 적습니다. 팀장과 합의한 작업 단위로 기능을 묶고, 확정된 담당자는 이슈의 `Assignees`에도 지정합니다.
@@ -22,24 +24,6 @@ git switch -c feat/CHAT-12-chat-ingestion
 ```
 
 작업 브랜치를 푸시한 뒤 GitHub에서 대상 브랜치가 `develop`인지 확인하고 PR을 엽니다. [PR 양식](.github/pull_request_template.md)에 작업 ID, 기능 명세 ID, 변경 내용과 테스트 결과를 적습니다. `Closes #12`에는 실제 이슈 번호를 사용합니다. `develop`에 병합되면 GitHub가 연결된 이슈를 닫습니다.
-
-## GitHub Projects 사용법
-
-[Team 12 - Development](https://github.com/orgs/ssafy16-team12/projects/1)는 팀 이슈의 담당자, 우선순위와 진행 상태를 확인하는 비공개 보드입니다. 작업 제목·범위·완료 조건은 카드 제목을 눌러 연결된 이슈에서 확인합니다.
-
-1. 저장소에서 작업 이슈를 만들면 보드에 자동 등록되고 상태는 `Backlog`로 시작합니다. 카드가 보이지 않으면 보드의 필터를 지운 뒤 다시 확인합니다. 누락된 이슈는 해당 이슈의 `Projects`에서 `Team 12 - Development`를 선택해 추가할 수 있습니다.
-2. 카드 제목을 누르면 상세 화면이 열립니다. 팀에서 확정한 담당자는 `Assignees`에서 지정합니다. 우선순위를 정했다면 오른쪽 `Projects → Team 12 - Development → Priority`에서 `P0`, `P1`, `P2` 중 합의한 값을 선택하고, 이슈의 `Labels`에도 같은 우선순위가 지정됐는지 확인합니다.
-3. 상태는 보드에서 카드를 옆 열로 끌어 옮기거나, 카드 상세 오른쪽의 `Projects → Team 12 - Development → Status`에서 변경합니다.
-
-| 상태 | 언제 사용하나요? |
-| --- | --- |
-| `Backlog` | 새로 등록됐거나 작업 순서를 정하는 중일 때 자동으로 여기에 들어갑니다. |
-| `To Do` | 팀이 이번에 진행하기로 정했으면 옮깁니다. |
-| `In Progress` | 담당자가 작업을 시작할 때 옮깁니다. 이슈에 PR을 연결하면 자동으로 이 상태가 됩니다. |
-| `In Review` | PR을 검토할 준비가 되면 담당자가 직접 옮기고 리뷰를 요청합니다. |
-| `Done` | `develop`에 병합하면 `Closes #이슈번호`로 연결된 이슈가 닫히고 보드의 카드도 자동으로 이동합니다. 카드를 직접 `Done`으로 옮겨도 이슈가 닫히므로 완료 조건을 충족한 뒤에만 옮깁니다. |
-
-[온보딩 이슈 #9](https://github.com/ssafy16-team12/team12-platform/issues/9)의 활동 기록에서 [PR #10](https://github.com/ssafy16-team12/team12-platform/pull/10) 연결로 카드가 `Backlog`에서 `In Progress`로 바뀐 예를 확인할 수 있습니다. [프로젝트 자동화 설정](https://github.com/orgs/ssafy16-team12/projects/1/workflows)
 
 ## 브랜치와 병합
 
