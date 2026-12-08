@@ -1,12 +1,50 @@
 # 로컬 개발 환경
 
-필요한 도구는 Java 21, Node.js 24와 Docker Compose입니다. 셸에서 `java -version`, `node --version`, `docker compose version`으로 확인합니다.
+## 준비
 
-1. 루트의 `.env.example`을 `.env`로 복사합니다. PostgreSQL, Redis, MinIO의 로컬 값을 채우세요. MinIO 사용자 이름은 3자 이상, 비밀번호는 8자 이상으로 설정합니다.
-2. 루트에서 `docker compose up --build -d`를 실행합니다. `docker compose ps`와 필요한 서비스의 로그로 기동을 확인합니다. 서비스 포트는 로컬에서만 접근할 수 있습니다.
-3. 백엔드를 실행할 셸에 `DB_PASSWORD`, `REDIS_PASSWORD`를 Compose와 같은 값으로 설정합니다. 기본 DB 이름·사용자 또는 호스트 포트를 바꿨다면 `DB_URL`, `DB_USERNAME`, `REDIS_PORT`를 맞춥니다.
-4. `backend/`에서 `SPRING_PROFILES_ACTIVE=api,local`, `FLYWAY_ENABLED=true`를 환경 변수로 설정한 후 `./gradlew bootRun`을 실행합니다. PowerShell에서는 `.\gradlew.bat bootRun`을 사용합니다. 다른 프로세스에서는 Flyway를 켜지 않습니다. API 상태는 `http://localhost:8080/actuator/health`에서 확인합니다.
-5. `frontend/`에서 `npm ci`와 `npm run dev`를 실행합니다.
+Java 21(JDK), Node.js 24와 Docker Compose를 준비합니다. Docker Desktop을 사용하면 엔진이 실행 중인지 확인합니다.
+
+```text
+java -version
+node --version
+docker compose version
+```
+
+저장소 루트에서 `.env.example`을 `.env`로 복사합니다. 최초 설정에 한해 PowerShell에서는 `Copy-Item .env.example .env`, Bash에서는 `cp .env.example .env`를 사용합니다. 이미 `.env`가 있으면 기존 파일을 사용합니다. `DB_PASSWORD`, `REDIS_PASSWORD`, `MINIO_ROOT_USER`, `MINIO_ROOT_PASSWORD`에 로컬 값을 설정하세요. MinIO 사용자 이름은 3자 이상, 비밀번호는 8자 이상입니다. `.env`는 개인 로컬 설정이며 Git에서 제외됩니다.
+
+## 인프라와 앱 실행
+
+1. 저장소 루트에서 아래 명령을 실행합니다. `docker compose ps`에서 PostgreSQL·Redis·MinIO가 모두 `healthy`인지 확인합니다. 상태가 아직 `starting`이면 잠시 후 다시 확인하고, 실패한 서비스는 `docker compose logs <서비스명>`으로 원인을 확인합니다.
+
+   ```bash
+   docker compose up --build -d
+   docker compose ps
+   ```
+
+2. 별도 터미널에서 API를 실행합니다. Spring Boot가 사용할 `DB_PASSWORD`와 `REDIS_PASSWORD`를 같은 터미널에 `.env`와 동일하게 설정합니다. 아래 PowerShell 명령의 입력창에 `.env`에 적은 두 값을 입력합니다. Bash에서는 `export 변수명='값'`으로 설정하고 `./gradlew bootRun`을 실행합니다.
+
+   ```powershell
+   $dbPassword = Read-Host 'DB_PASSWORD' -AsSecureString
+   $redisPassword = Read-Host 'REDIS_PASSWORD' -AsSecureString
+   $env:DB_PASSWORD = [System.Net.NetworkCredential]::new('', $dbPassword).Password
+   $env:REDIS_PASSWORD = [System.Net.NetworkCredential]::new('', $redisPassword).Password
+   $env:SPRING_PROFILES_ACTIVE = 'api,local'
+   $env:FLYWAY_ENABLED = 'true'
+   cd backend
+   .\gradlew.bat bootRun
+   ```
+
+   [API 상태 주소](http://localhost:8080/actuator/health)에서 `"status":"UP"`을 확인합니다. DB 이름·사용자나 호스트 포트를 바꾼 경우 앱의 `DB_URL`, `DB_USERNAME`, `REDIS_PORT`도 맞춥니다.
+
+3. 저장소 루트에서 새 터미널을 열어 프런트엔드를 실행합니다. 터미널에 표시된 `Local` 주소를 브라우저에서 열어 화면을 확인합니다. PowerShell에서는 `npm.cmd`로 같은 명령을 실행할 수 있습니다.
+
+   ```bash
+   cd frontend
+   npm ci
+   npm run dev
+   ```
+
+## 역할별 실행과 검사
 
 | 백엔드 역할 | `SPRING_PROFILES_ACTIVE` | 추가 환경 변수 |
 | --- | --- | --- |

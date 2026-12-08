@@ -1,18 +1,29 @@
 # 기여 안내
 
+저장소를 처음 받거나 프로젝트 보드 사용법을 확인하려면 [개발 시작 안내](docs/conventions/development-onboarding.md)를 읽습니다.
+
 ## 이슈와 작업 식별자
 
-- GitHub Issue에 관련 MVP 기능 ID, 구현 범위, 완료 조건과 담당자를 기록한다. 팀장이 합의한 업무 단위로 관련 기능 ID를 묶는다.
-- 이슈 제목은 `[CHAT] 채팅 접수 구현` 형식으로 작성한다. 실제 이슈 번호가 #12인 경우 작업 ID는 `CHAT-12`다. 기능명세서의 ID는 Issue와 PR에 별도 항목으로 적는다.
-- 도메인 접두사는 AUTH, ROOM, CHAT, QA, EVT, GIFT, NOTI, RESULT, FE, INFRA, COMMON, DOCS, TEST를 사용한다.
-- 작업 상태는 Backlog → To Do → In Progress → In Review → Done을 사용한다. 우선순위는 P0, P1, P2를 사용한다. `develop`에 병합된 이슈를 Done으로 옮긴다.
+1. [작업 요청 양식](.github/ISSUE_TEMPLATE/work.yml)에서 제목을 `[CHAT] 채팅 접수 구현` 형식으로 작성합니다. 관련 MVP 기능 ID, 구현 범위, 완료 조건과 검증 방법을 적습니다. 팀장과 합의한 작업 단위로 기능을 묶고, 확정된 담당자는 이슈의 `Assignees`에도 지정합니다.
+2. 이슈를 등록하면 작업 제목의 접두사에 따라 도메인 라벨이 자동으로 붙습니다. 팀에서 합의한 우선순위 라벨은 이슈의 `Labels`에서 지정합니다. 도메인은 `AUTH`, `ROOM`, `CHAT`, `QA`, `EVT`, `GIFT`, `NOTI`, `RESULT`, `FE`, `INFRA`, `COMMON`, `DOCS`, `TEST`를 사용합니다. 우선순위는 `P0`, `P1`, `P2`를 사용합니다. [저장소 라벨](https://github.com/ssafy16-team12/team12-platform/labels)
+3. 이슈를 등록하면 GitHub가 번호를 자동 발급합니다. 이슈 번호가 `#12`이면 작성자가 도메인과 번호를 합쳐 `CHAT-12`를 작업 ID로 씁니다. 이슈와 PR은 GitHub의 번호 순서를 공유하므로 PR을 열면 별도 번호를 받습니다. 기능명세서의 ID는 이슈와 PR의 관련 기능 항목에 적습니다.
 
 | 항목 | 예시 |
 | --- | --- |
 | 브랜치 | `feat/CHAT-12-chat-ingestion` |
 | 커밋 | `feat(chat): [CHAT-12] 채팅 접수 구현` |
 | 일반 PR 제목 | `[CHAT-12] 채팅 접수 구현` |
-| 이슈 종료 참조 | `Closes #12` |
+| PR 본문의 이슈 종료 참조 | `Closes #12` |
+
+처음 작업 브랜치를 만들 때는 로컬 `develop`을 최신 상태로 맞춥니다. 아래 이름의 `CHAT-12`를 자신의 작업 ID로 바꿉니다.
+
+```bash
+git switch develop
+git pull --ff-only origin develop
+git switch -c feat/CHAT-12-chat-ingestion
+```
+
+작업 브랜치를 푸시한 뒤 GitHub에서 대상 브랜치가 `develop`인지 확인하고 PR을 엽니다. [PR 양식](.github/pull_request_template.md)에 작업 ID, 기능 명세 ID, 변경 내용과 테스트 결과를 적습니다. `Closes #12`에는 실제 이슈 번호를 사용합니다. `Closes #번호` 한 건으로 연결한 저장소 내부 PR에는 이슈의 도메인·우선순위 라벨과 담당자가 자동으로 반영됩니다. PR의 `Labels`와 `Assignees`에서 결과를 확인합니다. `develop`에 병합되면 GitHub가 연결된 이슈를 닫습니다.
 
 ## 브랜치와 병합
 
