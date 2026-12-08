@@ -1,6 +1,6 @@
-# team12-platform
+# 큐콕 (QKok)
 
-SSAFY 16기 12팀의 공통 개발 저장소입니다.
+큐콕은 온라인 행사 참여자가 참여 코드로 입장해 채팅과 질문을 보내고 경품 이벤트에 참여할 수 있도록 SSAFY 16기 12팀이 개발 중인 서비스입니다.
 
 - [상세 SPEC](docs/requirements/SPEC.md)
 - [SPEC 요약](docs/requirements/SPEC_요약.md)
