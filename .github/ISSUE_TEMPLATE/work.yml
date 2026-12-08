@@ -1,0 +1,33 @@
+name: 작업 요청
+description: 구현, 수정, 검증, 문서 또는 개발 환경 작업
+title: "[도메인] 작업 제목"
+body:
+  - type: input
+    id: requirement-ids
+    attributes:
+      label: 관련 기능 명세 ID
+      description: 기능 명세 ID를 기입합니다. 관련 기능이 없으면 해당 없음을 기입합니다.
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: 구현 범위
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: 완료 조건과 검증 방법
+    validations:
+      required: true
+  - type: input
+    id: assignee
+    attributes:
+      label: 담당자
+      description: 팀에서 확정한 담당자를 Assignees에도 지정합니다.
+  - type: textarea
+    id: design
+    attributes:
+      label: 구현 전 확인 사항
+      description: 관련 설계, ADR, 미정 사항을 기록합니다.

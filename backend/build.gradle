@@ -1,0 +1,83 @@
+import java.security.MessageDigest
+import org.gradle.api.plugins.quality.Checkstyle
+
+plugins {
+    id 'java'
+    id 'checkstyle'
+    id 'org.springframework.boot' version '4.1.3'
+    id 'com.google.cloud.tools.jib' version '3.5.5'
+}
+
+group = 'com.team12'
+
+java {
+    toolchain.languageVersion = JavaLanguageVersion.of(21)
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    implementation platform('org.springframework.boot:spring-boot-dependencies:4.1.3')
+    implementation platform('org.springframework.ai:spring-ai-bom:2.0.3')
+    implementation 'org.springframework.ai:spring-ai-model'
+    implementation 'org.springframework.boot:spring-boot-starter-actuator'
+    implementation 'org.springframework.boot:spring-boot-starter-data-redis'
+    implementation 'org.springframework.boot:spring-boot-starter-flyway'
+    implementation 'org.springframework.boot:spring-boot-starter-jdbc'
+    implementation 'org.springframework.boot:spring-boot-starter-webmvc'
+    implementation 'org.springframework.boot:spring-boot-starter-websocket'
+    runtimeOnly 'org.flywaydb:flyway-database-postgresql'
+    runtimeOnly 'org.postgresql:postgresql'
+
+    testImplementation 'org.springframework.boot:spring-boot-starter-test'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}
+
+tasks.withType(Test).configureEach {
+    useJUnitPlatform()
+}
+
+def naverRules = layout.buildDirectory.file('checkstyle/naver-checkstyle-rules.xml')
+def rulesUrl = 'https://raw.githubusercontent.com/naver/hackday-conventions-java/' +
+    '40808b6a9360705c195c08936003217654e24d2d/rule-config/naver-checkstyle-rules.xml'
+def rulesSha = 'c9b0d8ea139709ef4b306639322440941a2ec66db771f73032b3732f527f71ef'
+
+tasks.register('prepareNaverCheckstyle') {
+    inputs.property('source', rulesUrl)
+    inputs.property('sha256', rulesSha)
+    outputs.file(naverRules)
+    doLast {
+        def connection = URI.create(rulesUrl).toURL().openConnection()
+        connection.connectTimeout = 10_000
+        connection.readTimeout = 10_000
+        byte[] rules = connection.inputStream.withCloseable { it.readAllBytes() }
+        if (MessageDigest.getInstance('SHA-256').digest(rules).encodeHex().toString() != rulesSha) {
+            throw new GradleException('Naver Checkstyle rules checksum mismatch')
+        }
+        def target = naverRules.get().asFile
+        target.parentFile.mkdirs()
+        target.bytes = rules
+    }
+}
+
+checkstyle {
+    toolVersion = '10.24.0'
+    maxWarnings = 0
+    configFile = naverRules.get().asFile
+    configProperties = [suppressionFile: file('config/checkstyle/suppressions.xml').absolutePath]
+}
+
+tasks.withType(Checkstyle).configureEach {
+    dependsOn tasks.named('prepareNaverCheckstyle')
+}
+
+jib {
+    from.image = 'eclipse-temurin:21-jre'
+    to.image = 'team12-platform:local'
+}
