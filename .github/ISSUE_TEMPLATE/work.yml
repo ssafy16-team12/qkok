@@ -12,7 +12,7 @@ body:
     id: requirement-ids
     attributes:
       label: 관련 기능 명세 ID
-      description: 기능 명세 ID를 기입합니다. 관련 기능이 없으면 해당 없음을 기입합니다.
+      description: 독립 기능 ID 하나를 기준으로 적고, 포함 요구사항의 ID가 있으면 함께 적습니다. 관련 기능이 없으면 해당 없음을 기입합니다.
     validations:
       required: true
   - type: textarea
@@ -25,6 +25,7 @@ body:
     id: acceptance
     attributes:
       label: 완료 조건과 검증 방법
+      description: 상위 기능과 포함 요구사항을 충족했는지 확인할 방법을 적습니다.
     validations:
       required: true
   - type: input
