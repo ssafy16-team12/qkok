@@ -1,0 +1,101 @@
+name: Pull Request CI
+
+on:
+  pull_request:
+    branches: [develop, main]
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-ci-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      backend: ${{ steps.paths.outputs.backend }}
+      frontend: ${{ steps.paths.outputs.frontend }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Detect affected areas
+        id: paths
+        shell: bash
+        run: |
+          changes_under() {
+            local output="$1"
+            shift
+            local status=0
+            git diff --quiet HEAD^1 HEAD -- "$@" || status=$?
+            case "$status" in
+              0) printf '%s=false\n' "$output" ;;
+              1) printf '%s=true\n' "$output" ;;
+              *) return "$status" ;;
+            esac
+          }
+
+          changes_under backend backend/ compose.yml infra/minio/ \
+            .editorconfig .gitattributes .github/workflows/backend-ci.yml \
+            .github/workflows/pr-ci.yml >> "$GITHUB_OUTPUT"
+          changes_under frontend frontend/ \
+            .editorconfig .gitattributes .github/workflows/frontend-ci.yml \
+            .github/workflows/pr-ci.yml >> "$GITHUB_OUTPUT"
+
+  backend:
+    needs: changes
+    if: ${{ needs.changes.outputs.backend == 'true' && vars.TEAM12_CI_ENABLED == 'true' }}
+    uses: ./.github/workflows/backend-ci.yml
+
+  frontend:
+    needs: changes
+    if: ${{ needs.changes.outputs.frontend == 'true' && vars.TEAM12_CI_ENABLED == 'true' }}
+    uses: ./.github/workflows/frontend-ci.yml
+
+  required-ci:
+    name: Required CI
+    needs: [changes, backend, frontend]
+    if: ${{ always() && !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Confirm all relevant checks passed
+        shell: bash
+        env:
+          CHANGES_RESULT: ${{ needs.changes.result }}
+          BACKEND_CHANGED: ${{ needs.changes.outputs.backend }}
+          BACKEND_RESULT: ${{ needs.backend.result }}
+          FRONTEND_CHANGED: ${{ needs.changes.outputs.frontend }}
+          FRONTEND_RESULT: ${{ needs.frontend.result }}
+          CI_ENABLED: ${{ vars.TEAM12_CI_ENABLED }}
+        run: |
+          if [[ "$CHANGES_RESULT" != success ]]; then
+            echo "::error::Could not detect the affected areas: $CHANGES_RESULT"
+            exit 1
+          fi
+
+          if [[ ( "$BACKEND_CHANGED" == true || "$FRONTEND_CHANGED" == true ) && "$CI_ENABLED" != true ]]; then
+            echo "::error::TEAM12_CI_ENABLED must be true for backend or frontend changes."
+            exit 1
+          fi
+
+          verify_check() {
+            local area="$1" changed="$2" result="$3"
+            case "$changed:$result" in
+              false:*) echo "$area: no relevant changes" ;;
+              true:success) echo "$area: passed" ;;
+              *)
+                echo "::error::$area check did not pass (affected: $changed, result: $result)."
+                return 1
+                ;;
+            esac
+          }
+
+          verify_check Backend "$BACKEND_CHANGED" "$BACKEND_RESULT"
+          verify_check Frontend "$FRONTEND_CHANGED" "$FRONTEND_RESULT"
