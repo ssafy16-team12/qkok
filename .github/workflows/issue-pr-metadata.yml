@@ -3,7 +3,7 @@ name: Issue and PR metadata
 on:
   issues:
     types: [opened, edited, assigned, labeled]
-  pull_request_target:
+  pull_request:
     branches: [develop]
     types: [opened, edited, reopened, ready_for_review]
 
@@ -70,7 +70,7 @@ jobs:
               }
             }
 
-            if (context.eventName === 'pull_request_target') {
+            if (context.eventName === 'pull_request') {
               const pr = context.payload.pull_request;
               const number = workIssueNumber(pr);
               if (!number) return;
