@@ -1,9 +1,11 @@
+import com.diffplug.gradle.spotless.SpotlessTask
 import java.security.MessageDigest
 import org.gradle.api.plugins.quality.Checkstyle
 
 plugins {
     id 'java'
     id 'checkstyle'
+    id 'com.diffplug.spotless' version '8.12.0'
     id 'org.springframework.boot' version '4.1.3'
     id 'com.google.cloud.tools.jib' version '3.5.5'
 }
@@ -43,28 +45,37 @@ tasks.withType(Test).configureEach {
     useJUnitPlatform()
 }
 
-def naverRules = layout.buildDirectory.file('checkstyle/naver-checkstyle-rules.xml')
-def rulesUrl = 'https://raw.githubusercontent.com/naver/hackday-conventions-java/' +
-    '40808b6a9360705c195c08936003217654e24d2d/rule-config/naver-checkstyle-rules.xml'
-def rulesSha = 'c9b0d8ea139709ef4b306639322440941a2ec66db771f73032b3732f527f71ef'
+def naverConfigUrl = 'https://raw.githubusercontent.com/naver/hackday-conventions-java/' +
+    '40808b6a9360705c195c08936003217654e24d2d/rule-config/'
 
-tasks.register('prepareNaverCheckstyle') {
-    inputs.property('source', rulesUrl)
-    inputs.property('sha256', rulesSha)
-    outputs.file(naverRules)
-    doLast {
-        def connection = URI.create(rulesUrl).toURL().openConnection()
-        connection.connectTimeout = 10_000
-        connection.readTimeout = 10_000
-        byte[] rules = connection.inputStream.withCloseable { it.readAllBytes() }
-        if (MessageDigest.getInstance('SHA-256').digest(rules).encodeHex().toString() != rulesSha) {
-            throw new GradleException('Naver Checkstyle rules checksum mismatch')
+def prepareNaverConfig = { taskName, fileName, sha256, outputFile ->
+    def source = naverConfigUrl + fileName
+    tasks.register(taskName) {
+        inputs.property('source', source)
+        inputs.property('sha256', sha256)
+        outputs.file(outputFile)
+        doLast {
+            def connection = URI.create(source).toURL().openConnection()
+            connection.connectTimeout = 10_000
+            connection.readTimeout = 10_000
+            byte[] content = connection.inputStream.withCloseable { it.readAllBytes() }
+            if (MessageDigest.getInstance('SHA-256').digest(content).encodeHex().toString() != sha256) {
+                throw new GradleException("Naver config checksum mismatch: ${fileName}")
+            }
+            def target = outputFile.get().asFile
+            target.parentFile.mkdirs()
+            target.bytes = content
         }
-        def target = naverRules.get().asFile
-        target.parentFile.mkdirs()
-        target.bytes = rules
     }
 }
+
+def naverRules = layout.buildDirectory.file('checkstyle/naver-checkstyle-rules.xml')
+def naverFormatter = layout.buildDirectory.file('spotless/naver-eclipse-formatter.xml')
+
+def prepareCheckstyle = prepareNaverConfig('prepareNaverCheckstyle', 'naver-checkstyle-rules.xml',
+    'c9b0d8ea139709ef4b306639322440941a2ec66db771f73032b3732f527f71ef', naverRules)
+def prepareFormatter = prepareNaverConfig('prepareNaverFormatter', 'naver-eclipse-formatter.xml',
+    'd9df28e2cb608b77dd4d7acea2c9a877c0cd822894381430ea18289bd3d3074a', naverFormatter)
 
 checkstyle {
     toolVersion = '10.24.0'
@@ -74,7 +85,19 @@ checkstyle {
 }
 
 tasks.withType(Checkstyle).configureEach {
-    dependsOn tasks.named('prepareNaverCheckstyle')
+    dependsOn prepareCheckstyle
+}
+
+spotless {
+    java {
+        eclipse().configFile(naverFormatter.get().asFile)
+        // Naver's import groups, with static imports first as required by its Checkstyle rules.
+        importOrder('#', 'java', 'javax', 'org', 'net', 'com', '', 'com.nhncorp', 'com.navercorp', 'com.naver')
+    }
+}
+
+tasks.withType(SpotlessTask).configureEach {
+    dependsOn prepareFormatter
 }
 
 jib {
