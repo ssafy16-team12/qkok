@@ -9,6 +9,7 @@ on:
       - '.gitattributes'
       - 'backend/**'
       - 'compose.yml'
+      - 'infra/minio/**'
       - '.github/workflows/backend-ci.yml'
 
 permissions:
@@ -22,7 +23,7 @@ jobs:
   backend-build:
     if: ${{ vars.TEAM12_CI_ENABLED == 'true' && !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 12
     defaults:
       run:
         working-directory: backend
@@ -30,6 +31,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+          fetch-depth: 2
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
@@ -46,3 +48,20 @@ jobs:
           docker compose up -d --wait --wait-timeout 90 postgres redis
           cd backend
           ./gradlew --no-daemon build
+
+      - name: Verify MinIO when its local configuration changes
+        working-directory: .
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          changes="$(git diff --name-only "$BASE_SHA" HEAD -- compose.yml infra/minio/)"
+          if [ -z "$changes" ]; then
+            exit 0
+          fi
+          export DB_PASSWORD="$(openssl rand -hex 16)"
+          export REDIS_PASSWORD="$(openssl rand -hex 16)"
+          export MINIO_ROOT_USER="ci-compose"
+          export MINIO_ROOT_PASSWORD="$(openssl rand -hex 16)"
+          trap 'docker compose -f "$GITHUB_WORKSPACE/compose.yml" down -v' EXIT
+          docker compose up --build -d --wait --wait-timeout 60 minio
+          curl --fail --silent --show-error http://127.0.0.1:9000/minio/health/live
