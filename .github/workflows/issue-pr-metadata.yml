@@ -1,0 +1,99 @@
+name: Issue and PR metadata
+
+on:
+  issues:
+    types: [opened, edited, assigned, labeled]
+  pull_request_target:
+    branches: [develop]
+    types: [opened, edited, reopened, ready_for_review]
+
+permissions:
+  issues: write
+  pull-requests: read
+
+jobs:
+  metadata:
+    if: ${{ github.event_name == 'issues' || github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # This workflow only updates GitHub metadata and never checks out PR code.
+      - uses: actions/github-script@v9
+        with:
+          script: |
+            const domains = new Set([
+              'AUTH', 'ROOM', 'CHAT', 'QA', 'EVT', 'GIFT', 'NOTI', 'RESULT',
+              'FE', 'INFRA', 'COMMON', 'DOCS', 'TEST'
+            ]);
+            const priorities = new Set(['P0', 'P1', 'P2']);
+            const repo = context.repo;
+            const fullName = repo.owner + '/' + repo.repo;
+
+            function workIssueNumber(pr) {
+              if (pr.base.ref !== 'develop' || pr.head.repo?.full_name !== fullName) return;
+              const numbers = new Set(
+                Array.from((pr.body ?? '').matchAll(/^Closes[ \t]+#([1-9]\d*)[ \t]*\r?$/gim),
+                  (match) => Number(match[1]))
+              );
+              if (numbers.size !== 1) return;
+              const [number] = numbers;
+              if (Number.isSafeInteger(number)) return number;
+            }
+
+            async function getIssue(number) {
+              try {
+                const { data } = await github.rest.issues.get({ ...repo, issue_number: number });
+                if (data.state === 'open' && !data.pull_request) return data;
+              } catch (error) {
+                if (error.status !== 404) throw error;
+              }
+            }
+
+            async function fillPullRequest(pr, issue) {
+              const existing = new Set(pr.labels.map((label) => label.name));
+              const hasPriority = [...existing].some((name) => priorities.has(name));
+              const issueLabels = issue.labels.map((label) => label.name);
+              const issuePriorities = issueLabels.filter((name) => priorities.has(name));
+              const labels = issueLabels.filter(
+                (name) => !existing.has(name) && (domains.has(name) ||
+                  (!hasPriority && issuePriorities.length === 1 && priorities.has(name)))
+              );
+              const assigned = new Set(pr.assignees.map((user) => user.login));
+              const assignees = issue.assignees.map((user) => user.login).filter(
+                (login) => !assigned.has(login)
+              );
+              if (labels.length) {
+                await github.rest.issues.addLabels({ ...repo, issue_number: pr.number, labels });
+              }
+              if (assignees.length) {
+                await github.rest.issues.addAssignees({ ...repo, issue_number: pr.number, assignees });
+              }
+            }
+
+            if (context.eventName === 'pull_request_target') {
+              const pr = context.payload.pull_request;
+              const number = workIssueNumber(pr);
+              if (!number) return;
+              const issue = await getIssue(number);
+              if (issue) await fillPullRequest(pr, issue);
+              return;
+            }
+
+            const issue = await getIssue(context.payload.issue.number);
+            if (!issue) return;
+            const domain = issue.title.match(/^\[([A-Z]+)\][ \t]/)?.[1];
+            if (domains.has(domain) && !issue.labels.some((label) => label.name === domain)) {
+              const { data } = await github.rest.issues.addLabels({
+                ...repo, issue_number: issue.number, labels: [domain]
+              });
+              issue.labels = data;
+            }
+
+            if (context.payload.action === 'opened') return;
+            for await (const { data: pulls } of github.paginate.iterator(github.rest.pulls.list, {
+              ...repo, state: 'open', base: 'develop', per_page: 100
+            })) {
+              for (const pr of pulls) {
+                if (workIssueNumber(pr) === issue.number) await fillPullRequest(pr, issue);
+              }
+            }
