@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        제목의 도메인과 같은 라벨을 Labels에서 지정하고, 팀에서 정한 우선순위(P0, P1, P2)를 추가합니다.
+        등록하면 제목의 도메인 라벨이 자동으로 붙습니다. 팀에서 정한 우선순위(P0, P1, P2)는 Labels에서 지정합니다.
         이슈 등록 후 GitHub가 발급한 번호를 도메인과 합쳐 작업 ID로 씁니다. 예를 들어 [CHAT] 이슈가 #12라면 CHAT-12입니다.
         [기여 안내](https://github.com/ssafy16-team12/team12-platform/blob/develop/CONTRIBUTING.md#이슈와-작업-식별자)
   - type: input
