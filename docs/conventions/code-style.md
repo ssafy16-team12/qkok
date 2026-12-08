@@ -16,10 +16,18 @@ npm run lint -- --fix
 
 포맷을 검사만 하려면 `npm run format:check`, 린트를 검사만 하려면 `npm run lint`를 실행합니다. Windows PowerShell에서는 `npm.cmd`로 같은 명령을 실행할 수 있습니다.
 
-Java는 `backend/`에서 Checkstyle을 실행합니다. Checkstyle은 위반 항목을 보고합니다.
+Java는 `backend/`에서 Spotless를 실행합니다. Spotless는 고정 커밋의 [네이버 Eclipse 포맷 설정](https://github.com/naver/hackday-conventions-java/blob/40808b6a9360705c195c08936003217654e24d2d/rule-config/naver-eclipse-formatter.xml)과 네이버 import 그룹 순서를 사용해 메인·테스트 Java 소스를 정리합니다.
 
 ```bash
-./gradlew checkstyleMain checkstyleTest
+./gradlew spotlessApply
+./gradlew spotlessCheck checkstyleMain checkstyleTest
 ```
 
-Windows PowerShell에서는 `.\gradlew.bat checkstyleMain checkstyleTest`를 실행합니다.
+Windows PowerShell에서는 다음 명령을 실행합니다.
+
+```powershell
+.\gradlew.bat spotlessApply
+.\gradlew.bat spotlessCheck checkstyleMain checkstyleTest
+```
+
+`spotlessApply`는 소스 파일을 수정합니다. 변경을 검토한 뒤 커밋합니다. `spotlessCheck`는 소스 파일을 그대로 두고 포맷을 검사합니다. Checkstyle은 이름, 코드 구조 등 규칙 위반을 보고하므로 결과에 맞춰 수정합니다. `build`와 백엔드 CI에서는 포맷과 Checkstyle을 함께 검사합니다.
