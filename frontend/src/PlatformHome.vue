@@ -1,5 +1,5 @@
 <template>
   <main>
-    <h1>team12-platform</h1>
+    <h1>큐콕 (QKok)</h1>
   </main>
 </template>
