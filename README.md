@@ -18,6 +18,8 @@ SSAFY 16기 12팀의 공통 개발 저장소입니다.
 ## 작업에 참고할 문서
 
 - [상세 SPEC](docs/requirements/SPEC.md)
+  - [6장 데이터 모델·ERD 기준](docs/requirements/SPEC.md#6-데이터-모델-postgresql)에는 팀 ERD를 반영한 PostgreSQL 테이블, 정합성 제약과 DDL이 있습니다.
+  - [8장 API 규약](docs/requirements/SPEC.md#8-api)에는 공통 규약, REST 엔드포인트와 WebSocket(STOMP) 메시지가 있습니다.
 - [SPEC 요약](docs/requirements/SPEC_요약.md)
 - [기능명세서](docs/requirements/기능명세서.md)
 - [검증표](docs/requirements/검증표.md)
@@ -25,7 +27,7 @@ SSAFY 16기 12팀의 공통 개발 저장소입니다.
 - [AI 협업 지침](AGENTS.md) · Claude Code는 [CLAUDE.md](CLAUDE.md)에서 같은 지침을 읽습니다. 새 세션에서 `/memory`로 확인할 수 있습니다.
 - [백엔드 개발 가이드](docs/conventions/backend-development-guide.md) · [코드 스타일과 검사](docs/conventions/code-style.md)
 
-`docs/api/`, `docs/erd/`, `docs/design/`, `docs/architecture/`는 설계 문서를 작성할 위치입니다. 백엔드의 빈 도메인 패키지와 `tests/`의 부하·E2E·AI 평가 디렉터리도 기능과 테스트를 추가할 위치입니다. 작업의 구현 범위와 완료 조건은 상세 SPEC, 기능명세서, 담당 이슈에서 확인합니다.
+API와 데이터 모델은 상세 SPEC의 해당 장부터 확인합니다. `docs/api/`, `docs/erd/`, `docs/design/`, `docs/architecture/`는 관련 작업에서 별도 설계 산출물이 필요할 때 사용하는 경로입니다. 백엔드의 빈 도메인 패키지와 `tests/`의 부하·E2E·AI 평가 디렉터리도 기능과 테스트를 추가할 위치입니다. 작업의 구현 범위와 완료 조건은 상세 SPEC, 기능명세서, 담당 이슈에서 확인합니다.
 
 | 항목 | 식별자 |
 | --- | --- |
