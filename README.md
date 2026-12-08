@@ -12,7 +12,7 @@ SSAFY 16기 12팀의 공통 개발 저장소입니다.
    cd team12-platform
    ```
 
-3. [개발 보드](https://github.com/orgs/ssafy16-team12/projects/1)에서 팀과 합의한 작업을 확인합니다. [기여 안내](CONTRIBUTING.md#이슈와-작업-식별자)에 따라 이슈를 작성하거나 담당 이슈를 사용합니다. 관련 [기능명세서](docs/requirements/기능명세서.md)의 ID와 완료 조건을 확인한 뒤 `develop`에서 작업 브랜치를 만듭니다.
+3. [GitHub Projects 사용법](CONTRIBUTING.md#github-projects-사용법)을 보고 개발 보드에서 팀과 합의한 작업을 확인합니다. [기여 안내](CONTRIBUTING.md#이슈와-작업-식별자)에 따라 이슈를 작성하거나 담당 이슈를 사용합니다. 관련 [기능명세서](docs/requirements/기능명세서.md)의 ID와 완료 조건을 확인한 뒤 `develop`에서 작업 브랜치를 만듭니다.
 4. 구현과 테스트를 마치면 `develop` 대상 PR을 열고 이슈 번호를 연결합니다. PR 검토부터 병합까지는 [기여 안내](CONTRIBUTING.md#브랜치와-병합)를 따릅니다.
 
 ## 작업에 참고할 문서
