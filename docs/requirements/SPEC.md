@@ -1,0 +1,1968 @@
+# 행사 참여 플랫폼 SPEC (v1.3 기반)
+
+방송 플랫폼에 독립적인 실시간 방송 참여 서비스(채팅 · AI 질문 응답 · 경품(선착순/랜덤) · 기프티콘 지급)의 통합 스펙이다. 팀 기획서(V1.0)와 맞췄다. 11/26 ~ 12/4 사이의 설계, ERD, 팀 회의 결정(ADR), 상세 설계를 이 문서 하나로 모았다.
+
+## 0. 문서 정보
+
+| 항목 | 내용 |
+| --- | --- |
+| 버전 | v1.3 (2026-12-04). v1.2 재검토(새 지적 9건, 부분 해결 10건)를 반영: 계열 조회, 재임베딩 수명, 종료 순서, 푸시 동시 발송, 수신자별 내용, 쿠폰 작업 잠금 시간, 종료 뒤 추첨, 알림 보관, 접수 결과 재조회. v1.2는 v1.1(구현용 세부 추가)에 구현 가능성 검토 22건을 반영: 분류기 임대 행 생성, 방 잠금 키 타입, 푸시 선점, 알림 수신자별 ID, 재임베딩, 같은 방 검증, 대표 질문 복구, 대체 경품 당첨자 제외, 종료 처리, 쿠폰 잠금 순서, 인증 라우팅, AI 기본 프로필 등 |
+| 기준 | 원본 v1.3(2026-12-04), 팀 결정 ADR-001~013(12/2 ERD, 12/4 아키텍처 회의), 12/7 확인 사항·실시간 채팅 전파 회의 및 12/8 기능명세 범위·쿠폰 재고 정책. ADR은 12장, 변경이력은 문서 하단 |
+| 함께 보는 문서 | [요약 SPEC](SPEC_요약.md), [기능명세서](기능명세서.md), [변경·누락 검증표](검증표.md) |
+| 표기 | **[MVP]** 이번 구현 범위 / **[추후 구현]** 정책과 참조 계약 보존 / **[확정]** 팀 결정 / **[추천]** 설계안 / **[가정]** 초기 추정값 / **[미정]·[범위 확인]** 후속 결정 필요 |
+
+
+---
+
+## 1. 개요
+
+### 1.1 서비스와 배경
+- **방송은 기존 플랫폼에서, 참여는 우리 서비스에서.** 유튜브 라이브, 치지직 같은 방송 플랫폼은 영상 송출과 시청만 맡고, 채팅 · 질의응답 · 경품 이벤트는 호스트가 전달한 참여 코드를 사용하는 별도 웹 페이지에서 진행한다. 특정 방송 플랫폼의 API에 의존하지 않는다.
+- **주요 대상:** 온라인 강연, 교육 설명회, 기술 세미나, 커뮤니티 행사.
+- 출발점: 라이브 방송에서 운영진이 정답자·선착순 참여자에게 기프티콘을 **손으로** 나눠 주는 과정(예: SSAFY 유튜브 라이브)을 자동화한다.
+- 네이버·올리브영 라이브 추첨에 대한 불신("정말 랜덤인가, 당첨자가 정말 받았나")에서 출발해, **당첨 결과와 지급·수령 상태를 투명하게** 보여 준다.
+- 라이브 Q&A에서 같은 질문이 여러 번 올라오는 문제를 **자동 질문 추출·묶기**와 **답변 시작 알림**으로 해결한다.
+
+### 1.2 목표
+1. 1만 명이 동시에 참여하는 방에서 선착순 시작 직후 3초의 몰림을 처리한다. 참가자를 접수 순서대로 판정하고 경품 정원과 유효 재고를 넘기지 않으며 중복 없이 당첨시킨다.
+2. 한 번 알린 당첨은 **어떤 장애에서도 취소되지 않는다.**
+3. 호스트가 채팅을 읽지 않아도 **질문이 묶여서** 보이고, 답변을 시작하면 그 질문을 한 사람 모두가 알림 대상이 된다.
+4. 당첨자는 쿠폰을 서비스 안에서 받고, 지급·수령 상태가 공개 현황판에 마스킹되어 보인다.
+
+### 1.3 비목표
+- 자체 영상 스트리밍, 외부 방송 플랫폼의 API·채팅 연동, 티켓 판매, 예약, 실물 배송, 기프티콘 구매·결제
+- 개인 알림 채널은 웹 푸시만 포함(12/7). 이메일 및 개인 WebSocket 알림 제외. 선착순 예약 시작, 채팅 선별 전파 및 호스트의 채팅 삭제·질문 군집 수동 병합·분리·이동·수정, LLM 대표 질문 요약, 별도 진행자 역할 제외.
+- 퀴즈·키워드 응모, 다른 경품 이벤트 간 재당첨 제한
+- 랜덤 추첨 공개 검증(drand, 응모자 해시 공개) — 12/1 제거
+- 접속 상태(온라인) 표시
+- "질문으로 보내기" 버튼 — 질문 여부는 서비스가 판별한다 (12/4)
+- 자체 AI 모델 운영 — 외부 API 호출 (ADR-011)
+
+### 1.4 팀과 일정
+- 3인 팀, 1인 주 10~15시간.
+- **최종 발표: 2026-12-24.**
+
+---
+
+## 2. 용어
+
+| 용어 | 뜻 |
+| --- | --- |
+| 방(행사, `chat_room`) | 방송(행사) 하나에 대응하는 참여 공간·채팅방. 동시에 최대 2개 |
+| 채팅 순번(`chat_seq`) | 방 안에서 Redis가 접수 순간 매기는 번호. "누가 먼저"의 기준 |
+| 접수 시각(`acceptedAt`) | 채팅 Lua 안에서 Redis `TIME`으로 찍은 시각. 선착순 시작 경계 판단에 사용 (DB `chat_messages.received_at`) |
+| Stream | Redis Stream `room:{r}:chat`. Chat Server 전파, Persister 저장, AI 분류가 별도로 읽는 채팅 버퍼 |
+| Persister | Stream을 순서대로 읽어 DB에 채팅을 묶음 저장하고, 같은 트랜잭션에서 선착순을 판정하는 워커 구성 요소. 방마다 하나 |
+| 전체 채팅 배치 전파 | 각 Chat Server가 자체 읽기 커서로 방 Stream을 읽어 정상 접수 채팅을 묶어 전달한다. 각 구독자 화면에는 자기 방 구독 승인 이후 접수된 채팅을 모두 표시한다. |
+| 펜싱 | DB `room_cursor` 조건부 UPDATE로 "지금 처리 권한이 있는 쪽만 커밋"되게 하는 장치 |
+| 경품(`giveaway`) | 선착순(`FIRST_COME`) 또는 랜덤(`RANDOM`). 정원 N = `capacity` |
+| 질문 그룹 | 같은 질문을 묶은 단위. 호스트는 그룹 단위로 답변을 시작한다 |
+| 답변 회차(`answer_session`) | 그룹에 대한 "답변 시작 ~ 완료" 한 번. 알림 중복 판단의 단위 |
+
+---
+
+## 3. 기능 요구사항
+
+기획서 8장 기준. 역할은 주최자(호스트) / 참여자.
+
+| ID | 영역 | 요구사항 | 상태 |
+| --- | --- | --- | --- |
+| 8.1 | 사용자·행사 | Google OAuth·JWT, 호스트·참여자 권한, 행사 생성·코드 입장·시작·종료와 입장 상태 복원 | [MVP]. Kakao·JWT 재발급·닉네임/행사 수정·QR·행사별 링크 공유는 [추후 구현]. JWT 세부 설계는 14장 |
+| 8.2 | 채팅 | Redis 도배 방지, 각 Chat Server의 독립 XREAD·전체 배치 전파, 방 구독 승인 이후 채팅 표시 | [MVP]. 지난 이력·클라이언트 자동 재접속·누락 채팅 보충은 [추후 구현]. 전파 및 서버 커서 설계는 16.10 |
+| 8.3 | 질문 추출 | 채팅에서 질문 자동 식별, 작성자 유지, 호스트 판별 실패·미분류 상태 표시 | [MVP]. 편입 전 후보 수동 판정은 [추후 구현] (8.2·16.6) |
+| 8.4 | 질문 그룹화 | 의미 기반 묶기, 최초 질문을 대표로 표시, 질문자 수, 완료 군집에 동일·유사한 새 질문은 신규 군집으로 생성 | [확정] |
+| 8.5 | 답변 관리 | 그룹별 답변 시작·완료와 구두 답변 상태 표시 | [MVP]. 선택적 텍스트 답변과 묶음 원문 펼치기는 [추후 구현] |
+| 8.6 | 답변 알림 | 회차 시작 시점 질문자에 답변 시작 Web Push, 회차별 중복 방지, 앱 내 본인 알림 내역·대상 연결 | [MVP]. 답변 중 늦게 편입된 질문자 추가 알림과 읽음 처리 [추후 구현] |
+| 8.7 | 경품 | 이름·정원, 선착순·랜덤, 재고 상한, 기존 화면의 경품 카드와 당첨 결과 | [MVP]. 개별 경품 취소·마감 묶음 개인 결과·호스트 랜덤 수동 추첨은 [추후 구현] |
+| 8.8 | 쿠폰 | 이미지와 직접 입력 코드 등록·중복 검증, 등록 화면 재고 확인, 허용 상태의 배정 전 삭제, 당첨·배정·알림의 원자적 처리, 본인 쿠폰 열기 | [MVP]. 배정 전 편집·지급 대기·재배정·무효·수동 지급·신고·썸네일은 [추후 구현] |
+| 8.9 | 수령 확인 | 당첨자 본인만 수령 확인, 확인 시각 기록, 지급 완료와 수령 확인 구분 | [확정] |
+| 8.10 | 공개 현황판 | 행사 참여자에게 마스킹된 당첨자·경품·지급·수령 상태를 종료 이후에도 기간 제한 없이 제공 | [MVP]. 수령률은 [추후 구현] |
+| 8.11 | 신뢰성 | 확정 결과 수정 제한과 상태 구분. 변경·취소 사유 이력은 별도 기능 | 결과 보호 [MVP]. 사유 이력은 [추후 구현]. 기존 status_history 테이블은 12/1 제거 |
+
+### 3.1 경품 규칙 [확정]
+- **선착순:** 호스트가 시작 버튼을 누르면 경품을 잠가 가용 재고를 확인한다. 0개면 시작을 거절하고 재고 부족을 표시한다. 시작 시 당첨 상한은 설정 정원과 해당 경품의 유효한 미배정 쿠폰 수 중 작은 값이다. 시작 이후의 유효 채팅을 순번으로 판정한다. 상한 도달 또는 가용 재고 소진 시 마감한다. 계정당 1회이며 모든 유효 채팅이 응모 수단이다.
+- **랜덤:** 마감 시점 이전까지 해당 행사에서 채팅을 1회 이상 접수한 고유 계정을 대상으로 한다. 추첨 시점의 설정 정원·후보 수·가용 쿠폰 수 중 가장 작은 수만큼 SecureRandom으로 선정해 쿠폰을 함께 배정한다. 후보 또는 재고가 0이면 당첨 없이 종료한다.
+- 시작한 경품은 설정을 바꿀 수 없다. 진행 중인 선착순의 쿠폰 추가·삭제를 차단한다. 행사 종료 시 준비·진행 중 경품의 신규 판정을 중단한다. 개별 경품 취소는 [추후 구현].
+- 다른 이벤트에서 재당첨할 수 있다. 호스트는 응모 대상에서 제외한다. 장애 대체 경품은 같은 이벤트의 남은 자리로 처리한다(10.1).
+- 쿠폰 등록은 **이미지 업로드 + 코드 직접 입력**으로 한다. 동일 코드를 중복 검증한다. 바코드 자동 인식은 필수 범위에서 제외한다(12/7).
+
+### 3.2 기프티콘 관리 규칙
+- [MVP] 호스트는 경품별로 이미지와 직접 입력 코드를 등록한다. 동일 코드는 두 번 등록되지 않는다. 경품 화면에서 수량·만료·배정 상태를 확인한다. 가용 재고는 해당 경품의 유효한 미배정 쿠폰이며, 만료가 지정된 경우 배정 시점에 만료되지 않아야 한다.
+- [MVP] 배정 전 AVAILABLE 쿠폰의 삭제와 S3 정리를 지원한다. 단 진행 중 선착순의 쿠폰 추가·삭제는 배정 여부와 관계없이 거절한다. 배정 완료 쿠폰의 수정·삭제는 허용하지 않는다.
+- [MVP] 가용 쿠폰 한 장과 함께만 당첨을 커밋한다. 쿠폰이 없으면 당첨 행과 당첨·지급 알림을 남기지 않는다. 배정된 쿠폰 원본을 본인에게 제공하고 수령을 확인할 수 있다.
+- [추후 구현] 배정 전 이미지 교체·만료일 수정, 썸네일, 지급 대기, 재고 추가의 순위순 배정과 재시도, 호스트 수동 지급, 호스트 VOID·대체 배정, 사용 불가 신고. 수동 지급 권한·대기 순서, 사유 기록 및 신고 처리 방식은 [미정]. 보관 정책에 따른 미배정 쿠폰의 VOID는 18장의 MVP 운영 처리다.
+
+### 3.3 공개 현황판 표시 규칙
+| 항목 | 규칙 |
+| --- | --- |
+| 볼 수 있는 사람 | 그 행사 참여자. 행사 종료 후에도 기간 제한 없이 조회 |
+| 당첨자 | 닉네임 앞 2글자 + `***` (예: `개발***`). 닉네임이 2글자 이하면 첫 글자 + `***` |
+| 경품 | 경품 이름 |
+| 지급 상태 | [MVP] 지급 완료(`ASSIGNED`, `CLAIMED`). `COUPON_PENDING` 지급 대기는 [추후 구현] |
+| 수령 상태 | [MVP] 수령 미확인(`ASSIGNED`), 수령 확인(`CLAIMED`). 지급 대기 상태의 표시 `-`는 [추후 구현] |
+| 요약 | [추후 구현] 수령률 = 수령 확인 ÷ 지급 완료. 지급 대기는 분모에서 제외 |
+| 공개하지 않는 것 | 기프티콘 원본 이미지·코드·바코드, 사용자 ID, 연락처 등 개인정보 |
+
+### 3.4 질문·알림 규칙 [확정]
+- 질문 여부는 서비스가 판별한다 (규칙 + 외부 LLM). 놓치지 않는 쪽(재현율) 우선.
+- 같은 질문은 임베딩 유사도로 묶는다. 기준은 **"하나의 답변으로 해결할 수 있는 질문끼리"**다. 잘못 묶지 않는 쪽(정밀도) 우선, 애매하면 새 그룹.
+- **실시간 군집 갱신의 뜻:** 새 질문이 들어올 때마다 기존 그룹에 넣거나 새 그룹을 만든다. 이미 만든 그룹을 주기적으로 다시 합치거나 나누지는 않는다(호스트가 보는 목록이 흔들리지 않게). 호스트의 군집 수동 병합·분리·이동·수정·제외·복원과, 이미 군집에 편입된 질문의 수동 문구 수정·제외·복원은 제외한다.
+- **대표 질문:** 최초 질문의 문구를 그대로 대표로 보여 준다. 묶음의 원본 질문 펼치기는 [추후 구현].
+- 호스트가 "답변하기(답변 시작)"를 누르면 시작 시점 그룹의 질문자에게 **답변 시작 알림**. 답변 완료는 상태에 반영하고 별도 알림은 보내지 않는다.
+- 알림 발송은 **Web Push만** 지원한다. 대상은 답변 시작·경품 당첨·기프티콘 지급 3종이다. Push 구독 여부와 독립적으로 앱의 본인 알림 목록을 제공한다. 답변 중 늦게 편입된 질문자는 현재 답변 상태를 내 질문에서 보며, 해당 시점의 별도 알림은 [추후 구현].
+- **휴대폰 알림의 조건:** 웹 푸시는 Android·PC 브라우저에서는 바로 받지만, **iOS는 16.4 이상에서 홈 화면에 추가한 웹 앱만** 받는다. 아이폰 참여자에게는 홈 화면 추가 안내가 필요하고, 발표·시연에서도 이 조건을 밝힌다.
+- 참여자는 **자기 질문**과 그 질문이 어느 그룹에 묶였는지, 답변 상태를 볼 수 있다.
+
+---
+
+## 4. 비기능 요구사항과 규모
+
+### 4.1 입력값 [확정, 12/1]
+| 항목 | 값 |
+| --- | --- |
+| 서비스 전체 동시 접속 | 2만 명 (상한) |
+| 동시 진행 방 | 최대 2개 |
+| 방당 동시 접속 | 최대 1만 명 |
+| 평상시 채팅 | 접속자 1%가 분당 1건 |
+| 선착순 시작 직후 | 접속자 절반이 3초 안에 채팅 |
+
+### 4.2 계산
+| 지표 | 값 |
+| --- | --- |
+| WebSocket 연결 | 2만 |
+| 평상시 쓰기 | 방당 1.7건/s, 전체 3.3건/s |
+| 버스트 쓰기 | **방당 1,667건/s × 3초**, 두 방 동시 최악 3,333건/s |
+| 메시지마다 전원 전송한다면 | 원문 용량 추정 약 3,300만 건/s(두 방 총 ~3,333건/s × 방당 1만 명), 약 53Gbps [가정]. 배치로 WebSocket 전송 횟수를 줄여도 전체 수신 채팅 건수는 같다. 실제 배치 크기·전송량은 부하 테스트에서 측정 |
+| 행사당 채팅 | 약 3.7만 행, 약 7.4MB |
+| 랜덤 대상 | 방당 최대 1만 명 |
+| **당첨 발표 직후 읽기 몰림** | 방 참여자 절반이 3초 안에 현황판·내 당첨을 조회한다고 가정하면 **방당 약 1,667건/s 읽기** [가정]. 대책 9.10 |
+
+### 4.3 품질 목표 [추천, 초기 목표. 부하 테스트 결과에 따라 조정]
+| 지표 | 목표 |
+| --- | --- |
+| 선착순 접수 → 당첨 커밋 | p99 ≤ 2초 |
+| 당첨 커밋 → 알림 전달 | ≤ 3초(초기 목표). 구독자의 Push 서비스 수락과 기기 수신을 구분해 관측 |
+| 랜덤 마감 → 추첨 가능(저장 완료) | p99 ≤ 3초 |
+| 질문: 규칙으로 확실한 질문의 호스트 화면 표시 | 저장 후 약 1초 |
+| 질문: 그룹 편입 | p95 ≤ 5초 |
+| 질문 판별 재현율 | ≥ 90% |
+| 그룹 편입 정밀도 | ≥ 95% |
+| 당첨 발표 직후 현황판 조회 | p99 ≤ 1초 [추천] |
+
+### 4.4 유실 허용 범위 [확정, ADR-005]
+- Redis가 도는 **기계가 죽을 때** 마지막 약 1초의 채팅 유실을 허용한다. 디스크가 밀리면 더 잃을 수 있고 보장된 상한은 없다 (Redis 공식 문서는 "1초 분량"이라고만 함).
+- **확정된 당첨, 알림, 쿠폰 배정은 잃지 않는다** (모두 DB 커밋).
+
+---
+
+## 5. 아키텍처
+
+### 5.1 구성도
+
+```
+                         브라우저 (참여자 / 호스트, 서비스 워커)
+                                     │ HTTPS / WSS
+                                     ▼
+                         Nginx (/ws → 채팅, /api/** → API)
+                ┌────────────────────┴────────────────────┐
+        앱 서버 × N (같은 이미지)                                  
+        ├─ 채팅 컨테이너 (profile: chat)   Lua 접수, 서버별 XREAD → 묶음 → WebSocket(STOMP)
+        └─ API 컨테이너  (profile: api)    REST, 호스트 작업, 쿠폰 업로드, 답변 시작
+                │                         │
+                ▼                         ▼
+        ┌──────────────── Redis (AOF everysec, noeviction) ────────────────┐
+        │ 채팅 Stream · 순번 · 중복 확인 · 도배 제한 · 임대                   │
+        │ 방 화면 상태 동기화의 Pub/Sub 사용은 별도 검토                       │
+        └──────────────────────────────────────────────────────────────────┘
+                ▲                         │
+                │ 저장 XREAD / 질문 분류 XREADGROUP
+                │ 채팅 전파와 별도
+        워커 × 1 (같은 이미지)
+        ├─ Persister        (profile: persister)   채팅 묶음 저장 + 선착순 판정
+        ├─ 질문 분류기      (profile: classifier)  규칙 → LLM 판별 → 임베딩·그룹화
+        └─ 푸시 발송기      (profile: push)        커밋된 알림 → 웹 푸시
+                │
+                ▼
+        PostgreSQL (원본, pgvector)        S3 (쿠폰 이미지, 비공개)
+        외부 API: LLM, 임베딩, 웹 푸시 서비스
+```
+
+**채팅 전파 경로**는 `Redis Stream → 각 Chat Server의 독립 XREAD → 채팅 묶음 → 해당 서버의 WebSocket 구독자`다. 저장·분류 워커의 처리 위치와 DB 커밋을 기다리지 않는다. 행사·경품·질문 군집의 실시간 화면 상태는 7.3의 별도 검토 범위다.
+
+### 5.2 구성 요소 역할
+
+| 구성 요소 | 하는 일 | 대수 | 상태 |
+| --- | --- | --- | --- |
+| Nginx | TLS 종료, WebSocket 업그레이드, 경로 기반 라우팅 | 1 | [확정] 선정 / 대수·설정 원문 설계 유지 |
+| 채팅 컨테이너 | WebSocket 연결·Lua 접수, 방 Stream 독립 `XREAD`, 자체 구독자에게 전체 채팅 배치 전송 | ⌈2만 ÷ 노드당 연결 한계⌉ + 1. 한계 1만 가정 시 3 | [확정] 분리·배치 전파 / [가정] 대수 / [미정] 전송·복구 세부 |
+| API 컨테이너 | REST 전부 (행사·경품·쿠폰·질문 그룹·알림 조회·구독) | 2 (가용성 최소) | [확정] 분리 / [추천] 대수 |
+| 워커 | Persister, 질문 분류기, 푸시 발송기 | **1** | [확정] ADR-010. 서버 분리·병렬화는 측정 후 재논의 |
+| Redis | 채팅 버퍼·순번·도배 방지·임대. 화면 상태 중계의 Pub/Sub 적용은 별도 검토 | 1 (t4g.small 2GB 가정) | [확정] Redis 사용 / [가정] 사양 |
+| PostgreSQL | 원본 데이터, pgvector | 1 | [확정] ADR-009 |
+| S3 | 쿠폰 이미지 (비공개, 서명 URL) | — | [확정] |
+
+### 5.3 배포 원칙 [확정, ADR-008·010]
+- **Spring Boot Docker 이미지는 하나.** API·Chat·Worker는 각각 컨테이너로 실행한다. `SPRING_PROFILES_ACTIVE`로 역할을 정한다 (`chat`, `api`, `persister`, `classifier`, `push`). 초기 Worker 하나에 Persister·분류기·푸시 발송기를 함께 실행한다.
+- 워커 컨테이너는 환경 변수 `SPRING_MAIN_WEB_APPLICATION_TYPE=none`으로 웹 서버를 끈다 (프로필 파일에 넣지 않음: 프로필을 합쳐 켤 때 앱 웹 서버까지 꺼지므로).
+- 채팅과 API를 나눈 이유: API 배포가 WebSocket 연결을 끊지 않고, 채팅 컨테이너만 따로 늘릴 수 있다.
+- 행사 중 핫픽스는 가능한 한 API 컨테이너만 배포한다. 선착순 진행 중에는 채팅 컨테이너를 배포하지 않는다(19장).
+
+### 5.4 기술 스택
+
+| 영역 | 선택 | 상태 |
+| --- | --- | --- |
+| 언어·프레임워크 | Java 21, Spring Boot (버전 미정: Spring AI 2.0.x ↔ Boot 4.0/4.1, 1.1 ↔ Boot 3.5) | [확정] Java / [미정] 버전 |
+| 실시간 | WebSocket + STOMP, Spring 메시지 브로커(노드별) | [확정] |
+| 메시지 버퍼 | Redis Stream | [확정] ADR-006 |
+| 채팅 전파 | Chat Server별 Redis Streams `XREAD` → WebSocket(STOMP) 배치 전송 | [확정] 채팅 전파 경로에는 Redis Pub/Sub·공유 Consumer Group 미사용 |
+| 화면 상태 동기화 | 질문 군집 갱신, 행사·경품 이벤트 및 당첨 결과 상태의 중계 방식 | [미정] Redis Pub/Sub 사용 여부 별도 검토(7.3) |
+| 로그인 인증 | JWT와 기본 만료 검증. 수명·보관·전달·폐기와 WS 전달·검증 세부는 구현 검토. 토큰 재발급과 Rotation은 추후 구현 | [확정] JWT |
+| DB | PostgreSQL + pgvector | [확정] ADR-009 |
+| AI | 외부 LLM·임베딩 API, Spring AI `ChatModel`·`EmbeddingModel`. 벡터 검색은 `JdbcTemplate` 직접 SQL | [확정] ADR-011 |
+| 평가 | Python 노트북 (운영과 같은 전처리·SQL) | [확정] |
+| 객체 저장소 | S3 (로컬 MinIO) | [확정] |
+| 웹 푸시 | VAPID + Java 웹 푸시 라이브러리 | [확정] 기능 / [미정] 라이브러리 |
+| 메시지 큐 | Kafka 초기 제외, 향후 필요 시 도입 검토 | [확정] 초기 범위(ADR-006) |
+| 프런트엔드 | Vue | [확정] |
+
+---
+
+## 6. 데이터 모델 (PostgreSQL)
+
+12/2 팀 ERD(MySQL 문법)를 기준으로, 12/4까지의 결정을 반영한 PostgreSQL 목표 스키마다. 타입은 PostgreSQL 기준(`BIGINT GENERATED ALWAYS AS IDENTITY`, `TIMESTAMPTZ`). "추가"는 12/2 ERD 이후 생긴 항목이다.
+
+### 6.1 테이블
+
+**users** (사용자)
+| 컬럼 | 타입 | 비고 |
+| --- | --- | --- |
+| id | BIGINT PK | |
+| provider | VARCHAR(20) | `GOOGLE`, `KAKAO` (CHECK) |
+| provider_subject | VARCHAR(255) | 업체가 준 사용자 ID |
+| nickname | VARCHAR(50) | |
+| created_at | TIMESTAMPTZ | |
+- UK `(provider, provider_subject)`
+
+**chat_rooms** (방, 행사)
+| 컬럼 | 타입 | 비고 |
+| --- | --- | --- |
+| id | BIGINT PK | |
+| host_id | BIGINT FK users | |
+| title | VARCHAR(200) | |
+| join_code | VARCHAR(20) UK | QR·참여 링크 |
+| status | VARCHAR(20) | `SCHEDULED`, `LIVE`, `ENDED` |
+| started_at, ended_at, created_at | TIMESTAMPTZ | |
+| embedding_profile | VARCHAR(50) | **추가.** 행사 중 임베딩 모델·설정 고정 |
+
+**chat_room_participants** (참여자) — PK `(chat_room_id, user_id)`, `joined_at`
+
+**chat_messages** (채팅)
+| 컬럼 | 타입 | 비고 |
+| --- | --- | --- |
+| id | BIGINT PK | |
+| chat_room_id | BIGINT FK | |
+| chat_seq | BIGINT | Redis 순번 |
+| user_id | BIGINT FK | |
+| content | VARCHAR(500) | |
+| received_at | TIMESTAMPTZ | 채팅 Lua의 접수 시각(`acceptedAt`) |
+| client_msg_id | VARCHAR(64) | **추가 [추천].** 재전송 중복 방지 |
+| created_at | TIMESTAMPTZ | 팀 ERD의 `create_at` 오타 수정 |
+- UK `(chat_room_id, chat_seq)` — **필수** (랜덤 대상 조회, 지난 채팅 조회, 저장 멱등)
+- UK `(chat_room_id, user_id, client_msg_id)` — **추가 [추천]**
+
+**room_cursor** (Persister 처리 위치) — **추가 [확정 구조]**
+| 컬럼 | 타입 | 비고 |
+| --- | --- | --- |
+| chat_room_id | BIGINT PK | 방 생성 때 `'0-0'`으로 함께 생성 |
+| last_stream_id | VARCHAR(40) | Stream ID. 조건부 UPDATE로 펜싱 |
+
+**giveaways** (경품)
+| 컬럼 | 타입 | 비고 |
+| --- | --- | --- |
+| id | BIGINT PK | |
+| chat_room_id | BIGINT FK | |
+| type | VARCHAR(20) | `FIRST_COME`, `RANDOM` |
+| prize_name | VARCHAR(100) | |
+| capacity | INT | 설정 정원, CHECK `> 0` |
+| winner_count | INT DEFAULT 0 | CHECK `BETWEEN 0 AND capacity`, 확정된 상한도 넘지 않음 |
+| opens_at | TIMESTAMPTZ NULL | 선착순 시작 버튼 처리 때 서버가 설정. 준비 중(`SCHEDULED`)에는 NULL |
+| status | VARCHAR(20) | `SCHEDULED`, `OPEN`, `PAUSED`, `CLOSED`, `DRAWN`, `CANCELLED` |
+| cutoff_seq | BIGINT NULL | 랜덤 전용, 마감 순간의 순번 |
+| effective_capacity | INT NULL | 상한 기록 [추천 이름]. 선착순 시작 또는 랜덤 추첨에서 고정. 결정 전 NULL. |
+| replaces_giveaway_id | BIGINT NULL | **추가 [추천].** 장애 뒤 남은 자리로 새로 연 경품이 이어받은 경품 |
+| ended_at, created_at | TIMESTAMPTZ | |
+
+**giveaway_entries** (경품별 응모자 명단) — PK `(giveaway_id, user_id)`. 랜덤 추첨 시 대상 스냅샷 보존 [확정]. 상세 컬럼은 6.3의 `pool_index`, `created_at` 기준.
+
+**giveaway_winners** (당첨자)
+| 컬럼 | 타입 | 비고 |
+| --- | --- | --- |
+| id | BIGINT PK | |
+| giveaway_id, user_id | BIGINT FK | |
+| win_rank | INT | 선착순: 당첨 순서 / 랜덤: 추첨 순서. CHECK `>= 1` |
+| status | VARCHAR(20) | [MVP] `ASSIGNED`, `CLAIMED`. `COUPON_PENDING`은 추후 호환 상태 |
+| filled_at, claimed_at | TIMESTAMPTZ | |
+- UK `(giveaway_id, win_rank)`, UK `(giveaway_id, user_id)` (계정당 1회)
+- 당첨 시 INSERT (사전 슬롯 없음, ADR-004)
+
+**coupons** (쿠폰)
+| 컬럼 | 타입 | 비고 |
+| --- | --- | --- |
+| id | BIGINT PK | |
+| giveaway_id | BIGINT FK | |
+| winner_id | BIGINT NULL FK giveaway_winners, UK | |
+| code | CHAR(64) NOT NULL UK | 직접 입력한 코드의 SHA-256 (중복 등록 방지). 코드 전처리 및 원문 보관·표시 필요 여부 [미정] |
+| image_key | VARCHAR(255) | S3 비공개 키 (UUID) |
+| status | VARCHAR(20) | `AVAILABLE`, `ASSIGNED`, `VOID`. CHECK로 상태와 `winner_id` 일치 |
+| assigned_at, created_at, expires_at | TIMESTAMPTZ | |
+
+**question_groups** (질문 그룹)
+| 컬럼 | 타입 | 비고 |
+| --- | --- | --- |
+| id | BIGINT PK | |
+| chat_room_id | BIGINT FK | |
+| representative_text | VARCHAR(500) | |
+| representative_question_id | BIGINT | **추가.** 대표 질문 고정 |
+| asker_count | INT | 유효 질문의 고유 질문자 수. 방 잠금 안에서 재계산 |
+| status | VARCHAR(20) | `OPEN`, `ANSWERING`, `ANSWERED` |
+| answer_started_at, answered_at | TIMESTAMPTZ | |
+
+**questions** (질문) — 9.7 질문 추출·묶기 설계 반영
+| 컬럼 | 타입 | 비고 |
+| --- | --- | --- |
+| id | BIGINT PK | |
+| chat_room_id, chat_message_id (UK), user_id | BIGINT | |
+| group_id | BIGINT NULL | |
+| stage | VARCHAR(20) | **추가.** `CANDIDATE`, `PENDING_EMBED`, `GROUPED`, `REJECTED`, `UNVERIFIED`, `FAILED` |
+| source | VARCHAR(10) | **추가.** `RULE`, `LLM` |
+| attempts, next_attempt_at, lease_until, claim_token, last_error_code | | **추가.** 작업 상태 |
+| content_version | INT | **추가.** 판정 결과 반영 시 이전 작업의 늦은 쓰기 방지 |
+| embedding | VECTOR(d) NULL | **추가.** d는 모델 결정 후 (≤ 2,000) |
+| embedding_profile | VARCHAR(50) | **추가** |
+| match_similarity, match_detail (JSONB) | | **추가.** 기존 `confidence`(0~1 CHECK) 삭제 |
+| joined_at | TIMESTAMPTZ | **추가 [추천].** 질문 편입 시각 |
+
+**answer_sessions** (답변 회차) — **추가.** `id`, `group_id`, `started_at`, `ended_at`. 그룹당 진행 중 회차 1개 [추천]
+
+**classifier_room_lease** — **추가.** `chat_room_id`, `stage`, `lease_until`, `owner`, (세대 번호 [추천])
+
+**notifications** (알림, 개인 알림 큐의 원본)
+| 컬럼 | 타입 | 비고 |
+| --- | --- | --- |
+| id | BIGINT PK | |
+| user_id, event_id | BIGINT FK | |
+| type | VARCHAR(20) | `ANSWER_STARTED`, `WON`, `COUPON_ASSIGNED` |
+| ref_id | BIGINT | 당첨: `giveaway_winners.id`. 지급: `coupons.id`. 답변 시작: `question_groups.id` |
+| answer_session_id | BIGINT NULL | **추가.** 답변 관련 알림 |
+| created_at, read_at | TIMESTAMPTZ | |
+| due_at | TIMESTAMPTZ | 푸시 발송 예정 시각. 생성 시각부터 대상 |
+| push_status, push_attempts | | `PENDING`, `SENT`, `FAILED`, `SKIPPED`(구독 없음) |
+- 중복 방지: 답변 알림 UK `(user_id, answer_session_id, type)`, 당첨·지급 알림 UK `(user_id, type, ref_id)`
+
+**push_subscriptions** — **추가 (ADR-013).** `id`, `user_id`, `endpoint` (UK), `p256dh`, `auth`, `created_at`, `last_success_at`
+
+### 6.2 정합성을 지키는 제약
+
+| 지켜야 할 것 | 장치 |
+| --- | --- |
+| 정원·재고 초과 금지 | 경품 행 잠금, 등록·유효·미배정 재고 선택과 쿠폰 배정·당첨을 같은 트랜잭션으로 처리. `winner_count`는 설정 정원과 확정 상한 이하 |
+| 같은 사람 중복 당첨 금지 | UK `(giveaway_id, user_id)` |
+| 같은 쿠폰 두 번 배정 금지 | UK `coupons.winner_id`, CHECK 상태 일치 |
+| 같은 코드 중복 등록 금지 | UK `coupons.code` (직접 입력한 코드 해시) |
+| 채팅 순번 중복 금지 | UK `(chat_room_id, chat_seq)` |
+| 재전송 중복 | Redis 중복 확인 키 + UK `(chat_room_id, user_id, client_msg_id)` |
+| 처리자 둘의 동시 커밋 | `room_cursor` 조건부 UPDATE (펜싱) |
+| 알림 중복 | `notifications` UK |
+| 질문 중복 | UK `questions.chat_message_id` |
+
+### 6.3 DDL (PostgreSQL 16 + pgvector) [추천, 6.1을 실행 가능한 형태로]
+
+마이그레이션 도구(Flyway)의 첫 스크립트로 그대로 쓸 수 있게 적었다. 6.1과 다르면 이 DDL이 기준이다. 벡터 차원 `1536`은 임베딩 모델을 정하면 바꾼다(2,000 이하).
+
+```sql
+CREATE EXTENSION IF NOT EXISTS vector;
+
+-- ---------------------------------------------------------------- users, rooms
+CREATE TABLE users (
+    id               BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    provider         VARCHAR(20)  NOT NULL CHECK (provider IN ('GOOGLE', 'KAKAO')),
+    provider_subject VARCHAR(255) NOT NULL,
+    nickname         VARCHAR(50)  NOT NULL,
+    created_at       TIMESTAMPTZ  NOT NULL DEFAULT now(),
+    UNIQUE (provider, provider_subject)
+);
+
+CREATE TABLE chat_rooms (
+    id                BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    host_id           BIGINT       NOT NULL REFERENCES users (id),
+    title             VARCHAR(200) NOT NULL,
+    join_code         VARCHAR(20)  NOT NULL UNIQUE,
+    status            VARCHAR(20)  NOT NULL DEFAULT 'SCHEDULED'
+                      CHECK (status IN ('SCHEDULED', 'LIVE', 'ENDED')),
+    embedding_profile VARCHAR(50)  NOT NULL,          -- fixed for the whole event
+    end_stream_id     VARCHAR(40),                    -- last stream id when chat intake was closed (16.11)
+    started_at        TIMESTAMPTZ,
+    ended_at          TIMESTAMPTZ,
+    created_at        TIMESTAMPTZ  NOT NULL DEFAULT now()
+);
+
+-- room ownership is stored in chat_rooms.host_id; only host and participant roles
+CREATE TABLE chat_room_participants (
+    chat_room_id BIGINT      NOT NULL REFERENCES chat_rooms (id),
+    user_id      BIGINT      NOT NULL REFERENCES users (id),
+    joined_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (chat_room_id, user_id)
+);
+
+-- ---------------------------------------------------------------- chat
+CREATE TABLE chat_messages (
+    id            BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    chat_room_id  BIGINT       NOT NULL REFERENCES chat_rooms (id),
+    chat_seq      BIGINT       NOT NULL,              -- issued by Redis INCR
+    user_id       BIGINT       NOT NULL REFERENCES users (id),
+    content       VARCHAR(500) NOT NULL,
+    client_msg_id VARCHAR(64)  NOT NULL,
+    received_at   TIMESTAMPTZ  NOT NULL,              -- acceptedAt from Redis TIME
+    created_at    TIMESTAMPTZ  NOT NULL DEFAULT now(),
+    UNIQUE (chat_room_id, chat_seq),
+    UNIQUE (chat_room_id, user_id, client_msg_id)
+);
+
+CREATE TABLE room_cursor (                            -- Persister position, fencing
+    chat_room_id   BIGINT      PRIMARY KEY REFERENCES chat_rooms (id),
+    last_stream_id VARCHAR(40) NOT NULL DEFAULT '0-0',
+    updated_at     TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- ---------------------------------------------------------------- giveaways
+CREATE TABLE giveaways (
+    id                   BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    chat_room_id         BIGINT       NOT NULL REFERENCES chat_rooms (id),
+    type                 VARCHAR(20)  NOT NULL CHECK (type IN ('FIRST_COME', 'RANDOM')),
+    prize_name           VARCHAR(100) NOT NULL,
+    capacity             INT          NOT NULL CHECK (capacity > 0),
+    winner_count         INT          NOT NULL DEFAULT 0,
+    effective_capacity   INT,                         -- fixed on start (FIRST_COME) or draw (RANDOM)
+    opens_at             TIMESTAMPTZ,
+    status               VARCHAR(20)  NOT NULL
+                         CHECK (status IN ('SCHEDULED', 'OPEN', 'CLOSED', 'DRAWN', 'CANCELLED')),
+    cutoff_seq           BIGINT,                      -- RANDOM: room seq at close
+    cutoff_stream_id     VARCHAR(40),                 -- RANDOM: stream position at close (watermark)
+    replaces_giveaway_id BIGINT REFERENCES giveaways (id),
+    lineage_id           BIGINT,                      -- root of a replacement chain; NULL means "this row itself"
+    ended_at             TIMESTAMPTZ,
+    created_at           TIMESTAMPTZ  NOT NULL DEFAULT now(),
+    CHECK (winner_count BETWEEN 0 AND capacity),
+    CHECK (effective_capacity IS NULL OR (effective_capacity BETWEEN 0 AND capacity AND winner_count <= effective_capacity)),
+    CHECK (type <> 'FIRST_COME' OR status IN ('SCHEDULED', 'CANCELLED') OR opens_at IS NOT NULL),
+    CHECK (type <> 'FIRST_COME' OR status <> 'SCHEDULED' OR opens_at IS NULL)
+);
+-- at most one prepared/open first-come giveaway per room (keeps judging unambiguous)
+CREATE UNIQUE INDEX uk_giveaways_one_active_first_come
+    ON giveaways (chat_room_id) WHERE type = 'FIRST_COME' AND status IN ('SCHEDULED', 'OPEN');
+
+CREATE TABLE giveaway_entries (                       -- RANDOM: frozen pool snapshot at draw
+    giveaway_id BIGINT      NOT NULL REFERENCES giveaways (id),
+    user_id     BIGINT      NOT NULL REFERENCES users (id),
+    pool_index  INT         NOT NULL,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (giveaway_id, user_id),
+    UNIQUE (giveaway_id, pool_index)
+);
+
+CREATE TABLE giveaway_winners (
+    id          BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    giveaway_id BIGINT      NOT NULL REFERENCES giveaways (id),
+    user_id     BIGINT      NOT NULL REFERENCES users (id),
+    win_rank    INT         NOT NULL CHECK (win_rank >= 1),
+    status      VARCHAR(20) NOT NULL    -- MVP INSERT uses ASSIGNED in the award+coupon transaction
+                CHECK (status IN ('COUPON_PENDING', 'ASSIGNED', 'CLAIMED')),
+    filled_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+    claimed_at  TIMESTAMPTZ,
+    UNIQUE (giveaway_id, win_rank),
+    UNIQUE (giveaway_id, user_id),
+    CHECK ((status = 'CLAIMED') = (claimed_at IS NOT NULL))
+);
+
+CREATE TABLE coupons (
+    id               BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    giveaway_id      BIGINT       NOT NULL REFERENCES giveaways (id),
+    winner_id        BIGINT UNIQUE REFERENCES giveaway_winners (id),
+    voided_winner_id BIGINT REFERENCES giveaway_winners (id),  -- who held it when voided
+    code             CHAR(64)     NOT NULL UNIQUE,   -- SHA-256 of the manually entered code
+    image_key        VARCHAR(255) NOT NULL,           -- private S3 key (UUID)
+    status           VARCHAR(20)  NOT NULL DEFAULT 'AVAILABLE'
+                     CHECK (status IN ('AVAILABLE', 'ASSIGNED', 'VOID')),
+    void_reason      VARCHAR(200),
+    assigned_at      TIMESTAMPTZ,
+    expires_at       TIMESTAMPTZ,
+    created_at       TIMESTAMPTZ  NOT NULL DEFAULT now(),
+    CHECK ((status = 'AVAILABLE' AND winner_id IS NULL)
+        OR (status = 'ASSIGNED'  AND winner_id IS NOT NULL)
+        OR (status = 'VOID'      AND winner_id IS NULL))
+);
+CREATE INDEX idx_coupons_pick ON coupons (giveaway_id, status, id);
+
+-- ---------------------------------------------------------------- questions
+CREATE TABLE question_groups (
+    id                         BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    chat_room_id               BIGINT       NOT NULL REFERENCES chat_rooms (id),
+    representative_text        VARCHAR(500) NOT NULL,
+    representative_question_id BIGINT,                -- FK added below (circular)
+    asker_count                INT          NOT NULL DEFAULT 0,
+    status                     VARCHAR(20)  NOT NULL DEFAULT 'OPEN'
+                               CHECK (status IN ('OPEN', 'ANSWERING', 'ANSWERED')),
+    answer_started_at          TIMESTAMPTZ,
+    answered_at                TIMESTAMPTZ,
+    text_answer                TEXT,                  -- optional written answer (8.5)
+    created_at                 TIMESTAMPTZ  NOT NULL DEFAULT now()
+);
+CREATE INDEX idx_question_groups_room ON question_groups (chat_room_id, status);
+
+CREATE TABLE questions (
+    id                BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    chat_room_id      BIGINT       NOT NULL REFERENCES chat_rooms (id),
+    chat_message_id   BIGINT       NOT NULL UNIQUE REFERENCES chat_messages (id),
+    user_id           BIGINT       NOT NULL REFERENCES users (id),
+    group_id          BIGINT       REFERENCES question_groups (id),
+    stage             VARCHAR(20)  NOT NULL
+                      CHECK (stage IN ('CANDIDATE', 'PENDING_EMBED', 'GROUPED',
+                                       'REJECTED', 'UNVERIFIED', 'FAILED')),
+    source            VARCHAR(10)  NOT NULL CHECK (source IN ('RULE', 'LLM')),
+    attempts          INT          NOT NULL DEFAULT 0,
+    next_attempt_at   TIMESTAMPTZ  NOT NULL DEFAULT now(),
+    lease_until       TIMESTAMPTZ,
+    claim_token       UUID,
+    last_error_code   VARCHAR(50),
+    content_version   INT          NOT NULL DEFAULT 1,
+    embedding         vector(1536),
+    embedding_profile VARCHAR(50),
+    embedding_version INT,                            -- content_version the vector was built from
+    match_similarity  REAL,
+    match_detail      JSONB,
+    joined_at         TIMESTAMPTZ,                    -- when it entered its current group
+    created_at        TIMESTAMPTZ  NOT NULL DEFAULT now(),
+    CHECK ((stage = 'GROUPED') = (group_id IS NOT NULL))
+);
+CREATE INDEX idx_questions_queue ON questions (chat_room_id, stage, next_attempt_at);
+CREATE INDEX idx_questions_room  ON questions (chat_room_id);
+CREATE INDEX idx_questions_group ON questions (group_id, user_id);
+CREATE INDEX idx_questions_user  ON questions (user_id, chat_room_id);
+
+ALTER TABLE question_groups
+    ADD CONSTRAINT fk_groups_representative
+    FOREIGN KEY (representative_question_id) REFERENCES questions (id)
+    DEFERRABLE INITIALLY DEFERRED;
+
+CREATE TABLE answer_sessions (
+    id         BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    group_id   BIGINT      NOT NULL REFERENCES question_groups (id),
+    started_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    ended_at   TIMESTAMPTZ
+);
+CREATE UNIQUE INDEX uk_answer_sessions_one_active ON answer_sessions (group_id) WHERE ended_at IS NULL;
+
+CREATE TABLE classifier_room_lease (
+    chat_room_id BIGINT       NOT NULL REFERENCES chat_rooms (id),
+    stage        VARCHAR(10)  NOT NULL CHECK (stage IN ('LLM', 'EMBED')),
+    owner        VARCHAR(100),
+    generation   BIGINT       NOT NULL DEFAULT 0,     -- bumped on every takeover (fencing)
+    lease_until  TIMESTAMPTZ  NOT NULL DEFAULT 'epoch',
+    PRIMARY KEY (chat_room_id, stage)
+);
+
+-- ---------------------------------------------------------------- notifications, push
+CREATE TABLE notifications (
+    id                BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    user_id           BIGINT      NOT NULL REFERENCES users (id),
+    event_id          BIGINT      NOT NULL REFERENCES chat_rooms (id),
+    type              VARCHAR(20) NOT NULL CHECK (type IN ('ANSWER_STARTED', 'WON', 'COUPON_ASSIGNED')),
+    ref_id            BIGINT      NOT NULL,           -- WON: winner, COUPON_ASSIGNED: coupon, ANSWER_STARTED: group
+    answer_session_id BIGINT      REFERENCES answer_sessions (id),
+    payload           JSONB       NOT NULL,
+    created_at        TIMESTAMPTZ NOT NULL DEFAULT now(),
+    read_at           TIMESTAMPTZ,
+    due_at            TIMESTAMPTZ NOT NULL DEFAULT now(),
+    push_status       VARCHAR(10) NOT NULL DEFAULT 'PENDING'
+                      CHECK (push_status IN ('PENDING', 'SENT', 'FAILED', 'SKIPPED')),
+    push_attempts     INT         NOT NULL DEFAULT 0,
+    push_claim_token  UUID,                           -- dispatcher claim (16.9)
+    push_lease_until  TIMESTAMPTZ,
+    CHECK (type <> 'ANSWER_STARTED' OR answer_session_id IS NOT NULL)
+);
+CREATE UNIQUE INDEX uk_notifications_session
+    ON notifications (user_id, answer_session_id, type) WHERE answer_session_id IS NOT NULL;
+CREATE UNIQUE INDEX uk_notifications_ref
+    ON notifications (user_id, type, ref_id) WHERE answer_session_id IS NULL;
+CREATE INDEX idx_notifications_user ON notifications (user_id, created_at DESC);
+CREATE INDEX idx_notifications_push_due
+    ON notifications (due_at) WHERE push_status = 'PENDING';
+CREATE INDEX idx_notifications_event ON notifications (event_id);
+
+CREATE TABLE push_subscriptions (
+    id              BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    user_id         BIGINT      NOT NULL REFERENCES users (id),
+    endpoint        TEXT        NOT NULL UNIQUE,
+    p256dh          VARCHAR(200) NOT NULL,
+    auth            VARCHAR(100) NOT NULL,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+    last_success_at TIMESTAMPTZ
+);
+CREATE INDEX idx_push_subscriptions_user ON push_subscriptions (user_id);
+```
+
+**6.1 대비 바뀐 점 (구현을 위해 정한 것, 모두 [추천])**
+- 주최자는 `chat_rooms.host_id`, 참여자는 `chat_room_participants`로 확인한다. 별도 진행자용 테이블은 제외한다.
+- `giveaways.status`에서 `PAUSED` 삭제: 장애 런북은 "닫고 새 경품"으로 바뀌어 쓰지 않는다.
+- `giveaways.cutoff_stream_id` 추가: 랜덤 마감의 저장 완료 판단(워터마크)에 쓴다 (16.4).
+- 방마다 진행 중인 선착순은 **하나만** (부분 유니크 인덱스). 한 채팅이 어느 경품의 응모인지 모호하지 않게 하기 위해서다. 랜덤은 여러 개 동시에 가능.
+- `giveaway_entries`는 **랜덤 추첨 순간의 대상 스냅샷**으로 쓴다. 채팅을 나중에 지워도 추첨 근거가 남는다 (18장).
+- `coupons.voided_winner_id`, `void_reason` 추가: 배정된 쿠폰을 무효 처리해도 누구 것이었는지 남긴다.
+- `questions.stage`에 `UNVERIFIED` 추가: LLM 판별이 3회 실패한 후보(호스트에게만 보임).
+- `questions.embedding_version`: 벡터를 생성한 내용 버전을 기록하고 같은 버전·같은 프로필의 벡터만 검색에 사용한다.
+- `classifier_room_lease.generation`: 넘겨받을 때마다 올려서, 늦게 돌아온 이전 작업자를 막는다.
+- `notifications.payload`: 알림 목록에 보여 줄 내용(경품 이름, 대표 문구 등).
+- `question_groups.text_answer` 추가: 선택 텍스트 답변(8.5)을 저장한다.
+- `giveaways.lineage_id` 추가(v1.2): 장애 뒤 같은 이벤트의 남은 자리로 새로 연 대체 경품임을 표시한다. 대체 계열 안에서 기존 당첨자는 남은 자리로 중복 당첨되지 않는다(16.3). 다른 경품 이벤트는 재당첨 가능하다.
+- 대표 문구는 최초 질문을 사용한다. 대표 문구 수동 편집 컬럼은 제외한다.
+- `chat_rooms.end_stream_id` 추가 (v1.3): 행사를 끝낼 때 채팅 접수를 막은 순간의 Stream 위치. 정리 워커가 여기까지 저장됐는지 보고 Stream을 지운다 (16.11).
+- `notifications.push_claim_token`, `push_lease_until` 추가 (v1.2): 푸시 발송기가 가져간 알림을 다른 발송기가 다시 가져가지 않게 한다 (16.9).
+- 방 잠금(advisory lock) 키는 **방 ID 하나(BIGINT)**다: `pg_advisory_xact_lock(:roomId::bigint)`. 이 서비스에서 advisory lock은 이 용도 하나만 쓴다. (`(1001, roomId)` 두 인자 형태는 `(integer, integer)`라 BIGINT 방 ID와 맞지 않아 쓰지 않는다.)
+
+### 6.4 상태 전이 [추천]
+
+**chat_rooms**
+| 지금 | 동작 | 다음 | 누가 |
+| --- | --- | --- | --- |
+| `SCHEDULED` | 시작 | `LIVE` | 호스트 |
+| `LIVE` | 종료 | `ENDED` | 호스트 |
+- 채팅은 `LIVE`에서만 받는다. 새 입장은 `SCHEDULED`, `LIVE`에서만 가능하고, 이미 입장한 사람은 `ENDED` 뒤에도 다시 들어와 볼 수 있다.
+- `ENDED` 뒤에 할 수 있는 일은 15장 "행사 종료 뒤" 표를 따른다 (마감된 랜덤 추첨·확정 쿠폰 조회·수령 확인은 계속 가능. 재배정·호스트 무효는 추후 구현).
+
+**giveaways (선착순)**
+| 지금 | 동작 | 다음 | 누가 |
+| --- | --- | --- | --- |
+| (생성) | 경품 이름·정원 지정 | `SCHEDULED`(시작 전 준비, 예약 아님) | 호스트 |
+| `SCHEDULED` | Redis 접수 경계 및 유효 재고 상한 기록. 유효 재고 0이면 거절하고 상태 유지 | `OPEN` 또는 `SCHEDULED` | 호스트 |
+| `OPEN` | `winner_count = effective_capacity` 또는 유효 재고 소진 | `CLOSED` | Persister |
+| `SCHEDULED`, `OPEN` | 행사 종료 시 신규 판정 중단·확정 당첨 보존. 경품 단독 취소 [추후 구현] | `CANCELLED` | 행사 종료 API 또는 호스트(추후) |
+| `OPEN` | Redis 장애 런북 | `CLOSED` (+ 남은 자리로 새 경품) | 운영자 |
+- `OPEN`에서 **`acceptedAt ≥ opens_at`**인 유효 채팅을 접수 순번 순으로 판정한다. `SCHEDULED`는 판정하지 않는다.
+- 시작 전 준비 상태에서만 설정할 수 있다. 버튼으로 시작한 뒤 설정 변경은 허용하지 않는다.
+- 대체 경품(`replaces_giveaway_id`가 있는 경품)은 원래 경품의 `lineage_id`를 이어받는다.
+
+**giveaways (랜덤)**
+| 지금 | 동작 | 다음 | 누가 |
+| --- | --- | --- | --- |
+| (생성) | 경품 생성 | `OPEN` | 호스트 |
+| `OPEN` | 마감 (`cutoff_seq`, `cutoff_stream_id` 기록) | `CLOSED` | 호스트 |
+| `CLOSED` | 저장 완료 확인 후 가용 재고까지 제한해 추첨 | `DRAWN` | Worker 자동. 호스트 API 수동 요청은 [추후 구현] (16.4) |
+| `OPEN` | 행사 종료로 신규 진행 중단. 호스트 개별 취소는 [추후 구현] | `CANCELLED` | 행사 종료 API 또는 호스트(추후) |
+| `CLOSED` | Redis 장애 뒤 마감 무효 (추첨 전에만) | `OPEN` (`cutoff_*` 지움) → 공지 후 다시 마감 | 운영자 (16.12) |
+
+**giveaway_winners**
+| 지금 | 동작 | 다음 |
+| --- | --- | --- |
+| (당첨) | 유효 쿠폰을 함께 배정한 경우에만 당첨 생성 | `ASSIGNED` |
+| `COUPON_PENDING` | [추후 구현] 쿠폰 등록·재배정 | `ASSIGNED` |
+| `ASSIGNED` | 당첨자 본인 수령 확인 | `CLAIMED` |
+| `ASSIGNED` | [추후 구현] 호스트가 쿠폰 무효 | `COUPON_PENDING` → 즉시 재배정 시도 |
+
+**coupons**
+| 지금 | 동작 | 다음 |
+| --- | --- | --- |
+| (등록) | 이미지 업로드 + 코드 입력·중복 검증 | `AVAILABLE` |
+| `AVAILABLE` | 배정 | `ASSIGNED` |
+| `AVAILABLE` | 삭제 [MVP, 진행 중 선착순 제외]. 이미지·만료일 수정은 [추후 구현] | `AVAILABLE` / (행과 S3 삭제) |
+| `AVAILABLE`, `ASSIGNED` | [추후 구현] 호스트 무효 처리. [MVP] 18장 보관 기간 만료 시 미배정 쿠폰의 시스템 VOID | `VOID` (`winner_id` → `voided_winner_id`: 호스트 처리 시) |
+- `CLAIMED`된 당첨의 쿠폰은 무효 처리할 수 없다 (이미 받았음).
+
+**question_groups**
+| 지금 | 동작 | 다음 |
+| --- | --- | --- |
+| (생성) | 새 질문이 어느 그룹에도 맞지 않음 | `OPEN` |
+| `OPEN`, `ANSWERED` | 답변 시작 (새 `answer_sessions`) | `ANSWERING` |
+| `ANSWERING` | 답변 완료 (회차 종료) | `ANSWERED` |
+- 군집의 수동 제외·복원과 군집에 이미 편입된 질문의 수동 편집·제외·복원은 구현 범위에서 제외한다.
+- 대표는 최초 질문이다.
+
+**questions.stage**
+| 지금 | 동작 | 다음 |
+| --- | --- | --- |
+| (규칙 판별) | 확실한 질문 | `PENDING_EMBED` (`source = RULE`) |
+| (규칙 판별) | 애매함 | `CANDIDATE` |
+| `CANDIDATE` | LLM Y / N | `PENDING_EMBED` (`source = LLM`) / `REJECTED` |
+| `CANDIDATE` | LLM 3회 실패 | `UNVERIFIED`(호스트에게만 보임) |
+| `UNVERIFIED` | 호스트가 질문으로 인정 / 아님 [추후 구현] | `PENDING_EMBED` / `REJECTED` |
+| `PENDING_EMBED` | 임베딩 후 편입 | `GROUPED` |
+| `PENDING_EMBED` | 임베딩 5회 실패 | `FAILED` (묶이지 않은 질문으로 보임) |
+
+- **군집에 편입되기 전 `UNVERIFIED` 후보의 수동 판정을 채택하는 경우:** 같은 트랜잭션에서 `content_version + 1`, `claim_token = NULL`, `lease_until = NULL`, `attempts = 0`, `next_attempt_at = now()`, `last_error_code = NULL`을 적용한다. 이전 외부 호출의 결과는 반영하지 않는다.
+- 단계가 넘어갈 때(`CANDIDATE → PENDING_EMBED` 등) `attempts = 0`, `next_attempt_at = now()`, `claim_token`, `lease_until`을 초기화한다. 재시도 한도는 단계마다 따로 센다.
+
+**notifications.push_status**
+| 지금 | 동작 | 다음 |
+| --- | --- | --- |
+| (생성) | `ANSWER_STARTED`, `WON`, `COUPON_ASSIGNED` | `PENDING`(`due_at = now()`) |
+| `PENDING` | 발송 성공 / 구독 없음 | `SENT` / `SKIPPED` |
+| `PENDING` | 발송 3회 실패 | `FAILED` |
+
+---
+
+## 7. Redis 설계
+
+### 7.1 원칙 [확정]
+1. PostgreSQL이 원본(Source of Truth)이다. 아직 DB에 저장되지 않은 채팅은 Redis에만 있을 수 있으며 일부 유실을 허용한다(ADR-005).
+2. Redis는 캐시도 아니다. `maxmemory-policy noeviction`.
+3. 채팅 Lua가 함께 쓰는 키는 모두 방 해시 태그 `{r}` 아래에 둔다 (나중에 Cluster로 가도 Lua 수정 불필요).
+4. 판정 상태(응모자, 당첨자, 남은 자리, 마감 표시)는 Redis에 두지 않는다 (ADR-012).
+5. 방 채팅 Stream을 Chat Server·Persister·AI가 각각 읽는다. Chat Server끼리는 커서와 Consumer Group을 공유하지 않으며 전파는 DB 저장 완료를 기다리지 않는다. 세 경로의 역할과 정리 조건은 7.2·16.11을 따른다.
+
+
+### 7.2 키 [확정]
+
+| Key | 자료구조 | 저장 내용 | 만료 | 예상 용량 (방 1개) |
+| --- | --- | --- | --- | ---: |
+| `room:{roomId}:seq` | String | 마지막 발급 순번 (정수) | 행사 뒤 삭제 | 1KB 미만 |
+| `room:{roomId}:chat` | Stream | 전파·저장·분류가 읽는 채팅: `seq, userId, nickname, text, clientMsgId, acceptedAt` | 기존 10초 정리 주기 참고. 각 소비자의 처리 위치를 고려한 안전 범위에서 `XTRIM MINID`(16.11) | 약 8MB(원문 버스트 10초 지연 기준). Chat Server 지연을 포함해 재측정 [가정] |
+| `room:{roomId}:dedup:{userId}:{clientMsgId}` | String | 처음 접수 결과 `"<seq>:<acceptedAt 마이크로초>"` | 600초 | 약 1MB |
+| `room:{roomId}:ended` | String | 행사 종료 표시 (`"1"`). 있으면 채팅 Lua가 접수를 거절 | 행사 종료 뒤 7일 | 1KB 미만 |
+| `room:{roomId}:ratelimit:{userId}` | String | 시간 창 안 채팅 수 (고정 창 [추천]) | 창 길이 (예: 5초) | 약 1MB |
+| `room:{roomId}:lease:persister` | String | 저장 담당 워커 ID | 3초, 1초마다 연장 | 1KB 미만 |
+| 컨슈머 그룹 `classifier` | (Stream 내부) | 분류기 읽은 위치, 처리 중 목록 | — | — |
+| **합계** | | | | 기존 약 12MB/40MB 추정에는 로그인 세션과 ticker가 포함됨. 제거 후 용량은 전체 전파 부하 테스트에서 다시 측정 [가정] |
+
+| 경로 | 읽기 방식 | 진행 위치 |
+| --- | --- | --- |
+| 채팅 전파 | 방별 Stream을 각 Chat Server가 직접 `XREAD`. 정상 접수된 채팅 전체를 각 서버가 읽음 | 각 Chat Server의 방별 독립 읽기 커서. 초기·저장·복구·정리 반영 기준 및 추가 Redis 키 필요 여부 [구현 검토] |
+| 채팅 저장·선착순 판정 | 방마다 하나의 Persister가 `XREAD` | PostgreSQL `room_cursor.last_stream_id`. 저장·판정과 같은 트랜잭션에서 갱신 |
+| AI 분류 | `XREADGROUP`으로 Consumer Group `classifier` 읽기 | 그룹의 `last-delivered-id` 및 PEL. DB 저장 확인·기존 `XACK` 규칙 유지 |
+
+
+### 7.3 Redis Pub/Sub 적용 범위
+- **채팅 전파 [확정].** Redis Pub/Sub 채널을 거치지 않는다. 각 Chat Server가 방 Stream에서 직접 읽어 자체 WebSocket 구독자에게 전달한다(9.2).
+- **실시간 화면 상태 동기화 [미정].** 질문 군집 갱신, 행사 시작·종료, 경품 생성·시작·마감·추첨, 당첨 결과 상태를 화면에 동기화하는 요구는 유지한다. 기존 API·Persister·추첨 Worker의 방 상태 이벤트와 Chat Server의 Redis 채널 구독 → 브라우저 STOMP 전달 구조는 Pub/Sub 채택 시의 참고안이다. Pub/Sub 사용 여부와 채널 계약은 별도 검토한다(8.3).
+- DB 변경에 따른 화면 상태는 커밋 뒤 전달한다. 개인 알림은 DB 커밋 뒤 Web Push 발송기로 전달한다(9.9). 같은 호스트·참여자의 채팅 접수 응답은 8.3을 따른다. `ENTRY_RESULT(CLOSED)`의 개인 UI 전달 방식은 범위 확인 항목(9.4)이다.
+
+### 7.4 채팅 Lua (원자 실행) [확정]
+1. `GET room:{r}:dedup:<u>:<clientMsgId>` → 있으면 처음 접수 결과를 돌려주고 끝 (종료 직후의 재전송도 원래 결과를 받는다)
+1-1. `EXISTS room:{r}:ended` → 있으면 거절 (행사 종료 뒤 늦게 온 새 채팅이 순번·Stream을 다시 만들지 않게)
+2. 도배 제한 확인 (`room:{r}:ratelimit:<u>`) → 넘으면 거절
+3. `INCR room:{r}:seq`
+4. `XADD room:{r}:chat` (`acceptedAt` = `TIME`)
+5. `SET room:{r}:dedup:<u>:<clientMsgId> "<seq>:<acceptedAt>" EX 600`
+
+전체 코드는 16.1.
+
+### 7.5 설정 [확정]
+`appendonly yes`, `appendfsync everysec`, `no-appendfsync-on-rewrite no`, `maxmemory-policy noeviction`, `maxmemory` ≈ 인스턴스 메모리의 50% (AOF 재작성 fork 여유), `/data`를 EBS에 마운트, 메모리 70% 알람.
+
+### 7.6 넣지 않은 것
+선착순 판정 키·응모자 Sorted Set, 랜덤 명단(`chatters`, `pool`)·사용자별 `first_chat_seq`, 마감 표시(`closed`), 접속자(`online`), 웹 푸시 대기열, 지난 채팅 캐시, 초기 Kafka.
+
+---
+
+## 8. API
+
+### 8.1 공통 규약 [추천]
+
+| 항목 | 규칙 |
+| --- | --- |
+| 형식 | JSON (UTF-8). 시각은 ISO-8601 UTC (`2026-12-24T10:00:00.123Z`). ID는 숫자 |
+| 인증 | Google OAuth 후 JWT 발급·검증 및 만료 거절 [확정]. 별도 재발급과 Kakao [추후 구현]. 토큰 수명·저장·전달·폐기와 OAuth 상태 저장은 설계 검토. Rotation은 재발급 구현에서 검토 |
+| CSRF | [미정] JWT 전달 방식에 맞게 정한다. 기존 세션 쿠키용 설계(`CookieCsrfTokenRepository`, `XSRF-TOKEN`, `X-XSRF-TOKEN`, `GET /api/csrf` 및 STOMP `CONNECT` 적용)는 쿠키 기반 방식 검토 시 참고 |
+| 라우팅 | Nginx 경로 규칙: `/ws` → 채팅 컨테이너. `/api/**`, `/oauth2/**`, `/login/oauth2/**`와 그 밖(웹 화면 정적 파일) → API 컨테이너. 웹 화면(SPA)은 API 컨테이너가 정적 파일로 함께 서빙한다 [추천] |
+| 시각 | Redis 내부의 `acceptedAt`은 epoch 마이크로초 문자열이고, API·STOMP로 나갈 때는 ISO-8601로 바꾼다 |
+| 권한 | 15장 표. 권한이 없으면 403 |
+| 페이지 | 커서 방식: `?before={id 또는 seq}&limit={기본 50, 최대 100}`. 응답 `{items, nextBefore}` |
+| 멱등 | 같은 요청을 다시 보내도 결과가 같아야 하는 API는 표에 "멱등" 표시. 상태가 이미 목표 상태면 200과 현재 상태를 돌려준다 |
+| 오류 응답 | `{"code": "GIVEAWAY_NOT_OPEN", "message": "사람이 읽는 설명"}` + 아래 상태 코드 |
+
+**오류 코드**
+| HTTP | code | 언제 |
+| --- | --- | --- |
+| 400 | `VALIDATION_FAILED` | 필드 형식·길이 오류 (`message`에 필드 이름) |
+| 401 | `UNAUTHENTICATED` | 로그인 안 함 |
+| 403 | `FORBIDDEN` | 역할 권한 없음 |
+| 403 | `NOT_JOINED` | 행사에 입장하지 않음 |
+| 404 | `NOT_FOUND` | 대상 없음 또는 볼 권한 없음 (존재 여부를 숨김) |
+| 409 | `INVALID_STATE` | 지금 상태에서 할 수 없는 동작 (예: `LIVE` 아닌 행사 시작, 배정된 쿠폰 삭제) |
+| 409 | `ACTIVE_FIRST_COME_EXISTS` | 방에 진행 중 선착순이 이미 있음 |
+| 409 | `DUPLICATE_COUPON` | 같은 입력 코드가 이미 등록됨 |
+| 413 | `FILE_TOO_LARGE` | 쿠폰 이미지 5MB 초과 [가정] |
+| 429 | `RATE_LIMITED` | 요청 과다 |
+| 503 | `DRAW_NOT_READY` | 랜덤 마감 뒤 저장 대기 중 (재시도 가능, `Retry-After`) |
+
+### 8.2 REST 엔드포인트 (API 컨테이너)
+
+**인증·사용자**
+| 메서드 · 경로 | 권한 | 요청 | 응답 / 비고 |
+| --- | --- | --- | --- |
+| GET /oauth2/authorization/{google\|kakao} | 누구나 | — | Spring Security OAuth2. Google [MVP], Kakao [추후 구현]. 최초 계정의 공급자 기본 닉네임이 없으면 기본 닉네임을 부여 |
+| GET /api/me | 로그인 | — | `{id, nickname, provider}` [추천 조회 경로]. 로그인 상태 복원에 필요한 응답을 재사용할 수 있음(AUTH-02) |
+| **[추후 구현 AUTH-09]** PATCH /api/me | 로그인 | `{nickname}` (2~20자) | `{id, nickname}` |
+| POST /api/logout | 로그인 | — | 로그아웃. 토큰 무효화·갱신 수단 폐기 등 세부 구현 [미정] |
+
+**행사**
+| 메서드 · 경로 | 권한 | 요청 | 응답 / 비고 |
+| --- | --- | --- | --- |
+| POST /api/events | 로그인 | `{title}` | `{id, joinCode}`; `joinUrl`은 [추후 구현 ROOM-09]. 같은 트랜잭션에서 `chat_rooms.host_id`, `room_cursor('0-0')`, **`classifier_room_lease` 두 행(`LLM`, `EMBED`)** 설정·생성, `embedding_profile`은 서버 설정값(16.8 기본 프로필). 커밋 뒤 Redis 컨슈머 그룹 생성(`XGROUP CREATE room:{r}:chat classifier 0-0 MKSTREAM`, 이미 있으면 무시) |
+| GET /api/events/by-code/{joinCode} | 누구나 | — | `{id, title, status}` (입장 화면용) |
+| GET /api/events/{id} | 참여자 | — | `{id, title, status, myRole, activeGiveaways[]}` [추천 조회 경로]. 이 응답을 입장·재방문에서 제공할 수 있음(ROOM-06) |
+| **[추후 구현 ROOM-07]** PATCH /api/events/{id} | 호스트 | `{title}` | |
+| POST /api/events/{id}/start | 호스트 | — | `SCHEDULED → LIVE`. 멱등 |
+| POST /api/events/{id}/end | 호스트 | — | Redis 신규 채팅 접수를 차단하고 경계를 기록. DB `LIVE → ENDED` 및 준비·진행 경품 종료. 확정 당첨·배정·알림은 보존하며 `CLOSED` 랜덤은 계속 추첨. 16.11의 정리 순서 적용, 멱등 |
+| POST /api/events/{id}/join | 로그인 | — | 이미 참여자면 상태와 관계없이 200. 새 참여자는 `SCHEDULED`, `LIVE`만 가능. `ENDED` 신규 입장은 409 `INVALID_STATE`. 입장 흐름에서 행사 상태·본인 역할·활성 경품 정보를 제공 |
+| **[추후 구현 CHAT-04·CHAT-14]** GET /api/events/{id}/messages | 해당 행사 호스트·참여자 | 과거로: `?before={seq}&limit=50` / 앞으로: `?afterSeq={seq}&limit=100` | 둘 다 `seq` 오름차순 `{items:[{seq, userId, nickname, text, acceptedAt}], nextBefore, nextAfter}`. 아무 커서도 없으면 최신 50건. 재접속 때 `afterSeq`로 끝까지 이어 받는다 |
+
+**질문 (호스트 화면)**
+| 메서드 · 경로 | 권한 | 요청 | 응답 / 비고 |
+| --- | --- | --- | --- |
+| GET /api/events/{id}/question-groups | 호스트 | `?status=OPEN,ANSWERING` | `[{groupId, representativeText, askerCount, status, questionCount}]`. 질문자 많은 순. 완료 군집은 상태로 조회 가능 |
+| **[추후 구현 QA-06]** GET /api/question-groups/{id}/questions | 호스트 | — | 원본 질문 목록 `[{questionId, text, nickname, similarity, source, joinedAt}]` |
+| GET /api/events/{id}/questions/ungrouped | 호스트 | — | 묶이지 않은 질문(`PENDING_EMBED`, `FAILED`) |
+| GET /api/events/{id}/questions/unverified | 호스트 | — | LLM 실패 후보(`UNVERIFIED`), LLM 장애 시 `CANDIDATE` 포함 |
+| **[추후 구현 QA-20]** POST /api/questions/{id}/verify | 호스트 | `{isQuestion: true\|false}` | `UNVERIFIED → PENDING_EMBED / REJECTED`. 판별 실패 대응 원문 보존, 적용 범위 [범위 확인] |
+| POST /api/question-groups/{id}/answer-start | 호스트 | — | 회차 생성 + 질문자 전원 알림(16.6). 이미 `ANSWERING`이면 멱등 |
+| POST /api/question-groups/{id}/answer-end | 호스트 | MVP 별도 본문 없음. `{textAnswer?}` [추후 구현 QA-19] | 회차 종료, `ANSWERED`. 완료 알림 없음. 텍스트 저장은 추후 |
+
+군집과 이미 편입된 질문의 수동 수정·제외·복원 경로는 제외한다. 실패 후보와 미분류 상태는 호스트 질문 목록의 읽기 전용 영역으로 제공한다. 위 조회 경로는 응답 설계안이다. `UNVERIFIED` 수동 판정은 [추후 구현 QA-20].
+
+**질문 (참여자)**
+| 메서드 · 경로 | 권한 | 요청 | 응답 / 비고 |
+| --- | --- | --- | --- |
+| GET /api/me/questions | 참여자 | `?eventId=` | `[{questionId, text, groupId, representativeText, groupStatus, askedAt}]`. `REJECTED`, `CANDIDATE`는 보여 주지 않음 |
+
+**경품**
+| 메서드 · 경로 | 권한 | 요청 | 응답 / 비고 |
+| --- | --- | --- | --- |
+| POST /api/events/{id}/giveaways | 호스트 | `{type, prizeName, capacity}` | `{id, status}`. 선착순은 `SCHEDULED`(시작 전 준비, `opensAt` 없음), 랜덤은 `OPEN`. 이미 준비 중이거나 열린 선착순이 있으면 409. 커밋 뒤 `GIVEAWAY_ANNOUNCED` 방 화면 상태 제공(중계 방식은 7.3 검토) |
+| POST /api/giveaways/{id}/start | 호스트 | — | `SCHEDULED → OPEN`. 경품 잠금 안에서 유효 재고 0이면 409 재고 부족(오류 코드명은 구현 계약에서 고정). 시작 경계와 당첨 상한을 저장하고 중복 시작 시 둘 다 유지한다(16.3). |
+| GET /api/events/{id}/giveaways | 참여자 | — | 기존 운영 화면·현황판의 경품 카드에 필요한 정보. `[{id, type, prizeName, capacity, effectiveCapacity, winnerCount, status, opensAt}]`는 조회 계약 제안이며 별도 페이지는 요구하지 않는다. 시작이 확정된 선착순은 실제 상한을 표시한다. |
+| **[추후 구현 PRIZE-06]** POST /api/giveaways/{id}/cancel | 호스트 | — | `SCHEDULED/OPEN → CANCELLED`. 이미 확정된 당첨은 유지 |
+| POST /api/giveaways/{id}/close | 호스트 | — | 랜덤 마감: `cutoff_seq`, `cutoff_stream_id` 기록 → `CLOSED`. 이후 서버가 추첨을 자동 진행 (16.4). 멱등 |
+| **[추후 구현 PRIZE-13]** POST /api/giveaways/{id}/draw | 호스트 | — | 추첨 스캐너를 기다리지 않고 바로 한 번 시도. 저장 대기 중이면 503 `DRAW_NOT_READY`. 행사 종료 뒤에도 `CLOSED` 랜덤이면 가능. 멱등 |
+
+**기프티콘**
+| 메서드 · 경로 | 권한 | 요청 | 응답 / 비고 |
+| --- | --- | --- | --- |
+| POST /api/giveaways/{id}/coupons | 호스트 | `multipart/form-data`: `files[]`(PNG/JPEG, 각 5MB 이하 [가정]), `codes[]` 직접 입력, `expiresAt?`. 매핑 [추천] | `{created:[{couponId}], duplicates:[{fileName}]}`. 이미지와 코드 필수, 코드는 SHA-256 및 UNIQUE. S3 업로드 후 경품 행 잠금 아래 상태를 재확인하고 INSERT. 진행 중 선착순이면 등록을 거절한다. 등록 요청에서 대기 당첨자 배정(`win_rank` 순, 큰 작업은 분할)은 [추후 구현 GIFT-06·07] |
+| GET /api/giveaways/{id}/coupons | 호스트 | — | 등록 화면에 재고 수 및 `[{couponId, status, assignedTo(마스킹), expiresAt}]`를 제공. `thumbnailUrl`은 [추후 구현 GIFT-16] |
+| **[추후 구현 GIFT-11]** PATCH /api/coupons/{id} | 호스트 | `multipart`: `file?`, `expiresAt?` | `AVAILABLE`일 때만. 아니면 409 |
+| DELETE /api/coupons/{id} | 호스트 | — | 경품 행 잠금 아래 `AVAILABLE`을 확인하고 S3 객체도 정리. 진행 중 선착순은 미배정 상태여도 삭제를 거절 |
+| **[추후 구현 GIFT-12]** POST /api/coupons/{id}/void | 호스트 | `{reason}` | `AVAILABLE/ASSIGNED → VOID`. 당첨자가 있었으면 `COUPON_PENDING`으로 돌리고 즉시 재배정 시도. `CLAIMED`면 409 |
+| **[추후 구현 GIFT-07]** POST /api/giveaways/{id}/coupons/reassign | 호스트 | — | 대기 당첨자 재배정 (16.5). 멱등. `{assigned, stillPending}` |
+
+**당첨자 (참여자)**
+| 메서드 · 경로 | 권한 | 요청 | 응답 / 비고 |
+| --- | --- | --- | --- |
+| GET /api/csrf | 누구나 | — | JWT를 쿠키로 전달하는 등 8.1에서 필요하다고 판단할 경우에 한해 원문 `XSRF-TOKEN` 발급 경로를 검토 [미정] |
+| GET /api/me/wins | 로그인 | `?eventId=` (없으면 전체) | `[{winnerId, eventTitle, prizeName, winRank, status, couponExpiresAt}]` |
+| GET /api/me/wins/{winnerId}/coupon | 당첨자 본인 | — | `{imageUrl, expiresAt}`. S3 서명 URL은 60초 만료 [추천]. 미배정 또는 타인 원본은 반환하지 않는다. `COUPON_PENDING`이면 409라는 조건은 추후 구현 범위 |
+| POST /api/me/wins/{winnerId}/claim | 당첨자 본인 | — | `ASSIGNED → CLAIMED`, `claimed_at`. 멱등 |
+| **[추후 구현 GIFT-15]** POST /api/me/wins/{winnerId}/report | 당첨자 본인 | `{reason}` | 사용 불가 신고 [미정: 처리 흐름] |
+
+**현황판·알림·푸시**
+| 메서드 · 경로 | 권한 | 요청 | 응답 / 비고 |
+| --- | --- | --- | --- |
+| GET /api/events/{id}/board | 해당 행사 참여자 | — | 경품 카드와 `{giveaways:[{giveawayId, prizeName, type, status, winners:[{maskedNickname, deliveryStatus, claimStatus}]}]}`. `claimRate`는 [추후 구현 RES-03]. 1초 캐시는 9.10의 참고안 |
+| GET /api/me/notifications | 로그인 | `?before=&limit=` | 본인 `{items:[{id, type, payload, createdAt}], nextBefore}` 최신순. 앱에서 3종 발생 시각과 대상 화면을 확인. Push 미구독·기기 미표시와 무관. `readAt`은 [추후 구현 NOTI-12] |
+| **[추후 구현 NOTI-12]** POST /api/me/notifications/{id}/read | 로그인 | — | `read_at` 기록 |
+| GET /api/push/vapid-public-key | 누구나 | — | `{publicKey}` |
+| POST /api/push/subscriptions | 로그인 | `{endpoint, keys:{p256dh, auth}}` | `endpoint` 기준 UPSERT |
+| DELETE /api/push/subscriptions | 로그인 | `{endpoint}` | 삭제 |
+
+12/1 이전 설계의 `GET /api/giveaways/{id}/proof`(drand 검증 자료)는 제거했다.
+
+### 8.3 WebSocket (STOMP, 채팅 컨테이너) [추천]
+
+**연결**
+- 엔드포인트 `wss://{host}/ws`(순수 WebSocket, SockJS 없음). JWT로 신원을 확인하고 Principal(`userId`)을 부여한다. 비인증 연결을 허용하지 않는다. 핸드셰이크·STOMP `CONNECT` 중 검증 위치와 JWT 운반, 갱신·만료 후 재인증 및 CSRF 상세는 [미정]이며 8.1을 참고한다.
+- STOMP 하트비트 10초/10초. Nginx의 연결 유휴 타임아웃은 60초 이상을 원문 기준으로 검토 [추천].
+- `SUBSCRIBE /topic/events/{id}`는 그 행사에 입장(`chat_room_participants`)한 사용자만 허용 (인바운드 채널 인터셉터에서 확인).
+
+**보내기 (클라이언트 → 서버)**
+| 목적지 | 본문 | 처리 |
+| --- | --- | --- |
+| `/app/events/{id}/chat` | `{"clientMsgId": "UUID", "text": "1~500자"}` | 채팅 Lua 실행 → 같은 노드가 `/user/queue/events`로 바로 응답 |
+
+**받기: 방 전체 `/topic/events/{id}`**
+| `type` | 본문 | 보내는 곳 |
+| --- | --- | --- |
+| 전체 채팅 배치 | `{seq, userId, nickname, text, acceptedAt}` 항목 전체를 일정 간격으로 묶어 전달. 배치 외형 및 이벤트명 [미정] | 각 Chat Server의 Stream `XREAD` → 자체 방 구독 WebSocket(STOMP)(9.2, 16.10) |
+| `GIVEAWAY_ANNOUNCED` | `{giveawayId, giveawayType, prizeName, capacity, opensAt}` | API(경품 생성 뒤). 선착순 시작 후 실제 `OPEN` 상태를 별도로 전파하며 이벤트명·페이로드는 [미정] |
+| `GIVEAWAY_CLOSED` | `{giveawayId, winnerCount}` | Persister (선착순 마감), API (랜덤 마감·취소) |
+| `GIVEAWAY_DRAWN` | `{giveawayId}` | Worker 또는 API(랜덤 추첨 완료) → 화면이 현황판을 다시 읽음 |
+| `EVENT_ENDED` | `{}` | API |
+
+표의 방 UI 이벤트는 기존 화면 계약이다. 노드 간 상태 동기화 방식과 Pub/Sub 채택 여부는 7.3에서 별도로 검토한다.
+
+
+**받기: 채팅 접수 응답(`/user/queue/events`, 동일 노드)**
+| `type` | 본문 | 보내는 곳 |
+| --- | --- | --- |
+| `CHAT_ACCEPTED` | `{clientMsgId, seq, acceptedAt}` | 채팅 노드 (Lua 결과, Pub/Sub 거치지 않음) |
+| `CHAT_REJECTED` | `{clientMsgId, reason, retryAfterSeconds?}` (`RATE_LIMITED`일 때 남은 초, `EVENT_NOT_LIVE`, `TOO_LONG`, `NOT_JOINED`, `TEMPORARILY_UNAVAILABLE`) | 채팅 노드 |
+[추후 구현 PRIZE-12] 개인 `ENTRY_RESULT {giveawayId, result: "CLOSED"}`는 9.4의 개인 화면 결과 계약으로 보존한다. MVP는 방 마감 상태와 본인 당첨 조회를 사용한다. 이 후속 계약은 Web Push 유형을 추가하지 않으며 전달 방식은 미정이다.
+
+**알림 종류별 내용** (DB `notifications.payload`는 내역 문구와 푸시 문구의 재료)
+| `type` | payload | 웹 푸시 |
+| --- | --- | --- |
+| `WON` | `{eventId, eventTitle, giveawayId, prizeName, winRank, winnerId}` | 제목 "당첨됐어요", 본문 "{prizeName} 당첨! 눌러서 확인하세요", 링크 내 당첨 |
+| `ANSWER_STARTED` | `{eventId, eventTitle, groupId, representativeText}` | 제목 "질문에 답변을 시작해요", 본문 "{representativeText}", 링크 행사 화면 |
+| `COUPON_ASSIGNED` | `{eventId, giveawayId, winnerId, prizeName}` | 제목 "기프티콘이 지급됐어요", 본문 "내 당첨에서 확인하세요", 링크 내 당첨. 문구 [추천] |
+
+- 수신자별 알림 ID·내용을 분리한다. 푸시에는 쿠폰 이미지·코드 및 개인정보를 담지 않는다. 대표 질문에서 식별 정보가 검출되면 푸시용 문구에서 마스킹하는 방식은 구현 검토다.
+
+---
+
+## 9. 핵심 흐름
+
+### 9.0 입장과 연결 (클라이언트 동작 포함) [추천]
+**MVP**
+```text
+① 참여 코드 입력 → GET /api/events/by-code/{joinCode}
+② Google 로그인 → JWT로 인증
+③ POST /api/events/{id}/join → 참여자 행 커밋, 기존 행사 상태와 역할 복원
+④ WebSocket 연결 /ws → 방 구독 승인과 내 접수 응답 채널 구독
+⑤ 방 구독 승인의 기준 순번 이후로 접수된 채팅부터 화면에 표시
+⑥ 앱 알림 목록을 열면 본인 알림 조회; 경품 상태는 기존 화면에서 확인
+⑦ 선택적으로 브라우저 Web Push 권한 요청 → POST /api/push/subscriptions
+```
+
+| 규칙 | 구현 기준 |
+| --- | --- |
+| 입장 기록을 채팅보다 먼저 커밋 | 참여자 INSERT를 첫 채팅 집중 구간과 분리 |
+| 구독 승인 기준을 같은 방의 접수 순서에서 정함 | 배치가 늦게 도착해도 승인 이전 접수 건은 이 구독자 화면에 표시하지 않음. 다시 입장할 경우 새 경계 적용 |
+| 화면의 채팅은 seq 기준 정렬·중복 제거 | 실시간 전파와 내 `CHAT_ACCEPTED`가 겹쳐도 한 번 표시 |
+| 내가 보낸 채팅 | `CHAT_ACCEPTED`를 받으면 입장 기준을 지키면서 즉시 표시 |
+
+**채팅 보내기 (클라이언트)**
+1. 전송마다 새 `clientMsgId`(UUID)를 사용한다.
+2. 3초 안에 `CHAT_ACCEPTED`/`CHAT_REJECTED`가 없으면 **같은 `clientMsgId`로** 최대 60초까지 재전송한다(1초, 2초, 4초 … 간격, 초기 설계안). 서버는 한 번만 접수한다.
+3. `RATE_LIMITED`는 남은 시간을 표시하고 자동 재전송하지 않는다.
+
+**추후 구현 · 클라이언트 자동 재접속과 지난 채팅(CHAT-03·04·14)**
+1. 지수 대기와 무작위 분산: 0.5초 × 2ⁿ(최대 30초) × 무작위 0.5~1.5. 노드 장애 시 예전 산정 기준 약 7천 명의 재연결 집중을 완화한다.
+2. 구독을 복원한 뒤 이력을 조회한다. 마지막 `seq` 기준으로 `GET /messages?afterSeq={seq}`를 `nextAfter`가 없을 때까지 이어 받는다. 주기·커서 경계·DB 저장 지연은 구현 시 검증한다.
+3. 공백이 매우 크면(예: 500건 이상) 최신 50건을 표시하고 과거 더 보기를 지원하는 원래 안을 보존한다. 기존 링크·QR 입장도 추후 구현이다.
+
+**알림 받기**
+- 앱의 본인 알림 내역은 구독 여부와 별개다. 목록을 열거나 열린 상태에서 다시 접속하면 서버에서 최신순으로 조회한다. 읽음 상태 전이는 추후 구현이다.
+- 기기 Web Push는 서비스 워커에서 받는다. 같은 `notificationId`는 표시 한 건으로 합치며 `tag = notificationId`를 쓸 수 있다.
+
+### 9.1 채팅 접수
+```
+브라우저 → 채팅 컨테이너 → Redis 채팅 Lua (중복 확인 → 도배 제한 → 순번 → XADD → 중복 키)
+        ← {seq} 접수 응답
+```
+- 응답을 못 받은 클라이언트는 같은 `clientMsgId`로 60초 안에서 재전송한다. 서버는 한 번만 접수한다.
+- 이 순간 정해진 `seq`와 `acceptedAt`이 선착순·랜덤의 기준이다. 저장 시각은 쓰지 않는다.
+
+### 9.2 화면 표시 (전체 채팅 배치 전파) [확정]
+```text
+참여자 → Chat Server (Redis Lua 접수) → 방 Redis Stream (XADD)
+       → 각 Chat Server의 독립 XREAD → 채팅 묶음 생성
+       → 각 서버에 연결된 해당 방의 WebSocket 구독자
+```
+- 각 Chat Server가 방별 읽기 커서를 독립적으로 관리한다. Redis Pub/Sub과 공유 Consumer Group을 사용하지 않고, Persister의 DB 저장 완료를 기다리지 않는다.
+- 모든 정상 접수 채팅을 Stream에서 읽어 묶음으로 전송한다. 클라이언트는 방 구독 승인 이후 접수된 건을 `seq` 기준으로 정렬하고 중복 표시를 제거한다. 입장 이전 채팅을 보여 주는 조회와 재접속 백필은 [추후 구현]. 입장 경계로 제한하는 방식은 16.10 참조.
+- 전송 주기·최대 크기, 커서 복구, 안전한 Stream 정리, 느린 노드·클라이언트의 역압(Backpressure) 및 Redis 읽기 부하는 16.10~16.11에서 검토한다. 실시간 화면 상태 동기화는 7.3을 따른다.
+
+### 9.3 저장 (Persister) [확정]
+방마다 하나. 한 묶음(최대 1,000건 [가정])을 한 트랜잭션으로 처리한다.
+```
+1. last = room_cursor.last_stream_id
+2. XREAD BLOCK 200 COUNT 1000 STREAMS room:{r}:chat last
+3. BEGIN
+   a. UPDATE room_cursor SET last_stream_id = :new WHERE chat_room_id = :r AND last_stream_id = :last
+      → 0행이면 롤백 (다른 처리자가 먼저 커밋함: 펜싱)
+   b. 이미 있는 client_msg_id 걸러 내기 → chat_messages 묶음 INSERT
+   c. 진행 중 선착순이 있으면 판정 (9.4)
+   COMMIT
+4. 커밋 뒤: 알림은 Worker의 Web Push 대상. 마감이면 GIVEAWAY_CLOSED 방 UI 상태 제공 (전달 방식은 7.3 검토)
+```
+- 일시 오류(연결, 교착)는 점점 길게 기다렸다 다시 시도한다. 중복 키 같은 데이터 오류는 그 방을 멈추고 알람을 띄운다.
+- 종료: `SmartLifecycle.stop(Runnable)`. 트랜잭션 제한(예: 5초) < 대기 20초 < Spring 종료 단계(25초) < Docker 유예(30초).
+- 처리량 [가정]: 묶음당 약 20~50ms → 초당 약 2만 건. 방당 버스트(1,667건/s)의 약 12배.
+
+### 9.4 선착순 판정 [확정, ADR-007·012]
+1. 호스트 시작 시 경품 행 잠금 아래 유효 재고를 확인한다. 0개면 시작을 거절한다. 양수이면 Redis 접수 경계와 `min(capacity, 유효 미배정 재고)`를 저장하고 OPEN으로 전환한다. OPEN 중 쿠폰 추가·삭제는 차단한다.
+2. Persister가 채팅을 묶음 저장하는 DB 트랜잭션에서 경품 행을 잠그고 `seq` 순서로 본다. `acceptedAt ≥ opens_at`, OPEN, 유효 채팅, 호스트 아님, 기존 동일 경품·대체 계열 당첨 아님을 확인한다. 같은 이벤트 계정당 한 번이다.
+3. 확정된 시작 상한과 현재 유효 재고로 범위를 제한한다. 한 사람마다 쿠폰 한 장을 함께 잠금·배정할 수 있을 때 당첨과 당첨·지급 알림을 기록한다. 조건부 UPDATE와 UNIQUE를 마지막 방어로 사용한다.
+4. 상한 도달 또는 현재 유효 재고 소진 시 CLOSED. DB 커밋 후 `GIVEAWAY_CLOSED`를 표시한다. MVP는 방의 마감 상태와 본인 당첨 조회를 사용한다.
+5. [추후 구현] 마감 묶음의 나머지 응모자에게만 개인 화면 `ENTRY_RESULT(CLOSED)`를 제공하는 계약(기존 DB 기록 없음)을 보존한다. 다음 묶음은 방의 마감 상태만 받는다. 개인 전달 방식은 미정이고 Web Push 3종에 미당첨 알림을 추가하지 않는다.
+
+- 원래 경품 행 조건부 UPDATE, 선착순 사전 당첨 슬롯 없음(ADR-004·012)을 유지한다. 같은 경품의 쿠폰 작업도 경품 행을 먼저 잠근다. Persister의 `lock_timeout` 2초(기존 초기값)를 넘으면 채팅 묶음을 롤백하고 재시도한다.
+- 결과 표시는 접수 뒤 0.1초 안팎 [가정], 초기 목표 p99 2초.
+
+### 9.5 랜덤 추첨 [확정, ADR-001·003·012]
+```
+호스트 "마감" → cutoff_seq = 현재 room:{r}:seq 저장, status = CLOSED
+            → Persister가 마감 지점까지 저장했는지 대기 (워터마크)
+            → SELECT DISTINCT user_id FROM chat_messages
+                WHERE chat_room_id = :r AND chat_seq <= :cutoff_seq
+                  (+ chat_rooms.host_id 제외)
+            → SecureRandom: min(정원, 후보 수, 가용 쿠폰 수) → 당첨(win_rank), 쿠폰 배정, 알림을 함께 커밋
+            → status = DRAWN
+```
+- 대상은 **접수 순번**으로 정하므로 저장이 늦어도 대상은 바뀌지 않는다. 추첨이 늦게 시작될 뿐이다.
+- 마감 순간 Stream 위치까지 Persister 커서가 진행했는지 확인한다(16.4 원문 방식). 저장이 늦으면 기다린다. 30초 알람·재시도 수치는 원문 구현안(14·17장).
+- 다시 볼 조건: 마감 → 저장 완료 대기 p99 > 3초. 저장·조회 병목을 먼저 측정한다. 기본 설계는 Redis 후보 집합 없이 PostgreSQL로 추첨한다.
+
+### 9.6 쿠폰 배정과 수령 [확정]
+- [MVP] 당첨과 지급을 하나의 DB 트랜잭션에서 확정한다. 경품 → 당첨자 → 쿠폰의 잠금 순서를 지키며, 등록·삭제·배정도 경품 행부터 잠근다. 유효 재고가 없거나 배정 실패가 발생하면 쿠폰 없는 당첨을 커밋하지 않는다. 실제 배정·당첨 알림도 같은 트랜잭션에 쓴다.
+- [MVP] 본인 쿠폰 원본은 짧은 만료 서명 URL로 제공한다. 당첨자가 수령 확인하면 최초 claimed_at을 보존한다. 재고 추가 요청은 MVP에서 대기 당첨자 배정을 시작하지 않는다.
+- [추후 구현] 재고 부족에 따른 COUPON_PENDING, 재고 추가 시 win_rank순 배정, 실패분 다시 배정 및 호스트 수동 지급의 원래 설계를 16.5에 보존한다. 기존 설계는 Reconciler를 두지 않는다.
+
+### 9.7 질문 추출·묶기 [확정 구조, 세부는 다음 회의]
+```
+Stream ─XREADGROUP classifier→ [1단계 규칙 판별] ──확실히 질문──▶ PENDING_EMBED
+                                             ──애매함──────▶ CANDIDATE
+                                             ──버림──────▶ (저장 안 함)
+CANDIDATE ─[2단계 LLM 판별, 50건 묶음]→ PENDING_EMBED / REJECTED
+PENDING_EMBED ─[3단계 임베딩 묶음 → 방 잠금 안에서 그룹 편입]→ GROUPED / FAILED
+```
+- **규칙:** URL 제거·정규화 후 `?` 포함 → 질문(짧아도), 문장 끝 의문형 어미 → 질문, 의문사·요청 표현·그 밖 5자 이상 → LLM, 기호·자모뿐 → 버림.
+- **외부 호출은 트랜잭션 밖:** 짧게 가져오기(임대·토큰·시도 횟수 커밋) → API 호출 → 짧게 반영(토큰·버전 재확인). 방 단위로 하나씩 처리.
+- **편입 조건 셋 모두 만족 시에만:** 최근접 질문 유사도 ≥ τ, 그룹 대표 질문 유사도 ≥ τ_rep, 1등과 2등 그룹 차이 ≥ δ. 아니면 새 그룹. 기준값은 평가로 정한다.
+- **방 잠금 계약:** 그룹 편입, 질문 최초 저장, 답변 시작·완료 및 지원이 결정될 경우 군집 편입 전 실패 후보의 수동 판정은 같은 `pg_advisory_xact_lock(방 ID)`를 먼저 잡는다. `content_version` 검증으로 수동 판정 전에 시작한 워커 결과를 거절한다(16.6).
+- **실패:** LLM 실패 3회 → "확인 안 됨" 상태로 호스트에게만 보이기 [추천] (자동 편입·알림 없음. 원문 대안: 질문으로 올림). 조회·표시는 MVP다. 개별 판정은 8.2·16.6의 추후 설계를 적용한다. 임베딩 실패 5회 → `FAILED`, 묶이지 않은 질문으로 표시 + 알람.
+- **개인정보:** 외부 전송 전 전화번호·이메일·긴 숫자열 마스킹. 닉네임·사용자 ID는 보내지 않음.
+- **모델 [미정, 평가로]:** 임베딩 후보 OpenAI text-embedding-3-small, gemini-embedding-001, Upstage Solar Embedding 2. LLM 후보 GPT-6 Luna, Gemini 2.5 Flash-Lite. 행사당 비용 약 $0.1 미만 [가정].
+
+### 9.8 답변과 알림 [확정]
+- "답변 시작": 방 잠금 안에서 `answer_sessions` 생성 → 그룹 `ANSWERING` → 유효 질문 작성자 전원 `notifications` INSERT → 커밋 → Web Push 대상.
+- 새 질문의 답변 중 묶음 자동 편입은 유지한다. 뒤늦게 편입된 질문자의 같은 회차 시작 Push는 [추후 구현 QA-04]. 현재 진행 상태는 내 질문 화면에서 확인한다. 추후 발송은 자동 편입과 같은 트랜잭션에 기록하며 회차별 중복을 방지한다.
+- 답변 완료는 상태·완료 시각·선택 텍스트에 반영한다. 완료 알림은 없다. 답변 완료 그룹에 동일·유사 질문이 들어오면 새 그룹을 만들고, 이전 완료 그룹에 넣거나 관련 답변 알림을 보내지 않는다(16.8).
+
+### 9.9 개인 알림 전달과 웹 푸시 [확정, ADR-013 및 12/7]
+```
+업무와 함께 DB 커밋 (notifications, due_at = 생성 시각)
+ → 워커 푸시 발송기가 FOR UPDATE SKIP LOCKED로 가져가 웹 푸시
+ → 앱 알림 목록의 조회 경로: /api/me/notifications (Push 구독·기기 수신과 독립)
+```
+- 웹 푸시 대상: 답변 시작, 당첨, 기프티콘 지급. 답변 완료·관련 답변·"마감"은 푸시 대상이 아니다.
+- 서비스 워커가 `tag = 알림 ID`로 중복을 합친다. 푸시 내용에 쿠폰·개인정보를 넣지 않는다.
+- 만료 구독(404/410)은 삭제. iOS는 16.4 이상, 홈 화면에 추가한 웹 앱만 수신(원문, 정책 재확인 필요).
+- 발송기는 수신자별 ID·내용으로 독립 발송한다(8.3, 16.9).
+
+### 9.10 당첨 발표 순간의 읽기 몰림 [추천]
+기획서의 "당첨 발표 시 집중되는 요청"에 대한 대책이다. 선착순 시작이 **쓰기** 몰림이라면, 당첨 발표는 **읽기** 몰림이다.
+- **먼저 밀어 주는 원문 추천안:** 당첨자에게는 Web Push, 방 전체에는 방 UI 이벤트로 "결과 발표"를 보낸다. 새로고침 요청을 줄이는 효과를 측정한다.
+- **현황판 짧은 캐시 [원문 참고안]:** API 컨테이너가 현황판 응답을 경품별로 약 1초 메모리에 캐시하면, 1만 명이 동시에 열어도 DB 조회는 초당 컨테이너 수만큼이다. 현황판은 몇 초 늦어도 되는 화면이라는 원문 전제다. 캐시 적용·방식·TTL·조회 최적화는 담당 구현자가 판단한다.
+- **내 당첨 조회는 본인 행만** 읽는다 (`giveaway_winners`의 `(giveaway_id, user_id)` UK).
+- 측정: 발표 직후 현황판 p99, DB 조회 수.
+
+---
+
+## 10. 장애와 복구
+
+### 10.1 Redis 기계 장애 런북 [확정, ADR-005]
+| 단계 | 할 일 |
+| --- | --- |
+| 1. 감지 | Redis 헬스 체크·채팅 Lua 오류율 알람. 응답을 못 받은 채팅은 "결과 모름" → 같은 `clientMsgId`로 재전송 |
+| 2. 접수 차단 | 그 방 채팅 접수 중단 |
+| 3. Persister 정지 | 진행 중 트랜잭션 종료 확인, 임대 삭제 |
+| 4. 재시작 | EBS의 AOF로 Redis 기동 |
+| 5. 순번 복구 | `seq = max(Redis 카운터, Stream 최대 seq, DB MAX(chat_seq)) + 여유값(예: 1,000)` |
+| 6. Stream ID 복구 | `XSETID`로 `max(Stream 마지막 ID, room_cursor)` 이상 (없으면 컨슈머 그룹과 함께 생성) |
+| 7. Persister 재시작 | 진행 중 선착순의 남은 Stream 평가와 기존 경품 CLOSED 처리를 수행한다. 대체 경품의 설정 정원은 기존 확정 상한에서 확정 당첨자를 뺀 자리(최소 0)로 제한하고 `replaces_giveaway_id`와 같은 `lineage_id`를 사용한다. 기존 당첨자와 쿠폰 배정은 그대로 둔다. 유효한 미배정 쿠폰을 대체 경품으로 이관한 뒤 호스트가 시작하며, 재고가 0개면 시작을 거절한다(16.12). |
+| 8. 랜덤 진행 중이었다면 | 마감 전: "채팅 한 번 더" 공지. 마감 뒤 추첨 전: 마감 무효(`CLOSED → OPEN`, 16.12), 정책 변경 공지 후 다시 마감 |
+| 9. 분류 재실행 | 장애 직전 구간의 저장된 채팅을 DB에서 다시 읽어 1단계 규칙 재실행 (UK로 중복 방지) |
+| 10. 재개·기록 | 접수 재개, 유실 구간(복원된 마지막 `acceptedAt` ~ 장애 시각) 기록 |
+
+채팅 전파용 Chat Server 커서의 검증·복구·재개 방법은 16.10의 구현 검토에 포함한다. 위 순번·Stream ID 복구와 Persister·분류기 런북은 그대로 적용한다.
+
+
+잃는 것은 항상 **마지막 몇 초(끝부분)**다. 확정된 당첨은 잃어버린 메시지보다 먼저 보낸 사람들이라 취소하지 않는다. 다만 잃어버린 사람의 순위는 되살릴 수 없으므로 진행 중 선착순은 닫고 새로 연다.
+
+### 10.2 그 밖의 장애
+| 장애 | 영향 | 대응 |
+| --- | --- | --- |
+| 채팅 컨테이너 1대 장애 | 그 노드 연결 단절 | 다른 노드는 전파를 계속한다. Nginx가 새 연결을 분산하며 다시 입장한 사용자는 새 구독 승인 이후 채팅을 받는다. 서버의 커서 복구는 16.10, 이전 메시지 보충은 추후 구현 |
+| Persister 정지 | 저장·판정 지연, Stream 누적 | Chat Server는 Stream 읽기와 배치 전파를 계속한다. Persister 컨테이너 자동 재시작, 커서부터 재개. Stream 지연 알람 |
+| 분류기 정지 | 질문 묶음 지연 | 채팅·저장 영향 없음. PEL `XAUTOCLAIM`으로 재처리 |
+| LLM·임베딩 API 장애 | 판별·묶음 지연 | 재시도, 회로 차단. 규칙으로 확실한 질문은 계속 표시. 후보 탭 |
+| XREAD 또는 Chat Server 전파 지연 | 해당 노드에서 배치 송신 지연 | 다른 노드는 자체 읽기 커서로 독립 전파. 서버 복구·역압은 16.10, 사용자 이력 백필은 추후 구현 |
+| 화면 상태 Pub/Sub 메시지 유실(채택 시) | 화면 상태 갱신 지연·누락 | 기존 화면을 다시 열거나 연결할 때 현재 상태 조회. 채팅과 개인 Web Push는 독립 경로 |
+| 웹 푸시 실패 | 일부 미수신 | 재시도 한도, 만료 구독 삭제, 알림 목록에는 남음 |
+
+---
+
+## 11. 보안과 개인정보
+- **쿠폰 이미지:** S3 퍼블릭 차단, UUID 키, IAM 역할(액세스 키 없음), 버전 관리 끔, 당첨자 본인에게만 짧은 만료 서명 URL. 캡처 공유는 막을 수 없고, 지키는 범위는 "당첨자 외에는 볼 수 없다"까지.
+- **외부 AI 전송:** 본문만, 개인정보 마스킹. 업체별 데이터 보관·학습 사용 설정 확인 [미정]. 로그에는 본문 대신 ID·오류 코드.
+- **웹 푸시:** VAPID 비공개 키는 비밀 저장소에 보관. 푸시 내용에 쿠폰·개인정보 없음.
+- **공개 현황판:** 행사 참여자만, 당첨자 마스킹.
+- **인증:** JWT 및 토큰 유효성·만료 검증 [확정]. 별도 재발급 제공은 [추후 구현]. 수명·저장 위치·보관·전달·Rotation(재발급 구현 시), 로그아웃 시 이미 발급된 토큰의 폐기, API·WebSocket 배치와 검증 방식은 구현 검토.
+- **도배 방지:** 사용자별 채팅 속도 제한.
+
+---
+
+## 12. 결정 기록 요약
+
+| ADR | 결정 | 날짜 |
+| --- | --- | --- |
+| 001 | 랜덤 대상은 컬럼 추가 없이 `UK(chat_room_id, chat_seq)`로 `chat_messages` 조회 | 12/2 |
+| 002 | `chat_messages` 현재 구성 유지 | 12/2 |
+| 003 | `cutoff_seq` 랜덤 전용으로 유지 | 12/2 |
+| 004 | 사전 슬롯 없이 `giveaways` 조건부 UPDATE (근거는 ADR-012로 갱신: Persister 하나라 경쟁 없음) | 12/2 |
+| 005 | 기계 장애 시 약 1초 채팅 유실 허용, 런북 대응 | 12/4 |
+| 006 | Redis Stream 사용, Kafka 쓰지 않음 | 12/4 |
+| 007 | 선착순은 Persister가 DB 트랜잭션에서 판정, Redis는 순서만. Reconciler 제외 | 12/4 |
+| 008 | 채팅·API는 같은 서버의 다른 컨테이너, 이미지 하나 | 12/4 |
+| 009 | PostgreSQL (pgvector) | 12/4 |
+| 010 | 워커 한 대로 시작, 서버 분리·병렬화는 측정 후 | 12/4 (2차) |
+| 011 | 외부 LLM·임베딩 API 호출 | 12/4 (2차) |
+| 012 | 선착순·랜덤 판정은 DB, Redis 마감 표시 삭제, 개발 후 측정 | 12/4 (2차) |
+| 013 | 웹 푸시 알림 MVP 포함 | 12/4 |
+
+그 밖의 당시 결정: 질문 분류 워커는 Java (12/4), "질문으로 보내기" 버튼 없음 (12/4), 쿠폰 이미지만 (12/2, 12/7 이미지+직접 입력 코드로 변경), drand·응모자 해시 공개 제거 (12/1), 상태 이력 테이블 삭제 (12/1). ADR 표는 원래 날짜의 결정을 기록한다. 현재 알림 경로, Kafka 초기 제외 및 추가 합의는 문서 하단 변경이력 참조.
+
+**ADR-006 후속 결정 · 실시간 채팅 전파(2026-12-07 추가 회의)**
+- **배경.** 모든 정상 접수 채팅을 방 참가자에게 전달하는 요구에 맞춰 노드 간 전파 경로를 결정했다.
+- **결정 [확정].** 각 Chat Server가 방별 독립 커서로 Redis Streams를 `XREAD`하고 일정 간격으로 모든 채팅을 묶어 자신의 WebSocket 구독자에게 전송한다. 전파 경로에 Redis Pub/Sub·공유 Consumer Group을 거치지 않으며 DB 커밋을 기다리지 않는다.
+- **유지되는 경로.** Persister의 `XREAD` + PostgreSQL `room_cursor`, AI 분류의 `classifier` Consumer Group, 개인 알림의 Web Push를 유지한다. 화면 상태 동기화에서의 Redis Pub/Sub은 별도로 검토한다.
+- **후속 설계.** 배치 주기·최대 크기, 서버별 읽기 커서 관리·장애 복구, 각 소비자의 진행 위치를 반영한 정리, 역압, Chat Server 증설 시 Redis 읽기 부하를 14장·16.10~16.11에서 검토한다.
+
+**2026-12-08 적용 경계**
+- 전파 경로는 유지한다. 각 구독자의 화면에는 그 구독의 승인 이후 채팅만 표시한다. 사용자 복구·증분 이력은 추후 구현이다.
+- ADR-004·007·012의 DB 트랜잭션을 유지하고 재고를 당첨의 추가 제약으로 적용한다. 선착순 재고 0 시작 거절, 진행 중 추가·삭제 차단을 반영한다. 당첨과 쿠폰 배정의 일부만 확정하지 않는다.
+
+
+---
+
+## 13. 측정 계획과 다시 볼 기준
+
+**측정 방식:** 기획서의 "개선 전후 성능 비교"를 위해, 항목마다 **기준선 측정 → 병목 확인 → 개선 → 같은 조건으로 재측정** 순서로 기록한다. 부하는 단계별로 올린다(동시 접속 단계별 부하 테스트).
+
+| 측정 | 다시 볼 기준 | 그때 할 일 |
+| --- | --- | --- |
+| 노드당 WebSocket 연결 한계 | — | 채팅 컨테이너 대수 결정 |
+| 선착순 접수 → 당첨 커밋 p99 | > 2초 | Persister 1단계 튜닝 → 저장·판정 분리 → Redis 판정 재검토 |
+| Persister 묶음 처리 시간, Stream 처리 지연 | 유입이 처리량의 70%를 계속 넘음 | 묶음·`COPY`·DB 사양 → 저장·판정 분리 → 병렬 저장 + 워터마크 |
+| 랜덤 마감 → 저장 완료 대기 p99 | > 3초 | 커서 지연·저장/조회 병목 측정. 후보 집합은 PostgreSQL 기준 유지 |
+| 워커 CPU, 같은 서버일 때 채팅 송신 지연 | 채팅 지연이 눈에 띄게 나빠짐 | 워커 서버 분리 (ADR-010) |
+| Redis Stream 항목당 크기 (`MEMORY USAGE`) | 메모리 70% 근접 | 인스턴스 사양, 잘라 내기 주기 |
+| Chat Server별 Stream 읽기·전파 지연, 배치 크기·송신 대기열, Redis 읽기 부하 | 임계값 [미정] | 평시·버스트에 접수 대비 수신을 대조하고, Chat Server 증설과 느린 노드·클라이언트의 영향을 같은 조건에서 측정 |
+| Pub/Sub 출력 버퍼(화면 상태용으로 채택 시) | 원문 지표인 기본 한도 근접 | 상태 채널 구독 구조 및 노드·세션 송신 병목 확인 |
+| 질문 판별 재현율, 편입 정밀도 | 목표 미달 | 규칙·기준값·모델 조정 |
+| Web Push 서비스 수락·기기 수신·실패, 알림 커밋 → 발송 지연 | 4.3 초기 기준 | 구독 상태, 워커 선점·재시도·발송 지연 확인 |
+
+---
+
+## 14. 미결 사항
+
+| 분류 | 항목 | 추천 |
+| --- | --- | --- |
+| 다음 회의 (AI) | 임베딩 모델, LLM 모델, 기준값(τ, τ_rep, δ), 평가 데이터 출처·라벨링 담당, 외부 전송 데이터 정책 | 규칙 + Spring AI/외부 API. 원문 후보를 같은 평가 데이터로 비교, 편입 정밀도 ≥ 95% |
+| 질문 분류 세부 | 임대 세대 번호, 2등 그룹 계산, 상태 전이, 최초 저장의 방 잠금, LLM 실패 처리·수동 확인/판정과 편집·제외 경계, 질문자 수 재계산 비용, 편입 시각. 분류기 한 프로세스 및 LLM 실패 후보 호스트에게만 표시 | 반영 후 남은 세부는 구현 테스트 목록으로 |
+| 랜덤 추첨 | 16.4의 워터마크 비교·경계 예외, 대기 알람의 운영값 및 장기 지연 대응 | Persister 커서 기준. 저장 완료까지 대기 |
+| JWT | MVP 인증의 기간·보관·전달·폐기·WS·CSRF 세부. 재발급은 추후 구현 | Rotation과 재발급 수단은 후속 범위 |
+| 전체 채팅 배치 전파 | 승인에 사용하는 경계의 기술적 구현, 묶음 전송 주기·최대 크기, 서버 커서·장애 복구, 각 소비자 위치를 고려한 Stream 정리, 느린 노드·클라이언트 역압, 수평 확장 Redis 읽기 부하 | 구독 승인 전 채팅 화면 제외는 확정. REST 백필 경계는 추후 범위 |
+| 실시간 화면 상태 | 질문 군집 갱신, 행사 시작·종료, 경품 이벤트·당첨 결과의 Pub/Sub 사용 여부 | 채팅 전파와 별도(7.3) |
+| 선착순 미당첨 결과 | [추후 구현] 닫히는 묶음의 개인 UI 결과 전달 방식 | `ENTRY_RESULT(CLOSED)`를 보존. Web Push 3종과 별개 |
+| Redis | 도배 방지 방식 | 고정 창(String) |
+| Stream 정리 | 행사 중에도 처리 끝난 부분을 정리한다는 기존 ADR-006 원칙. Chat Server 진행 위치의 반영 기준은 미정 | 기존 Persister·AI 경계를 보존하고 새 소비자 기준을 검토(16.11) |
+| 스택 | Spring Boot 버전 (Spring AI 호환), 웹 푸시 라이브러리, RDS 여부 | — |
+| 추후 구현 세부 | 8.11 사유 이력 범위, 신고 접수 후 처리·쿠폰 무효 및 대체 배정의 적용 범위·무효 사유, 수동 지급 권한·UI, 편입 전 후보 수동 판정 권한 | MVP는 표준 배정·수령·자동 분류·실패 표시 적용 |
+| 발표 | iOS 휴대폰 알림 조건(홈 화면 추가) 안내 방식과 시연 기기 | — |
+| 읽기 몰림 | 당첨 발표 직후 대책(9.10) 세부 구현 | 결과 상태 전파 및 1초 현황판 캐시는 원문 참고. 캐싱·조회 최적화는 구현자 판단 |
+| ERD | PostgreSQL 변환, 6장 변경 항목 반영 | `giveaway_entries`는 랜덤 후보 스냅샷 용도 [확정] |
+| 그림 | 이후 기술 변경 시 최신 설계와 그림 대조 | 요약의 채팅·선착순·랜덤·질문·알림 그림에 MVP 적용 경계 반영. 전체 구성과 Redis 복구 그림 유지 |
+| 확장 | 한 방 처리량이 모자랄 때의 계획 확정 | 측정 → 튜닝 → 저장·판정 분리 → 병렬 저장 |
+| Redis 장애 대체 경품 재고 | [확정] 기존 경품의 유효한 미배정 쿠폰을 대체 경품에서 그대로 사용한다. | 확정 배정·당첨 보존. 같은 계열 중복 방지, 재고 0 시작 거절 및 이관 재시도 안전성 적용(10.1·16.12). |
+
+---
+
+# 구현 부록
+
+15~21장은 이 스펙만 보고 개발할 수 있도록 정한 세부 사항이다. 별도 표시가 없으면 모두 **[추천]**이고, 숫자 설정값은 **[가정]**으로 부하테스트에서 조정한다.
+
+## 15. 권한
+
+역할: **호스트**(행사를 만든 사람, `chat_rooms.host_id`), **참여자**(입장한 사용자, `chat_room_participants`). 당첨자 본인(`giveaway_winners.user_id`)은 참여자 권한에 본인 쿠폰 권한을 가진다.
+
+| 동작 | 호스트 | 참여자 | 비고 |
+| --- | :---: | :---: | --- |
+| 행사 생성 | 로그인 사용자 누구나 | | |
+| 행사 수정·시작·종료 | O | | |
+| 채팅 보내기 | O | O | `LIVE`일 때만. 전체 채팅 전파 |
+| 질문 그룹·실패 후보 조회, 질문 판정 | O | | 수동 판정 및 인접 수동 조작의 적용 범위는 16.6 참조 |
+| 답변 시작·완료 | O | | |
+| 경품 생성·시작·취소·마감·추첨 재시도 | O | | |
+| 기프티콘 등록·배정 전 삭제 | O | | 진행 중 선착순의 추가·삭제 차단. 수정·호스트 무효·재배정은 추후 (3.2·16.5) |
+| 현황판 조회, 내 질문·내 당첨·알림 조회 | O | O | 행사는 본인 호스트 또는 기존 참여 자격, 개인 자료는 본인만(3.3의 행사 참여자 범위 적용) |
+| 쿠폰 이미지 열기, 수령 확인, 사용 불가 신고 | | 당첨자 본인 | 신고 처리 흐름은 [미정] |
+| 경품 응모 대상 | X | O | 호스트는 선착순·랜덤 대상에서 제외 |
+
+- 권한 확인은 API에서 매 요청마다 DB로 한다 (요청량이 적음).
+- 채팅 경로(초당 수천 건)에서는 DB를 보지 않는다. **구독할 때 한 번** 입장 여부를 DB로 확인해 WebSocket 세션 속성에 `joinedRooms`를 넣어 두고, 채팅마다 그것만 본다. 행사 상태(`LIVE`)는 채팅 노드 메모리에 방별로 두고 30초 주기 조회와 `EVENT_ENDED` 등 기존 방 상태 이벤트로 갱신한다. 노드 간 이벤트 전달 방식은 7.3에서 검토한다. 메모리가 늦게 갱신돼도 Redis의 `room:{r}:ended` 표시가 최종으로 막는다.
+- **경품 응모 자격(호스트 제외)은 캐시를 쓰지 않는다.** 선착순 판정과 랜덤 추첨 트랜잭션 안에서 `chat_rooms.host_id`를 DB로 조회한다. 질문 규칙에서의 호스트 채팅 제외처럼 당첨 결과에 영향이 없는 곳의 30초 캐시는 원문 추천안으로 유지한다.
+
+**행사 종료(`ENDED`) 뒤**
+| 할 수 있음 | 할 수 없음 |
+| --- | --- |
+| 현황판, 지난 채팅, 내 질문·내 당첨·알림 조회 | 채팅 보내기, 새 입장 |
+| 쿠폰 원본 열기·수령 확인은 유지. 종료 후 허용하는 쿠폰 관리 작업은 3.2와 권한 계약을 따름. 수정·호스트 무효·지급 대기·재배정·신고는 추후 구현 | 경품 생성·시작·마감. 종료 때 준비 중 `SCHEDULED`와 진행 중 `OPEN` 경품은 자동 종료. 마감된 랜덤은 Worker가 계속 수행 |
+| 이미 마감된(`CLOSED`) 랜덤 경품의 추첨 (자동 추첨 스캐너가 계속 시도, 호스트 `/draw` 재시도도 허용) | |
+| 질문 그룹 조회, 답변 완료 처리 | 답변 시작 |
+
+---
+
+## 16. 구현 상세
+
+### 16.1 채팅 Lua (Redis 7.x)
+
+```lua
+-- KEYS[1] room:{r}:dedup:{u}:{clientMsgId}   KEYS[2] room:{r}:ratelimit:{u}
+-- KEYS[3] room:{r}:seq                        KEYS[4] room:{r}:chat
+-- KEYS[5] room:{r}:ended
+-- ARGV: userId, nickname, text, clientMsgId, rateMax, rateWindowSec, dedupTtlSec
+-- returns {status, a, b}: OK/DUP → seq, acceptedAt | RATE_LIMITED → retryAfterSec, '' | ENDED → '', ''
+local prev = redis.call('GET', KEYS[1])                    -- "seq:acceptedAt"
+if prev then                                               -- resend of an accepted chat: answer it even after the end
+  local sep = string.find(prev, ':', 1, true)
+  return {'DUP', string.sub(prev, 1, sep - 1), string.sub(prev, sep + 1)}
+end
+if redis.call('EXISTS', KEYS[5]) == 1 then return {'ENDED', '', ''} end
+
+local n = redis.call('INCR', KEYS[2])
+if n == 1 then redis.call('EXPIRE', KEYS[2], ARGV[6]) end
+if n > tonumber(ARGV[5]) then return {'RATE_LIMITED', tostring(redis.call('TTL', KEYS[2])), ''} end
+
+local seq = redis.call('INCR', KEYS[3])
+local t = redis.call('TIME')
+local acceptedAt = t[1] .. string.format('%06d', tonumber(t[2]))   -- epoch microseconds as string
+redis.call('XADD', KEYS[4], '*', 'seq', seq, 'userId', ARGV[1], 'nickname', ARGV[2],
+           'text', ARGV[3], 'clientMsgId', ARGV[4], 'acceptedAt', acceptedAt)
+redis.call('SET', KEYS[1], seq .. ':' .. acceptedAt, 'EX', ARGV[7])
+return {'OK', tostring(seq), acceptedAt}
+```
+- 채팅 노드는 Lua 호출 전에 메모리의 `joinedRooms`, 글자 수(1~500), 방이 **아직 시작 전(`SCHEDULED`)이 아닌지**만 확인한다. 종료 여부는 Lua의 `ended` 검사가 정한다 (그래야 종료 직후 재전송도 원래 결과를 받는다).
+- 결과에 따라 `/user/queue/events`로 `CHAT_ACCEPTED`(OK, DUP) 또는 `CHAT_REJECTED`(`RATE_LIMITED` + `retryAfterSeconds`, `ENDED` → `EVENT_NOT_LIVE`)를 같은 노드가 바로 보낸다. `acceptedAt`은 ISO-8601로 바꿔 보낸다.
+- Redis 오류·타임아웃(예: 500ms)이면 `CHAT_REJECTED(TEMPORARILY_UNAVAILABLE)`. 클라이언트는 같은 `clientMsgId`로 재시도한다.
+
+### 16.2 Persister 한 묶음 (방마다, 워커)
+
+```text
+loop while running and lease "room:{r}:lease:persister" is mine:
+  last    = SELECT last_stream_id FROM room_cursor WHERE chat_room_id = :r
+  records = XREAD COUNT 1000 BLOCK 200 STREAMS room:{r}:chat <last>
+  if records is empty: continue
+  newLast = id of the last record
+
+  BEGIN  -- READ COMMITTED
+    -- 1) fencing first: a stale persister gets 0 rows and stops here
+    UPDATE room_cursor SET last_stream_id = :newLast, updated_at = now()
+     WHERE chat_room_id = :r AND last_stream_id = :last;
+    if 0 rows: ROLLBACK; continue
+
+    -- 2) store chats; resent messages are skipped by the client_msg_id UK
+    INSERT INTO chat_messages (chat_room_id, chat_seq, user_id, content, client_msg_id, received_at)
+    VALUES (...), (...), ...
+    ON CONFLICT (chat_room_id, user_id, client_msg_id) DO NOTHING
+    RETURNING chat_seq, user_id, received_at;          -- only newly inserted rows are judged
+
+    -- 3) first-come judging (16.3) on the returned rows, in chat_seq order
+  COMMIT
+
+  after commit: notifications are available to the Web Push worker;
+                on close: provide GIVEAWAY_CLOSED to the room (state transport: 7.3; ENTRY_RESULT UI route: 9.4)
+```
+- `(chat_room_id, chat_seq)` 충돌은 `ON CONFLICT` 대상이 아니라 예외가 난다. 이것은 데이터 문제(예: Redis 복구 때 순번을 올리지 않음)라서 **그 방을 멈추고 알람**을 띄운다.
+- 트랜잭션 시작 때 `SET LOCAL lock_timeout = '2s'`.
+- 일시 오류(연결 끊김, 교착 `40P01`, 직렬화 `40001`, 잠금 대기 초과 `55P03`)는 트랜잭션 전체를 롤백하고 100ms부터 5초까지 늘려 가며 재시도한다. 그 밖의 예외는 그 방을 멈춘다.
+- 종료: `SmartLifecycle.stop(Runnable)`. 묶음 하나를 끝내고 나간다 (17장 시간 순서).
+
+### 16.3 선착순 판정 (16.2의 트랜잭션 안)
+
+**즉시 시작 [확정 요구, 구현안 추천]:** 호스트 버튼 요청에서 경품 행을 잠근 뒤 같은 방이 `LIVE`이고 해당 선착순이 `SCHEDULED`인지 재확인한다. 같은 경품 행 잠금 아래 유효 미배정 재고가 0개면 시작을 거절하고 재고 부족을 표시한다. 양수면 `min(capacity, 가용 재고)`를 상한으로 정한다. Redis `TIME`으로 채팅 접수와 같은 시계의 현재 경계를 읽고 `opens_at`·`effective_capacity`·`OPEN`을 함께 커밋한다. 커밋 뒤 시작 상태를 방 UI에 전파한다. 중복 시작 요청은 저장된 경계와 상한을 유지한다. OPEN 중 쿠폰 등록·삭제도 같은 경품 행 잠금 아래 거절한다. 행사 종료 시 커밋한 당첨을 보존한다. 경품 단독 취소는 추후 구현이다. 접수 시각이 시작 경계와 같은 마이크로초에 걸린 경우에는 실제 접수 순서로 구분해야 하며, DB의 랜덤 전용 cutoff_seq는 유지한다. 시작 시 Redis 순번을 시각과 같이 읽어 경계를 구분하는 방안은 [구현 검토]다.
+```sql
+-- lock the prepared or open row to serialize with the start button transaction
+SELECT id, capacity, effective_capacity, winner_count, opens_at, status, coalesce(lineage_id, id) AS lineage
+  FROM giveaways
+ WHERE chat_room_id = :r AND type = 'FIRST_COME' AND status IN ('SCHEDULED', 'OPEN')
+   FOR UPDATE;
+```
+```text
+if none or status <> 'OPEN': done
+lineage   = g.lineage                              -- from the SELECT above
+remainingSlots = effective_capacity - winner_count
+availableCount = count eligible AVAILABLE, unassigned, unexpired coupons for :g under the giveaway lock
+remaining = min(remainingSlots, availableCount)
+eligible  = inserted rows in chat_seq order where received_at >= opens_at
+            keep only the first row per user
+            drop the host (read inside this transaction, no cache):
+              SELECT host_id FROM chat_rooms WHERE id = :r
+            drop users who already won anywhere in the same lineage:
+              SELECT w.user_id FROM giveaway_winners w JOIN giveaways g2 ON g2.id = w.giveaway_id
+               WHERE coalesce(g2.lineage_id, g2.id) = :lineage AND w.user_id = ANY(:users)
+winners   = first `remaining` rows of eligible
+for i, w in winners:                                    -- rank = winner_count + i + 1
+    INSERT INTO giveaway_winners (giveaway_id, user_id, win_rank, status)
+          VALUES (:g, w.user, :rank, 'ASSIGNED') RETURNING id
+    assignCouponOrRollback(winnerId)                    -- 16.5, same transaction
+    INSERT INTO notifications (user_id, event_id, type, ref_id, payload, due_at, push_status)
+         VALUES (w.user, :r, 'WON', winnerId, :payload, now(), 'PENDING')
+```
+```sql
+-- close = effective capacity reached OR no eligible coupon remains after assignment
+-- run if k > 0 or close; recheck available stock under the same lock
+UPDATE giveaways
+   SET winner_count = winner_count + :k,
+       status   = CASE WHEN :close THEN 'CLOSED' ELSE 'OPEN' END,
+       ended_at = CASE WHEN :close THEN now() END
+ WHERE id = :g AND status = 'OPEN' AND winner_count + :k <= effective_capacity; -- 1 row or roll back
+```
+- [추후 구현] 자리가 찬 바로 그 묶음의 남은 유효 응모자에게 개인 UI `ENTRY_RESULT(CLOSED)`를 제공하는 원문 계약을 보존한다(DB 기록 없음). 개인 전달 방식 [미정]. MVP에서는 방 `GIVEAWAY_CLOSED`와 본인 결과 조회를 사용한다.
+- 묶음 안의 채팅이 모두 `opens_at` 전이면 당첨 갱신을 하지 않는다.
+- 대체 경품을 만들 때(10.1) `lineage_id = coalesce(원래 경품.lineage_id, 원래 경품.id)`로 채운다.
+
+### 16.4 랜덤 마감과 추첨 (API 컨테이너·Worker)
+
+**마감**
+```text
+1. Redis Lua 하나로 현재 순번과 Stream 위치를 함께 읽는다 (채팅 Lua가 INCR과 XADD를 한 번에 하므로 둘은 서로 맞는다):
+2. UPDATE giveaways SET status = 'CLOSED', cutoff_seq = :seq, cutoff_stream_id = :streamId, ended_at = now()
+    WHERE id = :g AND type = 'RANDOM' AND status = 'OPEN';      -- 0 rows: already closed → idempotent
+3. 커밋 뒤 GIVEAWAY_CLOSED 방송, 추첨 작업 시작
+```
+```lua
+-- KEYS[1] room:{r}:seq   KEYS[2] room:{r}:chat     (Redis 7: XINFO STREAM is allowed in scripts)
+local seq = redis.call('GET', KEYS[1]) or '0'
+local lastId = '0-0'
+if redis.call('EXISTS', KEYS[2]) == 1 then
+  local info = redis.call('XINFO', 'STREAM', KEYS[2])
+  for i = 1, #info, 2 do
+    if info[i] == 'last-generated-id' then lastId = info[i + 1] end
+  end
+end
+return {seq, lastId}
+```
+
+**추첨 (워커의 추첨 스캐너, DB 상태가 곧 작업 목록이라 재시작해도 이어짐)**
+```text
+every 1s: SELECT id FROM giveaways WHERE type = 'RANDOM' AND status = 'CLOSED'
+for each: try the draw transaction below (it re-checks readiness under the lock)
+  ready = streamIdGte(room_cursor.last_stream_id, giveaway.cutoff_stream_id)   -- compare "ms-seq" as two numbers
+  not ready → try again next round; not ready for 30s → alarm (keeps trying until DRAWN, CANCELLED or re-opened)
+phase 2 only: host POST /draw calls the same transaction once (503 DRAW_NOT_READY if not ready); allowed after ENDED too
+```
+```sql
+BEGIN;
+SELECT * FROM giveaways WHERE id = :g FOR UPDATE;
+-- status = 'DRAWN'                → already done: return success (idempotent)
+-- type <> 'RANDOM' or status <> 'CLOSED' (OPEN after a recovery re-open, CANCELLED, ...) → stop the job, no draw
+-- re-check readiness under the lock with THIS row's cutoff (it may have changed by a re-close):
+SELECT last_stream_id FROM room_cursor WHERE chat_room_id = :r;
+-- streamIdGte(last_stream_id, cutoff_stream_id) is false → ROLLBACK and retry later
+-- frozen pool: everyone who chatted up to the cutoff, host excluded
+INSERT INTO giveaway_entries (giveaway_id, user_id, pool_index)
+SELECT :g, u.user_id, (row_number() OVER (ORDER BY u.user_id)) - 1
+  FROM (SELECT DISTINCT m.user_id
+          FROM chat_messages m
+         WHERE m.chat_room_id = :r AND m.chat_seq <= :cutoff_seq
+            AND NOT EXISTS (SELECT 1 FROM chat_rooms r
+                             WHERE r.id = :r AND r.host_id = m.user_id)) u;
+-- inside the locked transaction, count valid AVAILABLE coupons for :g
+-- app: shuffle pool indexes with SecureRandom, take k = min(capacity, poolSize, availableCount)
+-- for each pick (rank 1..k): INSERT giveaway_winners with ASSIGNED, assignCouponOrRollback, record 'WON'
+UPDATE giveaways SET effective_capacity = :k, winner_count = :k, status = 'DRAWN'
+ WHERE id = :g AND status = 'CLOSED';
+COMMIT;
+-- after commit: the Web Push worker can read notifications; provide GIVEAWAY_DRAWN to the room (state transport: 7.3)
+```
+- 정원 이하 후보 전원 당첨은 가용 쿠폰 수가 후보 수 이상인 경우에만 가능하다. 후보 또는 가용 재고가 0이면 당첨 없이 `DRAWN`. 실패 시 후보 스냅샷과 부분 당첨을 함께 롤백한다.
+- 마감 순간 순번이 0(채팅이 하나도 없음)이면 `cutoff_seq = 0`, 대상 0명.
+
+### 16.5 쿠폰 배정
+
+**잠금 규칙 (v1.2에서 유지):** 한 경품의 쿠폰 등록·배정·수정·삭제와 후속 구현의 재배정·무효는 모두 **경품 행을 먼저 `FOR UPDATE`로 잠가** 한 줄로 처리한다. 잠금 순서는 항상 **경품 → 당첨자 → 쿠폰**. 경품 잠금이 직렬화하므로 `SKIP LOCKED`는 쓰지 않고, 그래서 `win_rank` 순서대로 배정된다. 선착순 판정(16.3)과 랜덤 추첨(16.4)은 이미 경품 행을 잠근 상태에서 호출한다.
+
+**MVP · 당첨과 지급의 합동 트랜잭션**
+
+```sql
+-- assignCouponOrRollback(winnerId): caller holds the giveaway lock and inserted the winner in this transaction
+SELECT id FROM coupons
+ WHERE giveaway_id = :g AND status = 'AVAILABLE' AND winner_id IS NULL
+   AND (expires_at IS NULL OR expires_at > :award_at)
+ ORDER BY id LIMIT 1
+ FOR UPDATE;
+-- if no row: no winner may be committed. An unexpected failure rolls back the caller's transaction.
+UPDATE coupons
+   SET status = 'ASSIGNED', winner_id = :winnerId, assigned_at = :award_at
+ WHERE id = :couponId AND giveaway_id = :g AND status = 'AVAILABLE' AND winner_id IS NULL;
+-- exactly one row, otherwise rollback. Record COUPON_ASSIGNED and WON before the same commit.
+```
+
+- 쿠폰 등록·삭제는 확정 판정과 동일한 경품 행 잠금에서 경품과 쿠폰 상태를 다시 확인한다. 선착순이 OPEN이면 추가·삭제를 거절한다. 랜덤 추첨은 같은 경품 행 잠금으로 편집과 직렬화한다. 사용 가능한 재고는 해당 경품의 유효한 미배정 쿠폰이다.
+- S3 객체를 먼저 올린 뒤 DB가 등록을 거절하면 해당 미등록 객체의 회수 경로를 적용한다. 실패 재처리 방식은 운영 구현에서 결정한다.
+
+**추후 구현 · 지급 대기·재배정·호스트 무효·수동 지급**
+
+원문의 대기당첨자 흐름을 보존한다. 아래 후속 SQL의 assignCoupon은 이미 지급 대기 상태인 당첨자에게 쿠폰이 없으면 대기를 유지하는 별도 동작이다. MVP의 assignCouponOrRollback은 당첨 중 쿠폰 배정 실패를 롤백한다.
+
+```sql
+-- assignCoupon(winnerId): inside the caller's transaction, giveaway row already locked
+SELECT id FROM coupons
+ WHERE giveaway_id = :g AND status = 'AVAILABLE'
+ ORDER BY id LIMIT 1
+   FOR UPDATE;
+-- found (each UPDATE must affect exactly 1 row, else roll back):
+UPDATE giveaway_winners SET status = 'ASSIGNED' WHERE id = :winnerId AND status = 'COUPON_PENDING';
+UPDATE coupons SET status = 'ASSIGNED', winner_id = :winnerId, assigned_at = now()
+ WHERE id = :couponId AND status = 'AVAILABLE';
+-- on successful assignment: INSERT notifications (user_id, event_id, type, ref_id, payload, due_at, push_status)
+--     VALUES (:winnerUser, :room, 'COUPON_ASSIGNED', :couponId, :payload, now(), 'PENDING')
+-- not found: winner stays COUPON_PENDING; no COUPON_ASSIGNED notification
+```
+**재배정** (원문: 쿠폰 등록 뒤 순위순 자동 배정, 무효 처리 뒤, "다시 배정" 버튼. 3.2 참조)
+```sql
+BEGIN;
+SELECT id FROM giveaways WHERE id = :g FOR UPDATE;
+SELECT id FROM giveaway_winners
+ WHERE giveaway_id = :g AND status = 'COUPON_PENDING'
+ ORDER BY win_rank LIMIT 1
+   FOR UPDATE;
+-- for the FIRST pending winner only (LIMIT 1): assignCoupon(id)
+COMMIT;   -- Web Push worker reads the committed COUPON_ASSIGNED notification
+-- repeat the whole transaction while a pending winner and an AVAILABLE coupon remain
+```
+- **한 트랜잭션에 당첨자 한 명.** 경품 행을 오래 잡지 않아 Persister 판정(같은 경품 행을 잠금)이 기다리지 않는다.
+**무효 처리**
+```sql
+BEGIN;
+SELECT id FROM giveaways WHERE id = :g FOR UPDATE;                 -- 1) giveaway
+SELECT winner_id, status FROM coupons WHERE id = :c;               -- read (giveaway lock serializes)
+-- if winner_id is not null:
+SELECT status FROM giveaway_winners WHERE id = :w FOR UPDATE;      -- 2) winner; CLAIMED → 409
+SELECT 1 FROM coupons WHERE id = :c FOR UPDATE;                    -- 3) coupon
+UPDATE coupons SET status = 'VOID', voided_winner_id = winner_id, winner_id = NULL, void_reason = :reason
+ WHERE id = :c AND status IN ('AVAILABLE', 'ASSIGNED');
+UPDATE giveaway_winners SET status = 'COUPON_PENDING' WHERE id = :w AND status = 'ASSIGNED';
+-- assignCoupon(:w)
+COMMIT;
+```
+- 쿠폰 수정·삭제도 경품 행을 먼저 잠그고 `status = 'AVAILABLE'`일 때만 한다 (영향 행 0이면 409).
+- 쿠폰을 못 찾았을 때 잠금 경쟁과 재고 소진을 구분해야 하면, 잠금 없이 `AVAILABLE` 개수를 세서 0보다 크면 잠시 뒤 다시 시도한다.
+- 위의 대기자 순위순 배정·실패분 재시도·호스트 수동 지급은 [추후 구현]이다. 호스트가 개별 대상·시점을 지정하는 수동 지급은 자동 배정과 구별하고 권한·UI·대기 순위와의 관계는 [미정]이다.
+
+### 16.6 질문 그룹 변경 (방 잠금)
+
+자동 편입·답변 상태 변경·판별 실패 수동 판정(추후 구현)은 같은 방 잠금 틀을 따른다. 군집이나 이미 편입된 질문의 수동 관리와 실패 후보 판정은 구분한다.
+```sql
+BEGIN;  -- READ COMMITTED
+SELECT pg_advisory_xact_lock(:roomId::bigint);   -- the only advisory lock key in this service = room id
+-- re-read every row you are about to change, then change it
+COMMIT;
+```
+- 잠금 뒤 **모든 대상(그룹, 질문)이 이 방(`chat_room_id = :roomId`)에 속하는지** 확인하고, 아니면 404. 방 ID는 요청의 대상 그룹·질문에서 잠금 전에 한 번 읽어 정하고, 잠금 뒤 다시 확인한다.
+- 그룹 편입 뒤 영향받은 그룹마다 최초 대표를 유지하고 **질문자 수 재계산**을 한 번씩 한다.
+
+**답변 시작**
+```sql
+SELECT * FROM question_groups WHERE id = :gid FOR UPDATE;   -- ANSWERING: return the current session (idempotent)
+INSERT INTO answer_sessions (group_id) VALUES (:gid) RETURNING id;          -- :sid
+UPDATE question_groups SET status = 'ANSWERING', answer_started_at = now() WHERE id = :gid;
+INSERT INTO notifications (user_id, event_id, type, ref_id, answer_session_id, payload, due_at, push_status)
+SELECT DISTINCT q.user_id, :r, 'ANSWER_STARTED', :gid, :sid, :payload,
+       now(), 'PENDING'
+  FROM questions q
+ WHERE q.group_id = :gid
+ON CONFLICT DO NOTHING;
+-- after commit: rows are available to the Web Push worker
+```
+**답변 완료**: 진행 중 회차 `ended_at = now()`, 그룹 `ANSWERED`, `answered_at` 기록. 선택 `text_answer` 저장은 [추후 구현 QA-19]. 완료 알림 없음.
+
+**판별 실패 후보 운영 처리**
+후보 조회는 MVP에 포함한다. 호스트가 질문 여부를 직접 판정하는 기능은 [추후 구현 QA-20]이며 세부 권한은 미정이다.
+- 호스트가 `UNVERIFIED` 후보를 열고 질문인지 수동으로 판정한다(8.2의 `/verify`). 판정은 방 잠금 아래 상태를 재확인하고 `PENDING_EMBED` 또는 `REJECTED`로 전이시킨다(6.4). LLM 장애 시 후보 목록에 `CANDIDATE`도 노출하는 원문 조회 정책과, `UNVERIFIED`에 대한 판정 계약을 구분한다.
+- 호스트가 이미 편입된 질문을 수정·제외·복원하는 경로는 군집의 유효 질문과 대표·질문자 수 또는 벡터에 영향을 주므로 수동 군집 관리 제외 범위에 넣는다.
+
+**대표 질문 유지**
+
+자동 군집을 처음 만들 때 정한 대표 질문을 그대로 유지한다(16.8).
+
+**질문자 수 재계산** (묶음·작업 끝에 그룹마다 한 번)
+```sql
+UPDATE question_groups g
+   SET asker_count = (SELECT count(DISTINCT q.user_id)
+                         FROM questions q
+                        WHERE q.group_id = g.id)
+ WHERE g.id = ANY(:affectedGroupIds);
+```
+
+### 16.7 채팅 삭제
+
+[12/7 제외] 호스트의 채팅 삭제, `deleted_at`·`MESSAGE_DELETED`, 삭제 연동 질문 정리는 적용하지 않는다. Redis 도배 방지는 7.4·16.1, 보관 기한 삭제는 18장을 따른다.
+
+### 16.8 질문 분류기 (워커)
+
+**1단계: 규칙 판별 (Stream 컨슈머 그룹)**
+```text
+XREADGROUP GROUP classifier <workerId> COUNT 200 BLOCK 1000 STREAMS room:{r}:chat >
+for each record:
+  chat = SELECT id FROM chat_messages WHERE chat_room_id = :r AND chat_seq = :seq
+  if chat not stored yet: leave it pending (no ACK), retry later
+  decision = rules(normalize(text))           -- 9.7 rule table: DROP / QUESTION / AMBIGUOUS
+BEGIN
+  SELECT pg_advisory_xact_lock(:r::bigint)
+  INSERT INTO questions (chat_room_id, chat_message_id, user_id, stage, source)
+  SELECT m.chat_room_id, m.id, m.user_id, :stage, 'RULE'
+     FROM chat_messages m WHERE m.id = :chatId
+  ON CONFLICT (chat_message_id) DO NOTHING
+COMMIT
+XACK room:{r}:chat classifier <ids>
+every 10s: XAUTOCLAIM room:{r}:chat classifier <workerId> 30000 0-0  (loop the cursor to the end)
+           entries delivered more than 20 times → log + XACK (quarantine)
+```
+- 규칙 판별에서 호스트 채팅은 버린다(15장 호스트 정보 캐시).
+
+**2단계 LLM 판별, 3단계 임베딩: 가져오기 → 호출 → 반영**
+```sql
+-- claim (short transaction)
+INSERT INTO classifier_room_lease (chat_room_id, stage) VALUES (:r, :stage)
+ON CONFLICT DO NOTHING;                                    -- safety net; normally created with the event
+UPDATE classifier_room_lease
+   SET owner = :me, generation = generation + 1, lease_until = now() + interval '30 seconds'
+ WHERE chat_room_id = :r AND stage = :stage AND (lease_until < now() OR owner = :me)
+RETURNING generation;                                      -- 0 rows: someone else owns the room
+UPDATE questions SET attempts = attempts + 1, claim_token = :token,
+                     lease_until = now() + interval '30 seconds'
+  WHERE id IN (SELECT q.id FROM questions q
+                WHERE q.chat_room_id = :r
+                 AND q.next_attempt_at <= now()
+                 AND (q.lease_until IS NULL OR q.lease_until < now())
+                 AND (   (:stage = 'LLM'   AND q.stage = 'CANDIDATE')
+                       OR (:stage = 'EMBED' AND q.stage = 'PENDING_EMBED'))
+               ORDER BY q.id LIMIT :batch FOR UPDATE OF q SKIP LOCKED)
+RETURNING id, stage, content_version;
+```
+```text
+call LLM / embedding API outside any transaction (masked text, numbered inputs; validate count, ids, dims)
+```
+```sql
+-- apply (short transaction)
+SELECT pg_advisory_xact_lock(:r::bigint);
+SELECT generation FROM classifier_room_lease WHERE chat_room_id = :r AND stage = :stage FOR UPDATE;
+-- generation changed → abort without writing (a newer owner took over)
+-- per row, re-check stage + claim against a possible manual review; skip the row if any fails:
+--   claim_token = :token AND content_version = :version AND stage = :claimedStage
+-- LLM result:   stage = 'PENDING_EMBED' (Y) / 'REJECTED' (N), source = 'LLM'
+-- EMBED result: PENDING_EMBED → embedding, embedding_version = :version, then group placement (below)
+-- every success: attempts = 0, claim_token = NULL, lease_until = NULL, last_error_code = NULL
+-- on any stage change: attempts = 0, next_attempt_at = now(), claim_token = NULL, lease_until = NULL
+```
+- 실패: `next_attempt_at = now() + 2^attempts초(최대 60초)`, `last_error_code`, `claim_token = NULL`. LLM 3회 실패 → `UNVERIFIED`, 새 질문 임베딩 5회 실패 → `FAILED`(6.4).
+- 입력 오류(400)는 묶음을 반으로 나눠 다시 보내 원인 행만 실패 처리한다.
+- 외부 호출 제한 시간: LLM 20초, 임베딩 10초. 모두 작업 임대(30초)보다 짧다.
+
+**AI 기본 프로필 (구현 시작용 초기값, [가정] — 다음 "AI 사용" 회의와 7장 평가로 확정)**
+| 항목 | 초기값 |
+| --- | --- |
+| `embedding_profile` 이름 | `oai-te3s-1536-sym-v1` |
+| 임베딩 모델 / 차원 | OpenAI `text-embedding-3-small` / 1536 (DDL `vector(1536)`) |
+| 전처리 | NFKC 정규화 → URL 제거 → 같은 자모 3번 이상 반복은 1번으로(ㅋㅋㅋ→ㅋ) → 개인정보 마스킹(전화번호·이메일·6자리 이상 숫자) → 앞뒤 공백 제거 |
+| 기준값 | τ = 0.80, τ_rep = 0.70, δ = 0.03 |
+| LLM 판별 모델 | 저가 모델 1종 (후보: GPT-6 Luna, Gemini 2.5 Flash-Lite) |
+| LLM 요청 | 시스템: "다음은 라이브 방송 채팅이다. 각 항목이 호스트에게 답을 바라는 질문이나 요청이면 true, 감탄·인사·응원·시청자끼리의 대화면 false." 사용자: `[{"id": 1, "text": "..."}, ...]` (최대 50건) |
+| LLM 응답 (구조화 출력) | `{"results": [{"id": 1, "isQuestion": true}, ...]}`. 개수·id가 요청과 다르면 그 묶음 전체를 실패로 처리 |
+| 로컬·테스트 | `local` 프로필에서 가짜 구현 (규칙만, 해시 기반 고정 벡터) |
+
+**3단계 그룹 편입 (반영 트랜잭션 안, `chat_seq` 순서로 한 건씩)**
+```sql
+-- best two groups by their closest member
+SELECT q.group_id, max(1 - (q.embedding <=> :e)) AS best
+  FROM questions q
+  JOIN question_groups g ON g.id = q.group_id
+ WHERE q.chat_room_id = :r AND q.stage = 'GROUPED'
+   AND g.status IN ('OPEN', 'ANSWERING')
+   AND q.embedding_profile = :profile AND q.embedding_version = q.content_version
+ GROUP BY q.group_id
+ ORDER BY best DESC
+ LIMIT 2;
+-- similarity to the representative of the best group (only a fresh vector of the same profile counts)
+SELECT 1 - (rq.embedding <=> :e) FROM question_groups g JOIN questions rq ON rq.id = g.representative_question_id
+ WHERE g.id = :bestGroup
+   AND rq.embedding_profile = :profile AND rq.embedding_version = rq.content_version;
+```
+```text
+no candidate group                      → create a new group
+only one candidate group                → skip the margin check (second = none)
+representative has no fresh vector      → create a new group (precision first)
+join best group  if best >= τ  and repSim >= τ_rep  and (second is none or best - second >= δ)
+else             create a new group (representative = this question, representative_text = its text)
+-- ANSWERED groups are outside the eligible set; a repeated question with no eligible match opens a new group
+set stage = GROUPED, group_id, joined_at = now(), embedding_version = content_version, match_similarity, match_detail
+if joined group is ANSWERING → retain ANSWERING in the member's question view
+phase 2 only: same-session ANSWER_STARTED for a late join (ON CONFLICT DO NOTHING)
+at the end of the batch: recompute asker_count once per affected group
+```
+
+### 16.9 푸시 발송기 (워커)
+
+```sql
+-- every 500ms: claim (short transaction)
+UPDATE notifications
+   SET push_attempts = push_attempts + 1, push_claim_token = :token,
+       push_lease_until = now() + interval '30 seconds'
+ WHERE id IN (SELECT id FROM notifications
+                WHERE push_status = 'PENDING' AND due_at <= now()
+                 AND (push_lease_until IS NULL OR push_lease_until < now())
+               ORDER BY due_at LIMIT :freeSlots          -- only as many as can be sent right now (max 10)
+                 FOR UPDATE SKIP LOCKED)
+RETURNING id, user_id, payload, push_attempts;
+```
+```text
+send outside the transaction on a pool of 10 parallel slots; one notification = all subscriptions of the user
+in parallel, each with a 10s timeout → one notification finishes within ~10s, well inside the 30s lease
+404 or 410 from the push service → DELETE that subscription
+```
+```sql
+-- complete only my own valid claim
+UPDATE notifications
+   SET push_status = :result,                    -- 'SENT' (any success) / 'SKIPPED' (no subscription)
+       push_claim_token = NULL, push_lease_until = NULL
+ WHERE id = :id AND push_claim_token = :token AND push_status = 'PENDING';
+-- failure: due_at = now() + 2^attempts seconds, claim cleared; push_attempts >= 3 → 'FAILED'
+```
+- 개인 WebSocket 수신 확인과 3초 fallback은 제거했다. `SENT`는 푸시 서비스 수락 결과이며 기기의 실제 표시와 구분한다. 구독이 없어 `SKIPPED`여도 알림 행을 내역에 남긴다.
+- 푸시 본문: `{title, body, url, tag: notificationId}`. 쿠폰 정보·개인정보 없음.
+- **전달 보장은 "최소 한 번"**이다. 발송기가 보내고 완료를 기록하기 전에 죽으면 다시 보낼 수 있다. 같은 알림은 서비스 워커의 `tag = notificationId`와 클라이언트의 알림 ID 중복 제거로 한 번만 보인다.
+
+### 16.10 전체 채팅 전파 (Batch Broadcasting)
+**[확정]** 각 Chat Server는 같은 방 Stream을 자기 읽기 커서로 `XREAD`한다. 읽은 채팅을 일정 간격으로 묶어 자기 서버의 해당 방 WebSocket 구독자에게 전달한다. 500ms 최대 5건, 호스트 우선 선택, 사용자당 한 건 선택, 최신 우선 샘플링, `skipped` 표시, ticker 임대·최신 위치 인계는 제외한다. 정상 접수 채팅을 선별하거나 제외하지 않는다. Redis Pub/Sub, 공유 Consumer Group, DB 커밋 대기는 전파 경로에 포함하지 않는다.
+
+**[구현 검토]**
+- 배치 전송 주기·최대 전송 크기와 페이로드 외형. 크기 제한에 도달해도 남은 채팅을 어떻게 후속 묶음으로 보내는지 검토한다.
+- Chat Server별 방 읽기 커서의 초기화·저장·진행 기준과 재시작·장애 후 복구. 서버 읽기 위치, 전송 대기 묶음, 구독 승인 경계를 검토한다. REST 백필은 추후 구현에서 그 경계를 추가 검토한다.
+- 실행·종료 시 Stream 삭제에 각 소비자의 처리 위치를 반영하는 안전 조건(16.11).
+- 느린 Chat Server와 클라이언트의 역압(Backpressure), 큐·재동기화 방식.
+- 수평 확장 시 Redis 읽기 요청·전송량·지연과 Persister·AI 처리에 미치는 영향.
+
+구독 승인 경계는 그 방의 채팅 접수 순서와 모순되지 않게 정한다. 승인 전 접수된 메시지가 서버 배치에 남아 있어도 신입 구독자에게 표시하지 않는다. 예를 들어 경계 순번을 스냅샷하고 경계 이후 `seq`만 표시하는 설계를 검증한다. 공유 배치의 구성과 구독 동시 경계 처리는 [구현 검토]. `seq` 병합·중복 제거와 승인 이후 정상 수신을 20장에서 대조한다. REST 이력과 클라이언트 누락 보충은 [추후 구현].
+
+### 16.11 Stream 정리와 행사 종료
+
+**기존 처리 위치와 추가 검토.** Persister `room_cursor`와 AI Consumer Group의 last-delivered-id·PEL은 기존 방식으로 계속 반영한다. 행사 중 `XTRIM` 및 종료 후 `DEL`의 안전 조건에는 관련 Chat Server의 처리 위치도 고려한다. 기존 두 소비자 조건만으로 채팅 전파에 필요한 데이터까지 지울 수 있다고 보지 않는다. 아래는 기존 정리 절차에 검토 지점을 표시한 것으로, 서버 진행 위치의 수집·정리 반영 기준과 지연·중단 서버 및 재시작의 처리 방식은 [구현 검토]다.
+
+
+```text
+every 10s (worker), per live room:
+  cursor   = room_cursor.last_stream_id
+  pending  = XPENDING room:{r}:chat classifier  → smallest pending id (if any)
+  lastDel  = XINFO GROUPS → classifier last-delivered-id
+  priorBoundary = min(cursor, pending smallest, lastDel)
+  determine safe <= priorBoundary using the relevant Chat Server progress (implementation review)
+  XTRIM room:{r}:chat MINID <safe>        -- keeps entries >= safe; only after safety conditions are met
+on POST /events/{id}/end (API) — every step is safe to re-run; the endpoint is idempotent:
+  1. Redis Lua (one script): SET room:{r}:ended 1, then return last-generated-id of room:{r}:chat
+     → from now on the chat Lua rejects every new chat, so the returned id is the final boundary
+  2. DB: UPDATE chat_rooms SET status = 'ENDED', ended_at = now(), end_stream_id = :boundary
+          WHERE id = :r AND status = 'LIVE'          (already ENDED → keep the stored boundary)
+     cancel only SCHEDULED / OPEN giveaways of the room; preserve committed winners, assignments and notifications
+     leave CLOSED random giveaways for the scanner (wait until the cutoff was persisted)
+  3. provide EVENT_ENDED to the room (state transport: 7.3)
+  If step 2 fails after step 1, chats are already blocked; calling /end again finishes the job.
+then (worker, every 10s):
+  only for rooms with status = ENDED in DB and the Redis ended flag present
+  wait until streamIdGte(cursor, end_stream_id) and classifier lag = 0 and pending = 0 (alarm after 10 min)
+   check the relevant Chat Server progress against end_stream_id (deletion criteria: implementation review)
+   DEL room:{r}:chat                     -- after both the existing and the Chat Server safety conditions are met
+  EXPIRE room:{r}:seq 7d, EXPIRE room:{r}:ended 7d   -- never DEL seq while the ended flag may be needed
+  (both expire together after 7 days; by then every node has long seen ENDED, so nothing can recreate them)
+```
+
+### 16.12 Redis 장애 복구 도구
+
+- **대체 경품의 쿠폰 이관 [확정]** 장애 전에 확정된 당첨·배정은 기존 경품에 남긴다. 이전 경품과 준비 중인 대체 경품을 일정한 순서로 잠그고, 유효·미배정 쿠폰의 경품 연결만 한 DB 트랜잭션에서 바꾼다. 대체 경품에서는 쿠폰을 이관한 뒤에 시작한다. 코드와 S3 이미지는 재등록하지 않는다. 이관을 재실행해도 같은 대체 경품을 재사용하고, 배정된 쿠폰·만료 쿠폰에는 영향을 주지 않는다. 재실행 시 경품이 중복 생성되지 않게 replaces_giveaway_id를 키로 식별하는 방식을 권장한다.
+
+
+10.1 런북을 운영자가 한 번에 실행할 수 있게 관리용 명령(Spring Shell 또는 관리 API, 호스트 화면에는 노출하지 않음)으로 만든다: `pause-room`, `stop-persister`, `restore-seq`, `restore-stream-id`, `reopen-random-giveaway`(`CLOSED → OPEN`, `cutoff_*` 지움, 추첨 전에만), `create-replacement-giveaway`(남은 자리, `replaces_giveaway_id`, `lineage_id`, 유효 미배정 쿠폰 이관), `resume`. 각 단계는 결과(이전 값, 새 값)를 로그로 남긴다.
+
+---
+
+## 17. 설정값 [가정, 부하테스트로 조정]
+
+| 이름 | 값 | 쓰는 곳 |
+| --- | --- | --- |
+| `chat.maxLength` | 500자 | 채팅 길이 |
+| `chat.rateLimit` | 5건 / 5초 | 16.1 |
+| `chat.dedupTtl` | 600초 | 16.1 |
+| `chat.clientRetryWindow` | 60초 | 9.0 |
+| 전체 채팅 배치 전파 설정 | 전송 주기·최대 크기, 커서 저장·복구, 큐·역압 관련 설정 [미정] | 16.10 |
+| Chat Server 진행 위치의 Stream 정리 반영 | 진행 위치 확인 기준과 지연·장애 시 정리 정책 [미정] | 16.11 |
+| `lease.ttl`, `lease.renewInterval` | 3초, 1초 | Persister |
+| `persister.batchSize`, `persister.blockMs` | 1,000건, 200ms | 16.2 |
+| `persister.txTimeout` → 대기 → Spring 종료 단계 → Docker 유예 | 5초 < 20초 < 25초 < 30초 | 종료 순서 |
+| `stream.trimInterval` | 10초 | 16.11 |
+| `random.drawWaitMax` | 30초 | 16.4 |
+| `classifier.llmBatch`, `classifier.embedBatch` | 50건, 100건 | 16.8 |
+| `classifier.llmMaxAttempts`, `classifier.embedMaxAttempts` | 3회, 5회 | 16.8 |
+| `classifier.workLease` | 30초 | 16.8 |
+| `classifier.pelClaimIdle`, `classifier.pelMaxDeliveries` | 30초, 20회 | 16.8 |
+| `classifier.τ`, `τ_rep`, `δ` | 초기값 0.80, 0.70, 0.03 → 평가로 확정 | 16.8 |
+| `classifier.llmTimeout`, `classifier.embedTimeout` | 20초, 10초 | 16.8 |
+| `push.sendTimeout`, `push.lease` | 10초, 30초 | 16.9 |
+| `room.endedFlagTtl` | 7일 | 16.11 |
+| `push.maxAttempts` | 3회 | 16.9 |
+| `board.cacheTtl` | 1초 (원문 참고. 적용과 값은 구현자 판단) | 9.10 |
+| `coupon.signedUrlTtl`, `coupon.maxFileSize` | 60초, 5MB | 8.2 |
+| `ws.heartbeat` | 10초/10초 | 8.3 |
+| `client.reconnect` | 0.5초 × 2ⁿ, 최대 30초, ±50% | 9.0 |
+
+---
+
+## 18. 데이터 보관·삭제 [확정 정책]
+
+| 데이터 | 보관 | 삭제 방법 |
+| --- | --- | --- |
+| Redis 방 키 (Stream, 순번) | 행사 종료 후 저장·분류·전파의 정리 조건을 만족할 때까지 | 16.11 |
+| 채팅 본문 (`chat_messages`) | 행사 종료 후 90일 | 배치로 행 삭제. 랜덤 추첨 근거는 `giveaway_entries`에 남음 |
+| 질문 (`questions`) 중 `REJECTED` | 행사 종료 후 7일 (평가 데이터로 옮긴 뒤) | 배치 삭제 |
+| 질문·그룹 나머지 | 채팅과 함께 90일 | 채팅 삭제 전에 삭제 (FK) |
+| 당첨·현황판 (`giveaways`, `giveaway_winners`) | 기간 제한 없음 (요구사항 8.10) | — |
+| 배정되지 않은 쿠폰 이미지 | 행사 종료 후 7일 | S3 객체 삭제 + `VOID` 처리 |
+| 배정된 쿠폰 이미지 | 만료일 + 30일 (만료일이 없으면 행사 종료 + 1년) | S3 객체 삭제 (행은 남김) |
+| 알림 | 생성 후 90일 | 배치 삭제 |
+| 웹 푸시 구독 | 404/410 응답, 로그아웃, 해지 요청 시 | 즉시 삭제 |
+| 평가 데이터 | 마스킹 뒤 보관, 팀 내부만 | — |
+
+- 위 보관 기간과 삭제·보존 조건은 [확정]이다. 구체적인 삭제 작업의 실행 주기·배치 크기·스케줄러·실패 재처리는 구현자가 판단한다. 원문의 SQL·실행 간격은 구현 참고안이며, 개인정보 처리방침의 기간 일치는 원문대로 확인한다.
+
+**알림 삭제** (매일은 원문 참고안): `DELETE FROM notifications WHERE created_at < now() - interval '90 days'` (종류와 관계없이 생성 후 90일).
+
+**행사 데이터 삭제 순서** (행사 종료 + 90일이 지났고, **그 행사의 답변 회차를 참조하는 알림이 하나도 남지 않았을 때**만. 남아 있으면 재확인하며 다음 날 재확인은 원문 참고안)
+```sql
+-- precondition: NOT EXISTS (SELECT 1 FROM notifications n JOIN answer_sessions a ON a.id = n.answer_session_id
+--                           JOIN question_groups g ON g.id = a.group_id WHERE g.chat_room_id = :r)
+DELETE FROM answer_sessions WHERE group_id IN (SELECT id FROM question_groups WHERE chat_room_id = :r);
+UPDATE question_groups SET representative_question_id = NULL WHERE chat_room_id = :r;
+DELETE FROM questions WHERE chat_room_id = :r;
+DELETE FROM question_groups WHERE chat_room_id = :r;
+DELETE FROM chat_messages WHERE chat_room_id = :r;
+```
+- 알림은 행사 종료 시각과 별개로 **생성 시각 기준**으로 지운다. 보관 중 알림이 회차를 참조하면 행사 데이터 삭제를 늦춘다. 종료 직전 채팅이 나중에 답변 중 그룹에 편입돼 시작 알림이 생기는 기존 예는 추후 구현 QA-04의 경우다.
+- 경품·당첨자·참여자·행사 행은 지우지 않는다 (현황판).
+
+---
+
+## 19. 운영
+
+**배치 (첫 구성, [가정])**
+| 서버 | 띄우는 것 | 사양 (가정) |
+| --- | --- | --- |
+| 앱 서버 × 3 | 채팅 컨테이너 (`-Xmx1g`, `mem_limit` 1.5GB) + API 컨테이너 (`-Xmx512m`, 800MB, 3대 중 2대에만) | 4GB급 (예: t4g.medium) |
+| 워커 서버 × 1 | 워커 컨테이너 (`persister,classifier,push`, `-Xmx1g`) | 2~4GB급. 서버 분리 여부는 ADR-010대로 측정 후 |
+| Redis × 1 | Redis 7.x, AOF everysec, `/data` EBS | 2GB (t4g.small) |
+| PostgreSQL × 1 | PostgreSQL 16 + pgvector (RDS 여부 [미정]) | — |
+
+**관측**
+- Spring Actuator + Micrometer → Prometheus → Grafana [추천].
+- 꼭 볼 지표와 알람:
+
+| 지표 | 알람 기준 (가정) |
+| --- | --- |
+| WebSocket 연결 수 (노드별) | 노드당 연결 한계의 80% |
+| 채팅 Lua 오류율, 지연 p99 | 오류율 1% / 50ms |
+| Stream 처리 지연 (Stream 마지막 ID와 `room_cursor` 차이, 건수) | 5,000건 또는 10초 |
+| Chat Server별 Stream 읽기·배치 송신 지연, 느린 세션과 Redis 읽기 부하 | [미정] 부하·복구 검증 후 설정 |
+| Persister 묶음 처리 시간 p99, 멈춘 방 수 | 500ms / 1개 이상 |
+| 선착순 접수 → 당첨 커밋 p99 | 2초 |
+| 랜덤 추첨 대기 | 30초 초과 |
+| 질문 대기열 크기·가장 오래 기다린 시간 (`CANDIDATE`, `PENDING_EMBED`) | 2분 |
+| LLM·임베딩 오류율, 429 횟수 | 10% |
+| Web Push 서비스 수락·실패율, 구독 만료, 발송 지연 | — |
+| Redis 메모리 사용률, AOF 재작성 실패 | 70% / 1회 |
+| PostgreSQL 연결 수, 잠금 대기 | — |
+
+**로그**
+- JSON 한 줄 로그. 요청 ID, 사용자 ID, 방 ID, 작업 ID를 넣는다.
+- **채팅 본문, 질문 본문, 쿠폰 정보, 토큰은 로그에 남기지 않는다.**
+
+**배포**
+- GitHub Actions: 테스트 → Jib로 이미지 하나 빌드 → 레지스트리(ECR 또는 Docker Hub) → 서버에서 `docker compose pull && up -d`.
+- 이미지 태그는 커밋 해시. `latest`만 쓰지 않는다(되돌리기 위해).
+- DB 스키마는 Flyway로 앱 시작 때 적용하되, **API 컨테이너 한 곳에서만** 적용 (`spring.flyway.enabled`를 프로필별로).
+- 선착순 진행 중에는 채팅 컨테이너를 배포하지 않는다. API·워커는 롤링으로 배포할 수 있다.
+
+**환경 변수와 비밀값**
+| 이름 | 내용 |
+| --- | --- |
+| `SPRING_PROFILES_ACTIVE` | `chat` / `api` / `persister,classifier,push` |
+| `SPRING_MAIN_WEB_APPLICATION_TYPE` | 워커만 `none` |
+| `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` | PostgreSQL |
+| `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD` | Redis |
+| `OAUTH_GOOGLE_*`, `OAUTH_KAKAO_*` | 소셜 로그인 |
+| JWT 설정 | 서명·검증 및 갱신·폐기 관련 설정 이름·주입 방식 [미정] |
+| `S3_BUCKET`, `AWS_REGION` | 쿠폰 이미지 (권한은 IAM 역할, 액세스 키 없음) |
+| `LLM_API_KEY`, `EMBEDDING_API_KEY`, `EMBEDDING_PROFILE` | 외부 AI |
+| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | 웹 푸시 |
+- 비밀값은 AWS SSM Parameter Store 또는 Secrets Manager에 두고 시작 때 주입한다. 저장소와 이미지에 넣지 않는다.
+
+**로컬 개발**
+- `docker compose`로 PostgreSQL(`pgvector/pgvector:pg16`), Redis 7, MinIO(S3 대용)를 띄운다.
+- 외부 AI는 `local` 프로필에서 가짜 구현(고정 규칙, 무작위 벡터)으로 바꿔 끼울 수 있게 `EmbeddingModel`·`ChatModel` 인터페이스 뒤에 둔다.
+
+---
+
+## 20. 테스트 전략
+
+| 종류 | 도구 | 대상 |
+| --- | --- | --- |
+| 단위 | JUnit 5, Mockito | 규칙 판별, 마스킹, 편입 조건(τ, τ_rep, δ)·완료 군집 제외, 현황판 마스킹, 상태 전이 |
+| 통합 | Testcontainers (pgvector, Redis 7, MinIO) | API/JWT, Lua 스크립트, 다중 Chat Server의 XREAD 배치 전파, Persister 묶음, 추첨, 쿠폰 입력 코드·배정, 분류기 단계, Web Push 계약 |
+| 동시성 | Testcontainers + 여러 스레드·여러 프로세스 | 아래 표 |
+| 부하 | k6 또는 JMeter [미정] | 13장 측정 항목. 단계별 동시 접속, 선착순 버스트, 발표 직후 읽기 몰림, Chat Server 수평 확장과 Redis 읽기 부하 |
+| AI 평가 | Python 노트북 | 9.7 평가 (판별 재현율, 편입 정밀도) |
+
+**반드시 있어야 할 동시성·장애 테스트**
+| # | 시나리오 | 기대 결과 |
+| --- | --- | --- |
+| 1 | 같은 방에 Persister 두 개를 동시에 돌림 | 채팅 중복 저장 없음, 당첨 중복 없음 (한쪽은 커서 UPDATE 0행) |
+| 2 | 선착순 설정 정원 100명, 5,000명이 3초 안에 응모 | 유효 쿠폰이 100개 이상이면 정확히 100명. 더 적으면 시작 시 확정 상한과 실제 재고 이하. 당첨별 배정 한 장, 순번이 정확하고 계정 중복 없음 |
+| 3 | 같은 `clientMsgId`로 재전송 (600초 안 / 밖) | 채팅 한 건, 판정 한 번 |
+| 4 | Persister가 커밋 직후·방 상태 전달 전에 죽음 | 당첨·알림은 DB에 남고, 별도 푸시 발송기가 커밋된 알림을 처리. 재접속 시 내역으로 확인 |
+| 5 | 랜덤 마감 직후 Persister가 멈춤 | 추첨이 기다렸다가 저장 완료 뒤 진행, 30초 넘으면 알람 |
+| 6 | 답변 시작과 같은 그룹에 새 질문 편입 경합 | 회차·질문자 알림 중복 없음. 시작 트랜잭션 시점에 포함된 질문자는 Push 대상. 늦게 편입되면 MVP 내 질문 화면에 ANSWERING 표시, 추가 Push는 [추후 구현 QA-04] |
+| 7 | 원문 진행자 병합·분리와 워커 편입 동시 | 제외(12/7 군집 수동 병합·분리 제외) |
+| 8 | 원문 채팅 삭제와 1단계 질문 INSERT 동시 | 제외(12/7 채팅 삭제 제외) |
+| 9 | 분류 작업 임대 만료 뒤 이전 작업자가 늦게 반영 | 세대·토큰 불일치로 반영 거절 |
+| 10 | 호스트 쿠폰 무효 처리와 당첨자 수령 확인 경합 | [추후 구현 GIFT-12] 둘 중 하나만 성공. MVP는 수령 확인 멱등 및 정상 배정 상태 검증 |
+| 11 | Redis를 강제 종료 후 AOF로 재시작 (10.1 런북) | 순번 충돌 없음, 커서 아래로 새 ID가 생기지 않음 |
+| 12 | 채팅 노드 1대 종료 | 다른 노드는 독립 전파를 계속한다. 다시 입장하면 새 구독 승인 이후 접수만 표시하며 중복을 제거한다. 자동 이어받기·REST 이력 보충은 [추후 구현 CHAT-03·04] |
+| 13 | 푸시 발송기 두 개가 같은 대기 행을 동시 선점, 임대 만료 뒤 이전 발송기가 늦게 완료 | 정상 임대 중 중복 선점 없음. 이전 claim의 완료가 새 상태를 덮어쓰지 않음. 발송 직후 장애 재시도의 중복 표시는 동일 알림 ID로 합쳐짐 |
+| 14 | 대체 경품(같은 계열)에서 기존 당첨자가 다시 응모 | 당첨되지 않음 |
+| 15 | 행사 종료 직후 늦게 도착한 채팅 (노드 메모리는 아직 `LIVE`) | Redis `ended` 표시로 거절, 순번·Stream이 다시 생기지 않음 |
+| 16 | 원문의 호스트 편입 질문 문구 수정 및 재임베딩 | 제외. 군집 수동 관리 제외 합의 적용. 자동 편입과 MVP 답변 시점 알림은 #6·A6에서 검증 |
+| 17 | 원문 대표 질문을 다른 그룹으로 이동 | 제외(12/7 질문 이동 제외). 최초 질문 대표는 추가 검증 참조 |
+| 18 | 원문 다른 방 그룹으로 병합·이동 요청 | 제외. 기존 방 경계는 MVP 답변 시작·실패 후보 조회와 추후 수동 판정에 각각 적용(404, 변경 없음) |
+| 19 | `/end` 처리 중 Redis 표시 뒤 DB 갱신 실패 → `/end` 재호출 | 채팅은 이미 막혀 있고, 재호출로 종료가 끝남. 정리 워커는 DB가 `ENDED`가 되고 16.11의 모든 소비자 정리 조건을 충족한 뒤에만 Stream을 지움 |
+| 20 | 랜덤 마감 직후 행사 종료, Persister 지연 | 종료 뒤에도 추첨 스캐너가 저장 완료를 기다려 추첨을 마침 |
+| 21 | 쿠폰 대량 등록·삭제와 선착순 시작 또는 판정 경합 | 시작 전 경품 행을 함께 잠근다. OPEN 이후 변경 요청은 거절한다. Persister는 2초 잠금 대기 한도 안에서 진행하거나 전체 롤백 후 재시도한다. 순위순 대기 배정은 추후 구현에서 검증 |
+| 22 | 접수된 채팅의 응답이 유실된 뒤 행사 종료, 같은 `clientMsgId`로 재전송 | `EVENT_NOT_LIVE`가 아니라 원래 `CHAT_ACCEPTED` |
+
+**변경 사항으로 추가된 검증** (원문 시나리오 번호 유지)
+| # | 시나리오 | 기대 결과 |
+| --- | --- | --- |
+| A1 | 두 방·복수 Chat Server 구독자, 평시·버스트·묶음 경계 | 각 서버가 독립 XREAD로 방의 정상 접수 전체를 읽는다. 각 구독자는 자기 승인 이후 접수와 같은 seq 집합을 중복 없이 받는다. 입장 이전·타 방 메시지 누출 없음 |
+| A2 | OAuth2 로그인 후 JWT REST·WebSocket 검증, 만료·변조·타 방 접근 | 정상 사용자는 권한대로 접근, 변조·만료·타 방은 차단. 갱신·폐기·재인증 시나리오는 세부 구현 확정 시 추가 |
+| A3 | 답변 시작·당첨·실제 지급, Push 구독 거부·만료 | 세 종류만 발송. 답변 완료 Push와 개인 WS 알림/ACK 없음. CHAT_ACCEPTED는 동작한다. 구독 거부·미수신에도 본인 알림 내역을 확인하고 404/410 구독을 정리한다. 읽음은 추후 |
+| A4 | 이미지·코드 누락, 동일 코드 동시 등록 | 누락 거절, 중복 0건, 실패 시 등록·S3 객체 일관성. 자동 인식 없이 등록 가능. 목록 썸네일은 추후 |
+| A5 | 선착순 시작 전·후 채팅, 동일 마이크로초, 중복 시작, 이미 당첨된 계정, 행사 종료 경합 | 시작 전 제외, 중복 시작에서 경계·상한 유지, 호스트 제외·중복 방어. 종료 전 확정 결과 보존. 개별 취소·개인 미당첨 전달은 추후 |
+| A6 | 완료 그룹과 동일·유사 질문, 답변 중 그룹에 새 편입 | 완료 그룹만 맞으면 신규, 최초 대표 유지, 완료 그룹 또는 알림은 변경하지 않음. 답변 중 편입은 화면에 표시. 늦은 편입 Push는 추후 |
+| A7 | LLM 연속 실패, 호스트 조회 및 추후 수동 판정 | UNVERIFIED 호스트 표시, 자동 편입·알림 없음. [추후 구현 QA-20] 판정 시 상태 전이·타 방 차단·이전 Worker 결과 무효 |
+| A8 | 랜덤 후보 0명·정원 미만·쿠폰 부족·중복 유저·cutoff 이후 채팅 | min(설정 정원, 고유 후보, 가용 쿠폰)명만 선정. 전원 선정은 재고 충분할 때만, 후보·재고 0이면 0명 종료. 후보 스냅샷과 중복 제약 확인 |
+| A9 | 같은 방의 Persister 저장을 지연 또는 중단한 상태에서 Stream에 채팅 접수 | DB 커밋 전에 각 Chat Server가 배치를 전송. Persister는 기존 DB 커서부터 재개하고 AI는 기존 Consumer Group·저장 확인 절차 유지 |
+| A10 | Persister와 AI는 전진했지만 Chat Server 한 대가 뒤처진 상태에서 행사 중 trim 또는 행사 종료 정리 시도 | 확정될 소비자 위치 정책으로 필요한 Stream 레코드에 대한 안전성을 검증. DB 커서·AI PEL·Chat Server 처리 위치를 따로 대조하고, 종료 경계의 최종 배치 정리 조건 확인 |
+| A11 | 느린 Chat Server·클라이언트를 섞고, 같은 채팅 유입에서 Chat Server를 늘림 | 설계 확정 후 역압·재동기화 검증. 정상 노드 영향, 배치·수신 지연, Redis 읽기 요청·전송량, Persister·AI 지연을 기록 |
+| A12 | Chat Server 재시작과 사용자 재입장 | 남은 서버의 독립 전파 지속. 복구 노드는 새 승인 경계 이후 수신 검증. REST 백필·구독 복원은 추후 구현에서 시나리오를 재적용 |
+| A13 | 개인 Web Push와 실시간 화면 상태 경로 대조 | Web Push 3종·채팅 수신이 화면 상태 중계와 독립. 화면 상태에 Pub/Sub를 채택할 경우 채팅 배치가 채널을 사용하지 않는지 확인 |
+| A14 | 군집 및 편입된 질문의 수동 관리 경로, 실패 후보 조회 | 수동 수정·제외·복원 경로 없음, 호스트 실패 후보 조회 유지. 편입 전 후보의 수동 판정은 추후 |
+| A15 | 보관 기한 경과 전후와 FK·S3·알림 참조를 대조 | 18장 보관 기간·대상별 정리가 지켜짐. 알림이 참조하는 답변 회차는 남기고 당첨·현황판과 랜덤 후보 근거를 유지. 구체 실행 스케줄은 구현자가 결정 |
+| A16 | 두 노드에서 방 구독 경계 측정, 구독 승인 전에 접수된 채팅이 승인 이후 배치로 도착 | 승인 이후 접수한 채팅만 표시. 재입장 이후 새 경계를 적용. Push 내 알림 목록과 방 상태 조회는 독립적으로 동작 |
+| A17 | 선착순 시작 재고 0, 재고가 정원보다 적음, START·등록·삭제 동시 요청 | 재고 0은 시작 거절·표시. 상한은 min(설정 정원, 시작 재고)로 고정. 진행 중에는 추가·삭제 거절. 배정 실패 롤백과 실제 재고 없는 당첨 0건 |
+| A18 | 랜덤 추첨과 쿠폰 등록·삭제 경합, 배정 실패 또는 Worker 재시작 | 경품 락 아래 결과 최대 min(정원, 고유 후보, 가용 재고), 당첨자별 쿠폰 한 장. 실패 시 당첨·배정·알림·후보 스냅샷 일부 커밋 없음 |
+| A19 | 진행 중 선착순과 마감된 랜덤이 있는 행사를 종료 | 신규 채팅·응모·판정 차단, 미시작·열린 경품 종료, 기존 당첨·배정·알림 보존, 마감 랜덤은 워터마크 이후 추첨 |
+| A20 | Redis 장애 대체 경품 생성과 미배정 쿠폰 이관 재실행 | 원래 당첨·배정은 보존하고, 유효한 미배정 쿠폰만 단 한 번 논리적으로 옮긴다. 기존 코드·S3 키 유지, 지급/만료 쿠폰 이관 금지, 이관 실패 시 부분 반영 없음, 같은 계열 기존 당첨 제외 |
+
+
+---
+
+## 21. 코드 구조 [추천]
+
+하나의 Gradle 프로젝트, 하나의 이미지. 패키지는 기능 단위로 나누고, 실행 역할은 `@Profile`로 켠다.
+
+```text
+com.<team>.event
+├── common          설정, 오류 응답, 보안, Redis·DB 공통, 방 잠금 헬퍼(pg_advisory_xact_lock)
+├── auth            OAuth2 로그인, JWT, 사용자
+├── room            행사, 호스트·참여자, 입장, 행사 상태 캐시
+├── chat
+│   ├── ws          STOMP 설정, 인터셉터(Principal, 구독 권한), 채팅 수신 핸들러     @Profile("chat")
+│   ├── lua         채팅 Lua, 임대 Lua
+│   └── relay       방 Stream 독립 XREAD, 배치 생성 → 로컬 STOMP 구독자 전송              @Profile("chat")
+├── persist         Persister 루프, 커서 펜싱, Stream 정리                           @Profile("persister")
+├── giveaway        경품, 선착순 판정, 랜덤 마감·추첨, 쿠폰 배정·무효, 현황판
+├── question
+│   ├── api         호스트·참여자 질문 API                                             @Profile("api")
+│   ├── classifier  1단계 규칙, 2단계 LLM, 3단계 임베딩·편입                          @Profile("classifier")
+│   └── answer      답변 회차
+├── notify          알림 저장·조회, Web Push 발송기(읽음은 추후)                               @Profile("push") (발송기)
+└── ops             Redis 장애 복구 명령 (16.12)
+```
+- `giveaway`의 판정·배정 코드는 Persister(워커), 랜덤 추첨 Worker 및 추후 구현 API(수동 추첨·재배정)가 **같은 코드**를 쓴다.
+- `question`의 방 잠금·알림 생성 코드는 API(호스트 작업)와 분류기(워커)가 **같은 코드**를 쓴다. 분류 워커를 Java로 정한 이유다.
+
+---
+
+## 22. 구현 범위 및 기능 ID
+
+기능명세서의 항목 ID를 구현 범위 식별자로 사용한다. 3장의 8.1~8.11은 기존 기획서 항목 번호다. 포함 요구사항은 상위 흐름의 조건으로 검증하며 각 ID마다 전용 화면이나 엔드포인트를 추가할 필요는 없다. 상세 기능의 시작 조건·완료 기준은 같은 폴더 [기능명세서](기능명세서.md)에 있다.
+
+| 영역 | MVP ID | 추후 구현 ID | 설계 위치 |
+| --- | --- | --- | --- |
+| 인증·사용자 | AUTH-01·AUTH-02·AUTH-03·AUTH-04·AUTH-05·AUTH-06·AUTH-07 | AUTH-08·AUTH-09·AUTH-10 | 3장, 8.1~8.2, 11장 |
+| 행사·입장 | ROOM-01·ROOM-02·ROOM-03·ROOM-04·ROOM-05·ROOM-06 | ROOM-07·ROOM-08·ROOM-09 | 3장, 8.2, 9.0, 15장, 16.11 |
+| 실시간 채팅 | CHAT-01·CHAT-02·CHAT-05·CHAT-06·CHAT-07·CHAT-08·CHAT-09·CHAT-10·CHAT-11·CHAT-12·CHAT-13 | CHAT-03·CHAT-04·CHAT-14 | 7장, 8.2~8.3, 9.0~9.3, 16.1~16.2, 16.10~16.11 |
+| 질문·답변 | QA-01·QA-02·QA-03·QA-05·QA-07·QA-08·QA-09·QA-10·QA-11·QA-12·QA-13·QA-14·QA-15·QA-16·QA-17·QA-18 | QA-04·QA-06·QA-19·QA-20 | 3.4, 8.2, 9.7~9.8, 16.6~16.8 |
+| 경품·추첨 | PRIZE-01·PRIZE-02·PRIZE-03·PRIZE-07·PRIZE-08·PRIZE-09·PRIZE-10·PRIZE-04·PRIZE-05·PRIZE-11 | PRIZE-06·PRIZE-12·PRIZE-13 | 3.1, 6장, 8.2, 9.4~9.5, 10.1, 16.3~16.4 |
+| 기프티콘 | GIFT-01·GIFT-02·GIFT-03·GIFT-04·GIFT-08·GIFT-09·GIFT-10 | GIFT-05·GIFT-06·GIFT-07·GIFT-11·GIFT-12·GIFT-13·GIFT-14·GIFT-15·GIFT-16 | 3.2, 6장, 8.2, 9.6, 11장, 16.5, 18장 |
+| 알림 | NOTI-01·NOTI-02·NOTI-03·NOTI-04·NOTI-05·NOTI-06·NOTI-07·NOTI-08·NOTI-09·NOTI-10·NOTI-11 | NOTI-12 | 3.4, 8.2, 9.8~9.9, 16.9, 18장 |
+| 현황판 | RES-01·RES-02 | RES-03·RES-04 | 3.3, 8.2, 9.10, 11장, 15장 |
+| 운영·검증 | OPS-01·OPS-02·OPS-03·OPS-04·OPS-05·OPS-06·OPS-07·OPS-08·OPS-09·OPS-10·OPS-11·OPS-12·OPS-13·OPS-14·OPS-15·OPS-16·OPS-17 | — | 4장, 10~13장, 15~20장 |
+
+**추후 구현 공통 원칙**
+
+- API 표의 후속 행과 테스트의 후속 기대 결과는 설계 보존용이다. DB 호환 컬럼이나 상태값을 보존해도 MVP에서 그 상태를 생성할 의무는 없다.
+- Google·코드 입장이 기본이다. Kakao·닉네임 수정·행사 수정·QR·공유 링크·JWT 재발급은 해당 ID의 후속 범위에 둔다.
+- MVP 검증은 입장 이후 전체 채팅 전파, 질문·답변, 선착순과 랜덤, 실제 쿠폰 지급·수령, Web Push 3종 및 본인 알림 내역, 참여자 현황판을 포함한다.
+- 답변 중 새 편입 알림, 원문 펼치기, 수동 판정은 자동 질문 처리와 호스트의 실패 상태 확인을 대신하지 않는다.
+- 지급 대기·재고 보충 자동 배정·재배정, 쿠폰 수정·VOID·수동 지급·대체·신고·썸네일은 조건과 테스트를 보존한다. MVP의 호스트 배정 전 삭제·정합성·쿠폰 이미지 보관은 유지한다.
+
+---
+
+## 변경이력
+
+**2026-12-07 · v1.3 기반.** 원문 ADR 날짜 및 확정·추천·가정·미정 상태를 유지하며, 아래는 이번 요청에서 확인한 사항이다.
+
+| 합의 | 반영 사항 | 상세 위치 |
+| --- | --- | --- |
+| 01 | 선착순을 Persister DB 트랜잭션에서 판정 | 6.2, 9.3~9.4, 16.2~16.3 |
+| 02 | PostgreSQL DISTINCT user_id와 cutoff로 랜덤 후보 조회 | 6장, 7.6, 9.5, 13장, 16.4 |
+| 03 | JWT 인증 | 5.4, 7.2, 8.1~8.3, 11·14·19장 |
+| 04 | Java Spring AI와 외부 판별·임베딩 API | 5.4, 9.7, 14장, 16.8 |
+| 05 | 전체 채팅 전파 | 4.2, 7.2~7.3, 8.3, 9.0·9.2, 16.10, 17·20장 |
+| 06 | 호스트 군집 수동 병합·분리·이동·수정 제외 | 3.4, 6장, 8.2, 9.7~9.8, 14~16·20장 |
+| 07 | 답변 시작·당첨·기프티콘 지급 알림 3종 | 3.4, 6장, 8.3, 9.8~9.9, 16.3·16.5~16.6·16.9 |
+| 08 | 개인 알림은 Web Push만 | 7.3, 8장, 9.0·9.9, 16.9, 20장 |
+| 09 | PostgreSQL SoT, 미저장 채팅 일부 유실 허용 | 4.4, 7.1·7.5, 10·16·19장 |
+| 10 | 총 2만·방당 1만·동시 2행사 및 채팅 규모 | 4.1~4.2, 요약 규모 절 |
+| 11 | 자동 지급 우선·수동 지급 선택 | 3.2, 8.2, 9.6, 16.5 |
+| 12 | Nginx 선택 | 5.1~5.2, 8.1·8.3, 10.2 |
+| 13 | 행사 참여자만 기간 제한 없이 현황판 | 3.3, 8.2, 11·15·18장 |
+| 14 | 동일 Spring Boot Docker 이미지와 역할별 컨테이너 | 5.1~5.4, 7.6, 19장 |
+| 15 | XREAD, room_cursor, 행사당 Persister 1개 및 AI Consumer Group | 7장, 9.3, 16.1~16.2·16.8·16.11~16.12 |
+| 16 | 호스트 버튼으로 즉시 선착순 시작 | 3.1, 6.3~6.4, 8.2, 16.3, 17·20장 |
+| 17 | 선착순 조건·취소·재당첨 규칙 | 3.1, 9.4, 10.1, 15장, 16.3 |
+| 18 | 기프티콘 이미지 + 코드 직접 입력·중복 검증 | 3.1~3.2, 6장, 8.2, 16.5 |
+| 19 | 원문 데이터 보관 정책 적용 | 18장 |
+| 20 | 완료 군집 재유입은 새 군집, 사후 알림 제외 | 3.4, 6장, 8.2~8.3, 9.8, 16.8, 18·20장 |
+| 21 | 호스트와 참여자만 | 2~3장, 6장, 8장, 9·15·16장 |
+| 22 | 채팅 삭제 제외, Redis 도배 방지 | 3장, 6장, 7.4, 8장, 16.1·16.7~16.8, 20장 |
+| 23 | 랜덤 세부 정책 원문 승인 | 6장, 9.5, 16.4 |
+| 24 | 최초 질문을 대표로 사용 | 3.4, 6장, 14장, 16.6·16.8 |
+| 25 | 캐싱·조회 최적화는 구현자 판단 | 8.2, 9.10, 13~14·17장 |
+| 26 | 성능 수치 초기 목표, 부하 테스트로 조정 | 4.3, 13·17·19·20장 |
+
+적용 경계 및 원문 대조는 [검증표](검증표.md)를 참조한다.
+
+**2026-12-07 · 추가 회의, 실시간 채팅 전파.** 전체 채팅을 누락 없이 전달하기 위해 각 Chat Server의 독립 Redis Streams `XREAD`와 WebSocket 배치 전송을 확정했다. Persister와 AI의 기존 읽기 경로는 유지한다. 채팅 전파에서 Redis Pub/Sub를 제외하며 화면 상태용 Pub/Sub 적용은 별도로 검토한다. 배치·커서·정리·역압·Redis 읽기 부하의 후속 설계와 테스트 근거를 12장·16.10~16.11·20장 및 검증표에 추가했다.
+
+**2026-12-07 · 재검토.** 군집 수동 제외·복원 제외, 판별 실패 대응 분리, 데이터 보관·삭제 정책 확정과 배치 방식 구분, JWT 인증과 재발급·세부 구현 구분을 반영했다. 요약 그림 1·2·3·5·6을 최신 설계로 교체했다. 재검증 근거와 변경 범위는 검증표를 참조한다.
+
+**2026-12-07 · 수동 군집 관리 범위 정정.** 편입된 질문의 수동 편집·제외·복원 및 수정 후 재임베딩을 구현 범위에서 제외했다. 답변 중 신규 질문의 자동 편입과 회차 알림, 편입 전 실패 후보 조회·판정의 별도 범위를 유지한다. 변경 근거는 검증표 참조.
+
+**2026-12-08 · 구현 기준 정리.** 기능명세서 115개를 MVP 87개와 추후 구현 28개로 연결했다. 승인 이후 채팅 전파, 재고 제약 하의 추첨·배정 동시 커밋, 선착순 재고 0 시작 거절·진행 중 재고 변경 차단, 장애 대체 경품 미배정 쿠폰 이관 및 행사 종료 동작을 반영했다. API·DDL·Redis·복구 런북·테스트의 적용 경계는 검증표를 본다.
