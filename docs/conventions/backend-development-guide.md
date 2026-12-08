@@ -2,7 +2,7 @@
 
 백엔드는 Java 21의 단일 Gradle 프로젝트입니다. API·Chat·Worker는 같은 Spring Boot 이미지에서 실행하며, 도메인 코드를 공유합니다. 작업을 시작할 때 [상세 SPEC](../requirements/SPEC.md), [기능명세서](../requirements/기능명세서.md), 이 가이드와 해당 Issue의 완료 조건을 확인합니다. SPEC의 `[추천]`, `[가정]`, `[미정]`, `[범위 확인]` 항목은 팀에서 결정할 때까지 상태를 유지합니다.
 
-Codex와 Claude Code 등 저장소를 읽을 수 있는 AI에는 작업 시작 시 [AGENTS.md](../../AGENTS.md)와 이 가이드를 먼저 읽도록 요청합니다. 팀원 승인, PR 조건과 검증 기준은 같은 협업 절차를 따릅니다. Claude Code 2.1.277 이상은 기본 설정에서 상위 경로에 `CLAUDE.md`나 `CLAUDE.local.md`가 없으면 `AGENTS.md`를 읽습니다. `/memory`에서 로딩을 확인하고, 버전이나 개인 설정으로 로딩되지 않으면 작업 프롬프트에서 해당 파일을 읽도록 지정합니다. [Claude Code 프로젝트 지침](https://code.claude.com/docs/en/memory#agentsmd)
+Codex와 Claude Code 등 저장소를 읽을 수 있는 AI에는 작업 시작 시 [AGENTS.md](../../AGENTS.md)와 이 가이드를 먼저 읽도록 요청합니다. 팀원 승인, PR 조건과 검증 기준은 같은 협업 절차를 따릅니다. Claude Code 2.1.277 이상은 기본 설정에서 작업 디렉터리와 그 상위 경로에 `CLAUDE.md`, `.claude/CLAUDE.md`, `CLAUDE.local.md`가 없으면 `AGENTS.md`를 읽습니다. `/memory`에서 로딩을 확인하고, 버전이나 개인 설정으로 로딩되지 않으면 작업 프롬프트에서 해당 파일을 읽도록 지정합니다. [Claude Code 프로젝트 지침](https://code.claude.com/docs/en/memory#agentsmd)
 
 ## 패키지 구조
 
