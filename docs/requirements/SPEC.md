@@ -776,7 +776,7 @@ CREATE INDEX idx_push_subscriptions_user ON push_subscriptions (user_id);
 | 권한 | 15장 표. 권한이 없으면 403 |
 | 페이지 | 커서 방식: `?before={id 또는 seq}&limit={기본 50, 최대 100}`. 응답 `{items, nextBefore}` |
 | 멱등 | 같은 요청을 다시 보내도 결과가 같아야 하는 API는 표에 "멱등" 표시. 상태가 이미 목표 상태면 200과 현재 상태를 돌려준다 |
-| 오류 응답 | `{"code": "GIVEAWAY_NOT_OPEN", "message": "사람이 읽는 설명"}` + 아래 상태 코드 |
+| 오류 응답 | `{"code": "GIVEAWAY_NOT_OPEN", "message": "사람이 읽는 설명"}` + 아래 상태 코드. API 처리 범위는 [REST 공통 오류 응답 설계](../design/common-rest-error-response.md) 참조 |
 
 **오류 코드**
 | HTTP | code | 언제 |
@@ -791,6 +791,7 @@ CREATE INDEX idx_push_subscriptions_user ON push_subscriptions (user_id);
 | 409 | `DUPLICATE_COUPON` | 같은 입력 코드가 이미 등록됨 |
 | 413 | `FILE_TOO_LARGE` | 쿠폰 이미지 5MB 초과 [가정] |
 | 429 | `RATE_LIMITED` | 요청 과다 |
+| 500 | `INTERNAL_SERVER_ERROR` | REST 요청 처리 중 발생한 예상 밖 서버 오류 |
 | 503 | `DRAW_NOT_READY` | 랜덤 마감 뒤 저장 대기 중 (재시도 가능, `Retry-After`) |
 
 ### 8.2 REST 엔드포인트 (API 컨테이너)
