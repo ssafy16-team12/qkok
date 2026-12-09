@@ -23,6 +23,23 @@ REST API는 요청 실패를 HTTP 상태와 JSON `{code, message}`로 전달합�
 
 `401 UNAUTHENTICATED`, `403 FORBIDDEN`·`NOT_JOINED`, `404 NOT_FOUND`, `409 INVALID_STATE` 등은 SPEC에 적힌 의미에 따라 각 인증·도메인 기능에서 연결합니다. WebSocket·Worker 오류, 프록시가 자체 생성하는 응답, 컨트롤러로 연결되지 않는 주소의 오류는 해당 진입점에서 관리합니다.
 
+### 400 입력 오류 매핑
+
+Spring MVC가 정한 상태가 400이면 공통 처리기는 아래 예외를 `VALIDATION_FAILED`로 변환합니다.
+
+| 예외 | 발생 조건 |
+| --- | --- |
+| `HttpMessageNotReadableException` | 요청 본문을 읽거나 객체로 변환할 수 없습니다. |
+| `MethodArgumentNotValidException` | `@Valid`로 검사한 요청 객체가 입력 제약을 위반합니다. |
+| `HandlerMethodValidationException` | 컨트롤러의 입력 인수가 `@Min` 같은 메서드 제약을 위반합니다. |
+| `MissingServletRequestParameterException` | 필수 요청 파라미터가 빠졌습니다. |
+| `MissingServletRequestPartException` | 필수 멀티파트 항목이 빠졌습니다. |
+| `MissingRequestHeaderException` | 필수 요청 헤더가 빠졌습니다. |
+| `MissingRequestCookieException` | 컨트롤러가 필수로 선언한 요청 쿠키가 빠졌습니다. |
+| `MethodArgumentTypeMismatchException` | 요청값을 컨트롤러가 요구한 타입으로 변환할 수 없습니다. |
+
+`HandlerMethodValidationException`이 컨트롤러 **반환값** 검증에서 발생하면 Spring MVC가 상태를 500으로 정하고, 공통 처리기는 `INTERNAL_SERVER_ERROR`를 반환합니다. 표에 없는 400 예외에는 Spring MVC 또는 기능에서 정한 응답을 적용합니다. [공통 예외 처리기](../../backend/src/main/java/com/team12/platform/common/exception/ApiExceptionHandler.java)
+
 ## 코드 구성
 
 1. `common.exception.ApiErrorResponse`를 `record ApiErrorResponse(String code, String message)`로 정의합니다. HTTP 상태는 실제 응답 상태에 표시합니다.
