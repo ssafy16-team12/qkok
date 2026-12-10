@@ -24,6 +24,7 @@ import org.springframework.test.json.JsonCompareMode;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -107,13 +108,17 @@ class ApiExceptionHandlerTest {
 
 	@Test
 	void returnsGenericServerErrorWithoutLoggingExceptionDetails(CapturedOutput output) throws Exception {
-		mvc.perform(get(API + "/unexpected"))
+		String pathValue = "private-path-value";
+		String queryValue = "private-query-value";
+		mvc.perform(get(API + "/unexpected/{id}", pathValue).queryParam("q", queryValue))
 			.andExpect(status().isInternalServerError())
 			.andExpect(content().json("""
 				{"code":"INTERNAL_SERVER_ERROR","message":"요청 처리 중 오류가 발생했습니다."}
 				""", JsonCompareMode.STRICT));
 
-		assertThat(output.getAll()).contains("IllegalStateException").doesNotContain(PRIVATE_VALUE);
+		assertThat(output.getAll())
+			.contains("경로=" + API + "/unexpected/{id}", "위치=", "TestController.unexpected(")
+			.doesNotContain(PRIVATE_VALUE, pathValue, queryValue);
 	}
 
 	@Test
@@ -124,25 +129,60 @@ class ApiExceptionHandlerTest {
 	}
 
 	@Test
+	void returnsCommonErrorForMissingPath() throws Exception {
+		mvc.perform(get(API + "/missing"))
+			.andExpect(status().isNotFound())
+			.andExpect(content().json("""
+				{"code":"NOT_FOUND","message":"요청한 대상을 찾을 수 없습니다."}
+				""", JsonCompareMode.STRICT));
+	}
+
+	@Test
 	void preservesMethodNotAllowedAndItsAllowHeader() throws Exception {
 		mvc.perform(put(API))
 			.andExpect(status().isMethodNotAllowed())
-			.andExpect(header().string(HttpHeaders.ALLOW, containsString("GET")));
+			.andExpect(header().string(HttpHeaders.ALLOW, containsString("GET")))
+			.andExpect(content().json("""
+				{"code":"METHOD_NOT_ALLOWED","message":"지원하지 않는 요청 방식입니다."}
+				""", JsonCompareMode.STRICT));
+	}
+
+	@Test
+	void returnsCommonErrorForUnsupportedMediaType() throws Exception {
+		mvc.perform(post(API).contentType(MediaType.TEXT_PLAIN).content(PRIVATE_VALUE))
+			.andExpect(status().isUnsupportedMediaType())
+			.andExpect(header().string(HttpHeaders.ACCEPT, containsString(MediaType.APPLICATION_JSON_VALUE)))
+			.andExpect(content().json("""
+				{"code":"UNSUPPORTED_MEDIA_TYPE","message":"지원하지 않는 요청 데이터 형식입니다."}
+				""", JsonCompareMode.STRICT));
+	}
+
+	@Test
+	void usesStatusAndPublicMessageFromApiException() throws Exception {
+		mvc.perform(get(API + "/conflict"))
+			.andExpect(status().isConflict())
+			.andExpect(content().json("""
+				{"code":"INVALID_STATE","message":"행사 상태를 확인해 주세요."}
+				""", JsonCompareMode.STRICT));
 	}
 
 	@Test
 	void preservesExplicitStatusAndRetryAfterHeader() throws Exception {
 		mvc.perform(get(API + "/retry"))
 			.andExpect(status().isServiceUnavailable())
-			.andExpect(header().string(HttpHeaders.RETRY_AFTER, "30"));
+			.andExpect(header().string(HttpHeaders.RETRY_AFTER, "30"))
+			.andExpect(content().json("""
+				{"code":"HTTP_ERROR","message":"요청을 처리할 수 없습니다."}
+				""", JsonCompareMode.STRICT));
 
 		mvc.perform(get(API + "/annotated"))
-			.andExpect(status().isConflict());
+			.andExpect(status().isConflict())
+			.andExpect(jsonPath("$.code").value("HTTP_ERROR"));
 	}
 
 	@RestController
 	class TestController {
-		@PostMapping(API)
+		@PostMapping(value = API, consumes = MediaType.APPLICATION_JSON_VALUE)
 		Map<String, String> create(
 			@Valid
 			@RequestBody
@@ -158,8 +198,10 @@ class ApiExceptionHandlerTest {
 			return maximum;
 		}
 
-		@GetMapping(API + "/unexpected")
-		void unexpected() {
+		@GetMapping(API + "/unexpected/{id}")
+		void unexpected(
+			@PathVariable
+			String id) {
 			throw new IllegalStateException(PRIVATE_VALUE);
 		}
 
@@ -169,9 +211,14 @@ class ApiExceptionHandlerTest {
 			return "";
 		}
 
+		@GetMapping(API + "/conflict")
+		void conflict() {
+			throw new ApiException(HttpStatus.CONFLICT, "INVALID_STATE", "행사 상태를 확인해 주세요.");
+		}
+
 		@GetMapping(API + "/retry")
 		void retryLater() {
-			throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE) {
+			throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, PRIVATE_VALUE) {
 				@Override
 				public HttpHeaders getHeaders() {
 					HttpHeaders headers = new HttpHeaders();
