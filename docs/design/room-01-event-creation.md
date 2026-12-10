@@ -6,11 +6,11 @@
 
 | 확인 항목 | ROOM-01이 사용할 값과 조건 |
 | --- | --- |
-| Flyway V2 적용 시점 | 회의에서 정한 구조를 담은 V2 초안의 `users`, `chat_rooms`, `chat_room_participants`를 기준으로 합니다. #31에서 최종 테이블·컬럼·제약을 확인하고 통합 테스트에 적용합니다. |
+| Flyway V2 | `users`, `chat_rooms`, `chat_room_participants`의 최종 테이블·컬럼·제약은 V2를 따릅니다. 행사 생성 통합 테스트는 실제 V2 SQL을 적용합니다. |
 | 행사와 호스트 | 인증된 내부 사용자 번호인 `users.id`를 `chat_rooms.host_id`에 저장합니다. DB가 행사 ID를 발급하고 새 행사 상태는 `SCHEDULED`입니다. `title`은 최대 200자이며, `join_code`는 최대 20자이고 DB의 `UNIQUE` 제약으로 중복을 막습니다. |
 | 호스트 입장 기록 | `chat_room_participants`에 `(행사 ID, 호스트 사용자 ID)`를 저장합니다. 이 조합이 복합 PK이고 두 값에는 각각 행사·사용자 FK가 적용됩니다. `joined_at`에는 DB 기본값을 사용합니다. C의 선착순·랜덤 추첨은 `chat_rooms.host_id`를 기준으로 호스트를 제외합니다. |
 
-공유된 V2 초안의 세 테이블로 행사와 호스트 입장 기록을 함께 저장할 수 있습니다. 기존 SPEC 8.2가 행사 생성 시 초기화하도록 명시한 `room_cursor`, `classifier_room_lease`와 `chat_rooms.embedding_profile`은 새 DDL에 없습니다. 행사 생성 구현은 공유된 V2 구조를 기준으로 하고, SPEC 8.2의 초기화 설명은 새 계약이 확정되면 맞춰 갱신합니다. [스키마 이슈 #31](https://github.com/ssafy16-team12/qkok/issues/31) · [기존 SPEC 행사 API](https://github.com/ssafy16-team12/qkok/blob/324b4b97f84e8091c089cecef8714a300455fd7d/docs/requirements/SPEC.md#L807)
+행사와 호스트 입장 기록은 V2의 세 테이블을 사용해 저장합니다. 행사 생성 시 분류 그룹을 초기화할지는 질문 분류 연동에서 확정합니다. [스키마 PR #39](https://github.com/ssafy16-team12/qkok/pull/39) · [최종 V2 SQL](../../backend/src/main/resources/db/migration/V2__create_core_schema.sql) · [SPEC 행사 API](../requirements/SPEC.md#82-rest-엔드포인트-api-컨테이너)
 
 ## 구현 범위
 
@@ -38,4 +38,4 @@
 | 요청·권한 | 잘못된 제목은 `400 VALIDATION_FAILED`, 미인증 요청은 `401 UNAUTHENTICATED`를 반환합니다. 생성 요청에는 호스트 ID 입력을 받는 필드를 두지 않습니다. |
 | 실행 역할 | REST 진입점이 API 프로필에서만 등록됩니다. |
 
-PostgreSQL 통합 테스트는 격리 스키마에 V2 초안의 세 테이블을 생성해 검증합니다. 실제 V2를 적용한 환경에서도 같은 완료 조건을 확인합니다. Redis 초기화가 행사 생성 흐름에 속하면 DB 커밋 이후 실행 순서와 재시도도 검증합니다.
+행사 생성 통합 테스트는 격리 스키마에 최종 V2 SQL을 적용합니다. 공통 스키마 테스트에서는 Flyway 이력에도 V2가 반영됐는지 확인합니다. Redis 초기화가 행사 생성 흐름에 속하면 DB 커밋 이후 실행 순서와 재시도도 검증합니다.

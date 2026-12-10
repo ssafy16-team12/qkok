@@ -50,7 +50,7 @@ class RoomCreationDatabaseTest {
 		@Autowired
 		DataSource dataSource) {
 		database.execute("CREATE SCHEMA " + SCHEMA);
-		new ResourceDatabasePopulator(new ClassPathResource("room/event-creation-draft-schema.sql"))
+		new ResourceDatabasePopulator(new ClassPathResource("db/migration/V2__create_core_schema.sql"))
 			.execute(dataSource);
 	}
 
