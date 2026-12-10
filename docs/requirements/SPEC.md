@@ -711,6 +711,8 @@ V2에 넣지 않은 설계다. 해당 기능 작업에서 담당 파트가 새 �
 | 429 | `RATE_LIMITED` | 요청 과다 |
 | 503 | `DRAW_NOT_READY` | 랜덤 마감 뒤 저장 대기 중 (재시도 가능, `Retry-After`) |
 
+서비스 JWT의 동일 출처 쿠키, API·Chat의 공통 공개키 검증 정책, 역할별 설정은 [AUTH-04 상세 설계](../design/auth-04-jwt-validation.md)를 참고한다.
+
 ### 8.2 REST 엔드포인트 (API 컨테이너)
 
 **인증·사용자**
