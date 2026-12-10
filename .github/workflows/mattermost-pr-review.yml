@@ -1,7 +1,7 @@
 name: Mattermost PR review notification
 
 on:
-  pull_request_target:
+  pull_request:
     branches: [develop, main]
     types: [opened, ready_for_review]
 
