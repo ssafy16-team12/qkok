@@ -31,6 +31,12 @@
 
 [온보딩 이슈 #9](https://github.com/ssafy16-team12/team12-platform/issues/9)의 활동 기록에서 [PR #10](https://github.com/ssafy16-team12/team12-platform/pull/10) 연결로 카드가 `Backlog`에서 `In Progress`로 바뀐 예를 확인할 수 있습니다. [프로젝트 자동화 설정](https://github.com/orgs/ssafy16-team12/projects/1/workflows)
 
+## Mattermost 리뷰 알림
+
+설정이 완료되면 같은 저장소에서 `develop`이나 `main`을 대상으로 리뷰 가능한 PR을 열 때 팀 채널로 알림을 보냅니다. Draft로 열었다면 `Ready for review`로 바꿀 때 알림을 보냅니다. 알림에는 PR 제목과 링크, 작성자, 대상 브랜치가 표시됩니다.
+
+저장소 관리자는 [Mattermost 웹훅 설정](https://docs.mattermost.com/integrations-guide/incoming-webhooks)에서 팀 채널에 고정된 Incoming Webhook을 만들고, URL을 GitHub Actions Secret `MATTERMOST_WEBHOOK_URL`로 저장합니다. 시크릿 등록 전에는 알림 발송을 건너뜁니다. 알림 작업과 PR의 필수 CI는 독립적으로 실행됩니다.
+
 ## 작업에 참고할 문서
 
 - [상세 SPEC](../requirements/SPEC.md)

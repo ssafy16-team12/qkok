@@ -1,0 +1,52 @@
+name: Mattermost PR review notification
+
+on:
+  pull_request_target:
+    branches: [develop, main]
+    types: [opened, ready_for_review]
+
+permissions: {}
+
+jobs:
+  notify:
+    if: ${{ !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      # Build the message from event data without checking out or executing PR code.
+      - name: Post review request to Mattermost
+        shell: bash
+        env:
+          MATTERMOST_WEBHOOK_URL: ${{ secrets.MATTERMOST_WEBHOOK_URL }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+          from urllib.error import URLError
+          from urllib.request import Request, urlopen
+
+          webhook_url = os.environ.get('MATTERMOST_WEBHOOK_URL')
+          if not webhook_url:
+              print('Mattermost webhook is not configured. Skipping notification.')
+              raise SystemExit(0)
+
+          with open(os.environ['GITHUB_EVENT_PATH'], encoding='utf-8') as event_file:
+              pull_request = json.load(event_file)['pull_request']
+
+          title = ' '.join(pull_request['title'].split()).replace('@', '＠')
+          title = re.sub(r'([\\`*_{}\[\]()<>#~|])', r'\\\1', title)
+          text = (
+              '**PR 리뷰 요청**\n'
+              f"[#{pull_request['number']} {title}]({pull_request['html_url']})\n"
+              f"작성자 `{pull_request['user']['login']}` · 대상 `{pull_request['base']['ref']}`"
+          )
+          payload = json.dumps({'text': text}, ensure_ascii=False).encode('utf-8')
+
+          try:
+              request = Request(webhook_url, data=payload, headers={'Content-Type': 'application/json'})
+              with urlopen(request, timeout=10):
+                  print('Mattermost notification sent.')
+          except (URLError, TimeoutError, ValueError):
+              raise SystemExit('Mattermost notification delivery failed.') from None
+          PY
