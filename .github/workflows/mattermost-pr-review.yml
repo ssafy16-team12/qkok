@@ -35,7 +35,7 @@ jobs:
               pull_request = json.load(event_file)['pull_request']
 
           title = ' '.join(pull_request['title'].split()).replace('@', '＠')
-          title = re.sub(r'([\\`*_{}\[\]()<>#~|])', r'\\\1', title)
+          title = re.sub(r'([\\`*_{}\[\]()<>#~|])', lambda match: '\\' + match[0], title)
           text = (
               '**PR 리뷰 요청**\n'
               f"[#{pull_request['number']} {title}]({pull_request['html_url']})\n"
