@@ -11,6 +11,8 @@ import org.springframework.ai.embedding.EmbeddingModel;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.context.ConfigurableApplicationContext;
 
+import com.team12.platform.common.exception.ApiExceptionHandler;
+
 class RuntimeProfileTest {
 	@ParameterizedTest
 	@CsvSource({"api, false", "chat, true"})
@@ -21,6 +23,7 @@ class RuntimeProfileTest {
 			assertThat(app.getEnvironment().getActiveProfiles()).containsExactly(role, "local");
 			assertThat(app.getEnvironment().getProperty("local.server.port")).isNotBlank();
 			assertThat(app.getBeansOfType(Flyway.class)).isEmpty();
+			assertThat(app.getBeansOfType(ApiExceptionHandler.class)).hasSize("api".equals(role) ? 1 : 0);
 			assertNoLocalAiModels(app);
 		}
 	}
@@ -61,6 +64,7 @@ class RuntimeProfileTest {
 		assertThat(profiles).contains("persister", "push").doesNotContain("api", "chat");
 		assertThat(app.getEnvironment().getProperty("local.server.port")).isNull();
 		assertThat(app.getBeansOfType(Flyway.class)).isEmpty();
+		assertThat(app.getBeansOfType(ApiExceptionHandler.class)).isEmpty();
 	}
 
 	private void assertNoLocalAiModels(ConfigurableApplicationContext app) {

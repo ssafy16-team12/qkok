@@ -694,22 +694,27 @@ V2에 넣지 않은 설계다. 해당 기능 작업에서 담당 파트가 새 �
 | 권한 | 15장 표. 권한이 없으면 403 |
 | 페이지 | 커서 방식: `?before={id 또는 seq}&limit={기본 50, 최대 100}`. 응답 `{items, nextBefore}` |
 | 멱등 | 같은 요청을 다시 보내도 결과가 같아야 하는 API는 표에 "멱등" 표시. 상태가 이미 목표 상태면 200과 현재 상태를 돌려준다 |
-| 오류 응답 | `{"code": "GIVEAWAY_NOT_OPEN", "message": "사람이 읽는 설명"}` + 아래 상태 코드 |
+| 오류 응답 | `{"code": "GIVEAWAY_NOT_OPEN", "message": "사람이 읽는 설명"}` + 아래 상태 코드. API 처리 범위는 [REST 공통 오류 응답 설계](../design/common-rest-error-response.md) 참조 |
 
 **오류 코드**
 | HTTP | code | 언제 |
 | --- | --- | --- |
+| 400 | `BAD_REQUEST` | 구체적인 입력 검증 코드가 지정되지 않은 잘못된 요청 |
 | 400 | `VALIDATION_FAILED` | 필드 형식·길이 오류 (`message`에 필드 이름) |
 | 401 | `UNAUTHENTICATED` | 로그인 안 함 |
 | 403 | `FORBIDDEN` | 역할 권한 없음 |
 | 403 | `NOT_JOINED` | 행사에 입장하지 않음 |
-| 404 | `NOT_FOUND` | 대상 없음 또는 볼 권한 없음 (존재 여부를 숨김) |
+| 404 | `NOT_FOUND` | 요청 경로·대상 없음 또는 볼 권한 없음 (존재 여부를 숨김) |
+| 405 | `METHOD_NOT_ALLOWED` | 지원하지 않는 요청 방식 |
 | 409 | `INVALID_STATE` | 지금 상태에서 할 수 없는 동작 (예: `LIVE` 아닌 행사 시작, 배정된 쿠폰 삭제) |
 | 409 | `ACTIVE_FIRST_COME_EXISTS` | 방에 진행 중 선착순이 이미 있음 |
 | 409 | `DUPLICATE_COUPON` | 같은 입력 코드가 이미 등록됨 |
 | 413 | `FILE_TOO_LARGE` | 쿠폰 이미지 5MB 초과 [가정] |
+| 415 | `UNSUPPORTED_MEDIA_TYPE` | 지원하지 않는 요청 데이터 형식 |
 | 429 | `RATE_LIMITED` | 요청 과다 |
+| 500 | `INTERNAL_SERVER_ERROR` | REST 요청 처리 중 발생한 예상 밖 서버 오류 |
 | 503 | `DRAW_NOT_READY` | 랜덤 마감 뒤 저장 대기 중 (재시도 가능, `Retry-After`) |
+| 기존 오류 상태 | `HTTP_ERROR` | 공통 또는 기능별 응답 코드가 지정되지 않은 오류 |
 
 서비스 JWT의 동일 출처 쿠키, API·Chat의 공통 공개키 검증 정책, 역할별 설정은 [AUTH-04 상세 설계](../design/auth-04-jwt-validation.md)를 참고한다.
 
