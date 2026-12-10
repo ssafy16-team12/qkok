@@ -1,7 +1,7 @@
 name: Mattermost PR review notification
 
 on:
-  pull_request_target:
+  pull_request:
     branches: [develop, main]
     types: [opened, ready_for_review]
 
@@ -99,17 +99,20 @@ jobs:
           title = re.sub(r'([\\`*_{}\[\]()<>#~|])', lambda match: '\\' + match[0], title)
           reviewers = os.environ.get('REQUESTED_REVIEWERS')
           reviewed_by = os.environ.get('REVIEWED_BY')
+          review_note = ''
           if reviewers:
-              review_line = f'리뷰 요청 대상 {reviewers} · 다른 팀원도 리뷰할 수 있습니다.'
+              review_line = f'**리뷰 요청 대상** {reviewers}'
+              review_note = '\n\n> 다른 팀원도 리뷰할 수 있습니다.'
           elif reviewed_by:
-              review_line = f'리뷰 제출 {reviewed_by}'
+              review_line = f'**리뷰 제출** {reviewed_by}'
           else:
-              review_line = '리뷰 요청 대상 수동 지정 필요'
+              review_line = '**리뷰 요청 대상** 수동 지정 필요'
           text = (
-              '**PR 리뷰 요청**\n'
-              f"[#{pull_request['number']} {title}]({pull_request['html_url']})\n"
-              f"작성자 `{pull_request['user']['login']}` · 대상 `{pull_request['base']['ref']}`\n"
-              f'{review_line}'
+              '### PR 리뷰 요청\n\n'
+              f"[#{pull_request['number']} {title}]({pull_request['html_url']})\n\n"
+              f'- {review_line}\n'
+              f"- **작성자** `{pull_request['user']['login']}` · **대상 브랜치** `{pull_request['base']['ref']}`"
+              f'{review_note}'
           )
           payload = json.dumps({'text': text}, ensure_ascii=False).encode('utf-8')
 
