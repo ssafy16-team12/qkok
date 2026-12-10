@@ -44,6 +44,16 @@ docker compose version
    npm run dev
    ```
 
+### 쿠폰 이미지 저장소 (선택)
+
+쿠폰 이미지 업로드·서명 URL을 로컬에서 확인할 때만 API 터미널에 아래 값을 추가합니다. 접근 키는 `.env`의 MinIO 계정과 같게 설정하고, 버킷은 앱 기동 시 생성됩니다. 운영에서는 `S3_ENDPOINT`와 접근 키를 설정하지 않고 IAM 역할을 사용합니다.
+
+```bash
+export COUPON_STORAGE_ENABLED=true S3_BUCKET=qkok-coupons AWS_REGION=us-east-1
+export S3_ENDPOINT=http://127.0.0.1:9000 S3_CREATE_BUCKET=true
+export S3_ACCESS_KEY='MINIO_ROOT_USER 값' S3_SECRET_KEY='MINIO_ROOT_PASSWORD 값'
+```
+
 ## 역할별 실행과 검사
 
 | 백엔드 역할 | `SPRING_PROFILES_ACTIVE` | 추가 환경 변수 |
@@ -56,4 +66,4 @@ docker compose version
 
 MinIO는 공식 소스의 고정 커밋으로 로컬에서 빌드합니다. 최초 빌드에는 공개 Go 의존성 다운로드가 필요합니다. 백엔드의 `local,classifier` 프로필은 고정 문장과 재현 가능한 16차원 테스트 벡터를 제공합니다. 실제 모델 응답 스키마, 벡터 차원, 임계값은 담당자가 검증 후 확정합니다.
 
-Private 저장소의 기본 제공량과 초과 사용 차단을 확인하면 저장소 변수 `TEAM12_CI_ENABLED=true`로 PR 검사를 활성화할 수 있습니다. 백엔드 CI는 PostgreSQL과 Redis를 기동해 마이그레이션과 연결을 검증합니다. MinIO 검증은 Compose 또는 MinIO 설정이 바뀐 PR에서 실행합니다.
+Private 저장소의 기본 제공량과 초과 사용 차단을 확인하면 저장소 변수 `TEAM12_CI_ENABLED=true`로 PR 검사를 활성화할 수 있습니다. 백엔드 CI는 PostgreSQL·Redis·MinIO를 기동해 마이그레이션, 연결과 쿠폰 이미지 저장소를 검증합니다. MinIO 검증은 Compose 또는 MinIO 설정이 바뀐 PR에서 실행합니다.
