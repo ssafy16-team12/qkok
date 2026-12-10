@@ -229,7 +229,9 @@
 
 ## 6. 데이터 모델 (PostgreSQL)
 
-12/2 팀 ERD(MySQL 문법)를 기준으로, 12/4까지의 결정을 반영한 PostgreSQL 목표 스키마다. 타입은 PostgreSQL 기준(`BIGINT GENERATED ALWAYS AS IDENTITY`, `TIMESTAMPTZ`). "추가"는 12/2 ERD 이후 생긴 항목이다.
+현재 스키마는 Flyway `V2__create_core_schema.sql`(COMMON-31, 12/10)이다. 12/2 팀 ERD(MySQL 문법)를 기준으로 PostgreSQL 타입(`BIGINT GENERATED ALWAYS AS IDENTITY`, `TIMESTAMPTZ`)으로 옮기고, 키·UNIQUE·CHECK 제약과 MVP에 필요한 컬럼을 보강했다. "추가"는 ERD에 없던 항목이다.
+
+ERD 이후 결정 중 아직 적용하지 않은 테이블·컬럼은 6.5에 담당 파트와 함께 둔다. 해당 기능을 구현할 때 새 마이그레이션 파일로 추가하며, 기존 마이그레이션 파일은 수정하지 않는다. 16장 등 다른 절의 의사 코드에 나오는 `room_cursor`, `cutoff_stream_id`, `lineage_id`, 알림 발송 컬럼은 6.5 적용 후의 구조다. `effective_capacity`는 두지 않는다(6.1 giveaways 참고).
 
 ### 6.1 테이블
 
@@ -237,7 +239,7 @@
 | 컬럼 | 타입 | 비고 |
 | --- | --- | --- |
 | id | BIGINT PK | |
-| provider | VARCHAR(20) | `GOOGLE`, `KAKAO` (CHECK) |
+| provider | VARCHAR(20) | `google`만 허용 (CHECK). Kakao 로그인은 진행하지 않는다(12/10) |
 | provider_subject | VARCHAR(255) | 업체가 준 사용자 ID |
 | nickname | VARCHAR(50) | |
 | created_at | TIMESTAMPTZ | |
@@ -249,32 +251,48 @@
 | id | BIGINT PK | |
 | host_id | BIGINT FK users | |
 | title | VARCHAR(200) | |
-| join_code | VARCHAR(20) UK | QR·참여 링크 |
-| status | VARCHAR(20) | `SCHEDULED`, `LIVE`, `ENDED` |
-| started_at, ended_at, created_at | TIMESTAMPTZ | |
-| embedding_profile | VARCHAR(50) | **추가.** 행사 중 임베딩 모델·설정 고정 |
+| join_code | VARCHAR(20) UK | 참여 코드 |
+| status | VARCHAR(20) | `SCHEDULED`, `LIVE`, `ENDED`. 기본 `SCHEDULED` |
+| started_at, ended_at | TIMESTAMPTZ NULL | |
+| created_at | TIMESTAMPTZ | |
 
-**chat_room_participants** (참여자) — PK `(chat_room_id, user_id)`, `joined_at`
+**chat_room_participants** (참여자) — PK `(chat_room_id, user_id)`, `joined_at`. 호스트는 `chat_rooms.host_id`로 확인한다.
 
 **chat_messages** (채팅)
 | 컬럼 | 타입 | 비고 |
 | --- | --- | --- |
 | id | BIGINT PK | |
 | chat_room_id | BIGINT FK | |
-| chat_seq | BIGINT | Redis 순번 |
+| chat_seq | BIGINT | Redis 순번. CHECK `>= 1` |
 | user_id | BIGINT FK | |
-| content | VARCHAR(500) | |
+| content | VARCHAR(500) | CHECK 1자 이상 |
+| client_msg_id | VARCHAR(64) | **추가.** 재전송 중복 방지 (CHAT-08) |
 | received_at | TIMESTAMPTZ | 채팅 Lua의 접수 시각(`acceptedAt`) |
-| client_msg_id | VARCHAR(64) | **추가 [추천].** 재전송 중복 방지 |
+| deleted_at | TIMESTAMPTZ NULL | ERD 유지. 채팅 삭제는 12/7 제외(16.7)라 MVP에서 쓰지 않는다 |
 | created_at | TIMESTAMPTZ | 팀 ERD의 `create_at` 오타 수정 |
-- UK `(chat_room_id, chat_seq)` — **필수** (랜덤 대상 조회, 지난 채팅 조회, 저장 멱등)
-- UK `(chat_room_id, user_id, client_msg_id)` — **추가 [추천]**
+- UK `(chat_room_id, chat_seq)` — 랜덤 대상 조회, 지난 채팅 조회, 저장 멱등
+- UK `(chat_room_id, user_id, client_msg_id)`
 
-**room_cursor** (Persister 처리 위치) — **추가 [확정 구조]**
+**question_groups** (질문 그룹)
 | 컬럼 | 타입 | 비고 |
 | --- | --- | --- |
-| chat_room_id | BIGINT PK | 방 생성 때 `'0-0'`으로 함께 생성 |
-| last_stream_id | VARCHAR(40) | Stream ID. 조건부 UPDATE로 펜싱 |
+| id | BIGINT PK | |
+| chat_room_id | BIGINT FK | |
+| representative_text | VARCHAR(500) | 최초 질문 문구 |
+| asker_count | INT | 유효 질문의 고유 질문자 수. CHECK `>= 0` |
+| status | VARCHAR(20) | `OPEN`, `ANSWERING`, `ANSWERED`, `EXCLUDED`. 기본 `OPEN` |
+| answer_started_at, answered_at | TIMESTAMPTZ NULL | |
+
+**questions** (질문)
+| 컬럼 | 타입 | 비고 |
+| --- | --- | --- |
+| id | BIGINT PK | |
+| chat_room_id, user_id | BIGINT FK | |
+| chat_message_id | BIGINT FK UK | |
+| group_id | BIGINT NULL FK | |
+| status | VARCHAR(20) | `AUTO`, `HOST_EDITED`, `EXCLUDED` |
+| confidence | REAL NULL | CHECK 0~1 |
+- 분류 단계·임베딩·작업 선점 컬럼은 6.5(B 파트)에서 추가한다.
 
 **giveaways** (경품)
 | 컬럼 | 타입 | 비고 |
@@ -284,108 +302,83 @@
 | type | VARCHAR(20) | `FIRST_COME`, `RANDOM` |
 | prize_name | VARCHAR(100) | |
 | capacity | INT | 설정 정원, CHECK `> 0` |
-| winner_count | INT DEFAULT 0 | CHECK `BETWEEN 0 AND capacity`, 확정된 상한도 넘지 않음 |
-| opens_at | TIMESTAMPTZ NULL | 선착순 시작 버튼 처리 때 서버가 설정. 준비 중(`SCHEDULED`)에는 NULL |
-| status | VARCHAR(20) | `SCHEDULED`, `OPEN`, `PAUSED`, `CLOSED`, `DRAWN`, `CANCELLED` |
-| cutoff_seq | BIGINT NULL | 랜덤 전용, 마감 순간의 순번 |
-| effective_capacity | INT NULL | 상한 기록 [추천 이름]. 선착순 시작 또는 랜덤 추첨에서 고정. 결정 전 NULL. |
-| replaces_giveaway_id | BIGINT NULL | **추가 [추천].** 장애 뒤 남은 자리로 새로 연 경품이 이어받은 경품 |
+| winner_count | INT DEFAULT 0 | CHECK `BETWEEN 0 AND capacity`. 당첨 확정 트랜잭션에서 조건부 UPDATE로 증가 |
+| opens_at | TIMESTAMPTZ NULL | 선착순 전용. 준비 중(`SCHEDULED`)에는 NULL, 시작 뒤(`OPEN`, `CLOSED`)에는 필수 |
+| status | VARCHAR(20) | `SCHEDULED`, `OPEN`, `CLOSED`, `DRAWN`, `CANCELLED`. ERD의 `PAUSED`, `COMMITTED`는 폐기 |
+| cutoff_seq | BIGINT NULL | 랜덤 전용, 마감 순간 방의 채팅 순번(Redis `room:{r}:seq`). 후보는 `chat_seq <= cutoff_seq` |
 | ended_at, created_at | TIMESTAMPTZ | |
+- 방당 준비·진행 중(`SCHEDULED`, `OPEN`) 선착순은 1개 (부분 UNIQUE 인덱스)
+- **당첨 상한:** 별도 컬럼(`effective_capacity`)을 두지 않는다. 선착순 진행 중에는 쿠폰 추가·삭제가 막히므로 판정 묶음마다 남은 자리를 `min(capacity - winner_count, 유효 미배정 쿠폰 수)`로 계산한다. 경품 카드의 상한 표시도 같은 식으로 계산한다.
 
-**giveaway_entries** (경품별 응모자 명단) — PK `(giveaway_id, user_id)`. 랜덤 추첨 시 대상 스냅샷 보존 [확정]. 상세 컬럼은 6.3의 `pool_index`, `created_at` 기준.
+**giveaway_entries** (경품별 응모자 명단) — 랜덤 추첨 시 대상 스냅샷 보존 [확정]
+| 컬럼 | 타입 | 비고 |
+| --- | --- | --- |
+| giveaway_id, user_id | BIGINT FK | PK `(giveaway_id, user_id)` |
+| seq | INT | 후보 명단 안의 순서(0부터). CHECK `>= 0`, UK `(giveaway_id, seq)` |
+| entered_at | TIMESTAMPTZ | |
 
 **giveaway_winners** (당첨자)
 | 컬럼 | 타입 | 비고 |
 | --- | --- | --- |
 | id | BIGINT PK | |
-| giveaway_id, user_id | BIGINT FK | |
+| giveaway_id, user_id | BIGINT FK | 둘 다 NOT NULL |
 | win_rank | INT | 선착순: 당첨 순서 / 랜덤: 추첨 순서. CHECK `>= 1` |
 | status | VARCHAR(20) | [MVP] `ASSIGNED`, `CLAIMED`. `COUPON_PENDING`은 추후 호환 상태 |
-| filled_at, claimed_at | TIMESTAMPTZ | |
-- UK `(giveaway_id, win_rank)`, UK `(giveaway_id, user_id)` (계정당 1회)
-- 당첨 시 INSERT (사전 슬롯 없음, ADR-004)
+| filled_at | TIMESTAMPTZ | 당첨 시각 |
+| claimed_at | TIMESTAMPTZ NULL | `CLAIMED`일 때만 값이 있음 (CHECK) |
+- UK `(giveaway_id, win_rank)`, UK `(giveaway_id, user_id)` (계정당 1회), UK `(id, giveaway_id)` (쿠폰 복합 FK 대상)
+- 당첨 시 INSERT (사전 슬롯 없음, ADR-004). ERD의 빈 슬롯(`EMPTY`, NULL `user_id`)은 쓰지 않는다.
 
 **coupons** (쿠폰)
 | 컬럼 | 타입 | 비고 |
 | --- | --- | --- |
 | id | BIGINT PK | |
 | giveaway_id | BIGINT FK | |
-| winner_id | BIGINT NULL FK giveaway_winners, UK | |
-| code | CHAR(64) NOT NULL UK | 직접 입력한 코드의 SHA-256 (중복 등록 방지). 코드 전처리 및 원문 보관·표시 필요 여부 [미정] |
-| image_key | VARCHAR(255) | S3 비공개 키 (UUID) |
-| status | VARCHAR(20) | `AVAILABLE`, `ASSIGNED`, `VOID`. CHECK로 상태와 `winner_id` 일치 |
-| assigned_at, created_at, expires_at | TIMESTAMPTZ | |
+| winner_id | BIGINT NULL UK | FK `(winner_id, giveaway_id)` → `giveaway_winners (id, giveaway_id)`. 같은 경품의 당첨자에게만 배정 |
+| code | CHAR(64) UK | 직접 입력한 코드의 SHA-256 (중복 등록 방지). 코드 전처리 및 원문 보관·표시 필요 여부 [미정] |
+| image_key | VARCHAR(255) NULL | S3 비공개 키 (UUID). `AVAILABLE`이면 필수. 보관 기한 뒤 이미지를 지우면 NULL(18장) |
+| status | VARCHAR(20) | `AVAILABLE`, `ASSIGNED`, `VOID`. 기본 `AVAILABLE` |
+| assigned_at | TIMESTAMPTZ NULL | `ASSIGNED`이면 필수 |
+| created_at, expires_at | TIMESTAMPTZ | |
+- CHECK: `AVAILABLE`·`VOID`이면 `winner_id` NULL, `ASSIGNED`이면 `winner_id`와 `assigned_at` 필수
 
-**question_groups** (질문 그룹)
+**notifications** (알림)
 | 컬럼 | 타입 | 비고 |
 | --- | --- | --- |
 | id | BIGINT PK | |
-| chat_room_id | BIGINT FK | |
-| representative_text | VARCHAR(500) | |
-| representative_question_id | BIGINT | **추가.** 대표 질문 고정 |
-| asker_count | INT | 유효 질문의 고유 질문자 수. 방 잠금 안에서 재계산 |
-| status | VARCHAR(20) | `OPEN`, `ANSWERING`, `ANSWERED` |
-| answer_started_at, answered_at | TIMESTAMPTZ | |
-
-**questions** (질문) — 9.7 질문 추출·묶기 설계 반영
-| 컬럼 | 타입 | 비고 |
-| --- | --- | --- |
-| id | BIGINT PK | |
-| chat_room_id, chat_message_id (UK), user_id | BIGINT | |
-| group_id | BIGINT NULL | |
-| stage | VARCHAR(20) | **추가.** `CANDIDATE`, `PENDING_EMBED`, `GROUPED`, `REJECTED`, `UNVERIFIED`, `FAILED` |
-| source | VARCHAR(10) | **추가.** `RULE`, `LLM` |
-| attempts, next_attempt_at, lease_until, claim_token, last_error_code | | **추가.** 작업 상태 |
-| content_version | INT | **추가.** 판정 결과 반영 시 이전 작업의 늦은 쓰기 방지 |
-| embedding | VECTOR(d) NULL | **추가.** d는 모델 결정 후 (≤ 2,000) |
-| embedding_profile | VARCHAR(50) | **추가** |
-| match_similarity, match_detail (JSONB) | | **추가.** 기존 `confidence`(0~1 CHECK) 삭제 |
-| joined_at | TIMESTAMPTZ | **추가 [추천].** 질문 편입 시각 |
-
-**answer_sessions** (답변 회차) — **추가.** `id`, `group_id`, `started_at`, `ended_at`. 그룹당 진행 중 회차 1개 [추천]
-
-**classifier_room_lease** — **추가.** `chat_room_id`, `stage`, `lease_until`, `owner`, (세대 번호 [추천])
-
-**notifications** (알림, 개인 알림 큐의 원본)
-| 컬럼 | 타입 | 비고 |
-| --- | --- | --- |
-| id | BIGINT PK | |
-| user_id, event_id | BIGINT FK | |
-| type | VARCHAR(20) | `ANSWER_STARTED`, `WON`, `COUPON_ASSIGNED` |
+| user_id | BIGINT FK users | |
+| event_id | BIGINT FK chat_rooms | |
+| type | VARCHAR(20) | `ANSWER_STARTED`, `WON`, `COUPON_ASSIGNED`(**추가**) |
 | ref_id | BIGINT | 당첨: `giveaway_winners.id`. 지급: `coupons.id`. 답변 시작: `question_groups.id` |
-| answer_session_id | BIGINT NULL | **추가.** 답변 관련 알림 |
-| created_at, read_at | TIMESTAMPTZ | |
-| due_at | TIMESTAMPTZ | 푸시 발송 예정 시각. 생성 시각부터 대상 |
-| push_status, push_attempts | | `PENDING`, `SENT`, `FAILED`, `SKIPPED`(구독 없음) |
-- 중복 방지: 답변 알림 UK `(user_id, answer_session_id, type)`, 당첨·지급 알림 UK `(user_id, type, ref_id)`
-
-**push_subscriptions** — **추가 (ADR-013).** `id`, `user_id`, `endpoint` (UK), `p256dh`, `auth`, `created_at`, `last_success_at`
+| created_at | TIMESTAMPTZ | |
+| read_at | TIMESTAMPTZ NULL | |
+- 당첨·지급 알림 UK `(user_id, type, ref_id)` (부분 인덱스). 답변 시작 알림은 같은 그룹의 재답변이 가능해 UK를 두지 않으며, 회차별 중복 방지는 6.5의 `answer_sessions` 적용 후 둔다.
+- 발송 상태 컬럼과 `payload`는 6.5(A 파트)에서 추가한다.
 
 ### 6.2 정합성을 지키는 제약
 
 | 지켜야 할 것 | 장치 |
 | --- | --- |
-| 정원·재고 초과 금지 | 경품 행 잠금, 등록·유효·미배정 재고 선택과 쿠폰 배정·당첨을 같은 트랜잭션으로 처리. `winner_count`는 설정 정원과 확정 상한 이하 |
+| 정원·재고 초과 금지 | 경품 행 잠금, 유효·미배정 재고 선택과 쿠폰 배정·당첨을 같은 트랜잭션으로 처리. `winner_count` 조건부 UPDATE와 CHECK `winner_count <= capacity` |
 | 같은 사람 중복 당첨 금지 | UK `(giveaway_id, user_id)` |
 | 같은 쿠폰 두 번 배정 금지 | UK `coupons.winner_id`, CHECK 상태 일치 |
+| 다른 경품의 쿠폰 배정 금지 | FK `coupons (winner_id, giveaway_id)` → `giveaway_winners (id, giveaway_id)` |
 | 같은 코드 중복 등록 금지 | UK `coupons.code` (직접 입력한 코드 해시) |
-| 채팅 순번 중복 금지 | UK `(chat_room_id, chat_seq)` |
+| 선착순 판정 경계 | 시작 뒤 `opens_at` 필수 (CHECK), 방당 준비·진행 중 선착순 1개 (부분 UK) |
+| 채팅 순번 중복 금지 | UK `(chat_room_id, chat_seq)`, CHECK `chat_seq >= 1` |
 | 재전송 중복 | Redis 중복 확인 키 + UK `(chat_room_id, user_id, client_msg_id)` |
-| 처리자 둘의 동시 커밋 | `room_cursor` 조건부 UPDATE (펜싱) |
-| 알림 중복 | `notifications` UK |
+| 처리자 둘의 동시 커밋 | `room_cursor` 조건부 UPDATE (펜싱). 6.5에서 추가 |
+| 알림 중복 | `notifications` 당첨·지급 부분 UK |
 | 질문 중복 | UK `questions.chat_message_id` |
 
-### 6.3 DDL (PostgreSQL 16 + pgvector) [추천, 6.1을 실행 가능한 형태로]
+### 6.3 DDL (PostgreSQL 16 + pgvector)
 
-마이그레이션 도구(Flyway)의 첫 스크립트로 그대로 쓸 수 있게 적었다. 6.1과 다르면 이 DDL이 기준이다. 벡터 차원 `1536`은 임베딩 모델을 정하면 바꾼다(2,000 이하).
+`backend/src/main/resources/db/migration/V2__create_core_schema.sql`과 같다. `vector` 확장은 V1에서 생성한다. 아래와 파일이 다르면 마이그레이션 파일이 기준이다.
 
 ```sql
-CREATE EXTENSION IF NOT EXISTS vector;
-
--- ---------------------------------------------------------------- users, rooms
 CREATE TABLE users (
     id               BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    provider         VARCHAR(20)  NOT NULL CHECK (provider IN ('GOOGLE', 'KAKAO')),
+    provider         VARCHAR(20)  NOT NULL CHECK (provider = 'google'),
     provider_subject VARCHAR(255) NOT NULL,
     nickname         VARCHAR(50)  NOT NULL,
     created_at       TIMESTAMPTZ  NOT NULL DEFAULT now(),
@@ -393,20 +386,17 @@ CREATE TABLE users (
 );
 
 CREATE TABLE chat_rooms (
-    id                BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    host_id           BIGINT       NOT NULL REFERENCES users (id),
-    title             VARCHAR(200) NOT NULL,
-    join_code         VARCHAR(20)  NOT NULL UNIQUE,
-    status            VARCHAR(20)  NOT NULL DEFAULT 'SCHEDULED'
-                      CHECK (status IN ('SCHEDULED', 'LIVE', 'ENDED')),
-    embedding_profile VARCHAR(50)  NOT NULL,          -- fixed for the whole event
-    end_stream_id     VARCHAR(40),                    -- last stream id when chat intake was closed (16.11)
-    started_at        TIMESTAMPTZ,
-    ended_at          TIMESTAMPTZ,
-    created_at        TIMESTAMPTZ  NOT NULL DEFAULT now()
+    id         BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    host_id    BIGINT       NOT NULL REFERENCES users (id),
+    title      VARCHAR(200) NOT NULL,
+    join_code  VARCHAR(20)  NOT NULL UNIQUE,
+    status     VARCHAR(20)  NOT NULL DEFAULT 'SCHEDULED'
+               CHECK (status IN ('SCHEDULED', 'LIVE', 'ENDED')),
+    started_at TIMESTAMPTZ,
+    ended_at   TIMESTAMPTZ,
+    created_at TIMESTAMPTZ  NOT NULL DEFAULT now()
 );
 
--- room ownership is stored in chat_rooms.host_id; only host and participant roles
 CREATE TABLE chat_room_participants (
     chat_room_id BIGINT      NOT NULL REFERENCES chat_rooms (id),
     user_id      BIGINT      NOT NULL REFERENCES users (id),
@@ -414,60 +404,75 @@ CREATE TABLE chat_room_participants (
     PRIMARY KEY (chat_room_id, user_id)
 );
 
--- ---------------------------------------------------------------- chat
 CREATE TABLE chat_messages (
     id            BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     chat_room_id  BIGINT       NOT NULL REFERENCES chat_rooms (id),
-    chat_seq      BIGINT       NOT NULL,              -- issued by Redis INCR
+    chat_seq      BIGINT       NOT NULL CHECK (chat_seq >= 1),
     user_id       BIGINT       NOT NULL REFERENCES users (id),
-    content       VARCHAR(500) NOT NULL,
+    content       VARCHAR(500) NOT NULL CHECK (char_length(content) >= 1),
     client_msg_id VARCHAR(64)  NOT NULL,
-    received_at   TIMESTAMPTZ  NOT NULL,              -- acceptedAt from Redis TIME
+    received_at   TIMESTAMPTZ  NOT NULL,
+    deleted_at    TIMESTAMPTZ,
     created_at    TIMESTAMPTZ  NOT NULL DEFAULT now(),
     UNIQUE (chat_room_id, chat_seq),
     UNIQUE (chat_room_id, user_id, client_msg_id)
 );
 
-CREATE TABLE room_cursor (                            -- Persister position, fencing
-    chat_room_id   BIGINT      PRIMARY KEY REFERENCES chat_rooms (id),
-    last_stream_id VARCHAR(40) NOT NULL DEFAULT '0-0',
-    updated_at     TIMESTAMPTZ NOT NULL DEFAULT now()
+CREATE TABLE question_groups (
+    id                  BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    chat_room_id        BIGINT       NOT NULL REFERENCES chat_rooms (id),
+    representative_text VARCHAR(500) NOT NULL,
+    asker_count         INT          NOT NULL DEFAULT 0 CHECK (asker_count >= 0),
+    status              VARCHAR(20)  NOT NULL DEFAULT 'OPEN'
+                        CHECK (status IN ('OPEN', 'ANSWERING', 'ANSWERED', 'EXCLUDED')),
+    answer_started_at   TIMESTAMPTZ,
+    answered_at         TIMESTAMPTZ
 );
+CREATE INDEX idx_question_groups_room ON question_groups (chat_room_id, status);
 
--- ---------------------------------------------------------------- giveaways
-CREATE TABLE giveaways (
-    id                   BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    chat_room_id         BIGINT       NOT NULL REFERENCES chat_rooms (id),
-    type                 VARCHAR(20)  NOT NULL CHECK (type IN ('FIRST_COME', 'RANDOM')),
-    prize_name           VARCHAR(100) NOT NULL,
-    capacity             INT          NOT NULL CHECK (capacity > 0),
-    winner_count         INT          NOT NULL DEFAULT 0,
-    effective_capacity   INT,                         -- fixed on start (FIRST_COME) or draw (RANDOM)
-    opens_at             TIMESTAMPTZ,
-    status               VARCHAR(20)  NOT NULL
-                         CHECK (status IN ('SCHEDULED', 'OPEN', 'CLOSED', 'DRAWN', 'CANCELLED')),
-    cutoff_seq           BIGINT,                      -- RANDOM: room seq at close
-    cutoff_stream_id     VARCHAR(40),                 -- RANDOM: stream position at close (watermark)
-    replaces_giveaway_id BIGINT REFERENCES giveaways (id),
-    lineage_id           BIGINT,                      -- root of a replacement chain; NULL means "this row itself"
-    ended_at             TIMESTAMPTZ,
-    created_at           TIMESTAMPTZ  NOT NULL DEFAULT now(),
-    CHECK (winner_count BETWEEN 0 AND capacity),
-    CHECK (effective_capacity IS NULL OR (effective_capacity BETWEEN 0 AND capacity AND winner_count <= effective_capacity)),
-    CHECK (type <> 'FIRST_COME' OR status IN ('SCHEDULED', 'CANCELLED') OR opens_at IS NOT NULL),
-    CHECK (type <> 'FIRST_COME' OR status <> 'SCHEDULED' OR opens_at IS NULL)
+CREATE TABLE questions (
+    id              BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    chat_room_id    BIGINT      NOT NULL REFERENCES chat_rooms (id),
+    chat_message_id BIGINT      NOT NULL UNIQUE REFERENCES chat_messages (id),
+    group_id        BIGINT      REFERENCES question_groups (id),
+    user_id         BIGINT      NOT NULL REFERENCES users (id),
+    status          VARCHAR(20) NOT NULL CHECK (status IN ('AUTO', 'HOST_EDITED', 'EXCLUDED')),
+    confidence      REAL        CHECK (confidence IS NULL OR confidence BETWEEN 0 AND 1)
 );
--- at most one prepared/open first-come giveaway per room (keeps judging unambiguous)
+CREATE INDEX idx_questions_room ON questions (chat_room_id);
+CREATE INDEX idx_questions_group ON questions (group_id, user_id);
+CREATE INDEX idx_questions_user ON questions (user_id, chat_room_id);
+
+CREATE TABLE giveaways (
+    id                 BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    chat_room_id       BIGINT       NOT NULL REFERENCES chat_rooms (id),
+    type               VARCHAR(20)  NOT NULL CHECK (type IN ('FIRST_COME', 'RANDOM')),
+    prize_name         VARCHAR(100) NOT NULL,
+    capacity           INT          NOT NULL CHECK (capacity > 0),
+    winner_count       INT          NOT NULL DEFAULT 0,
+    opens_at           TIMESTAMPTZ,
+    status             VARCHAR(20)  NOT NULL
+                       CHECK (status IN ('SCHEDULED', 'OPEN', 'CLOSED', 'DRAWN', 'CANCELLED')),
+    cutoff_seq         BIGINT,
+    ended_at           TIMESTAMPTZ,
+    created_at         TIMESTAMPTZ  NOT NULL DEFAULT now(),
+    CHECK (winner_count BETWEEN 0 AND capacity),
+    CHECK (type = 'FIRST_COME' OR opens_at IS NULL),
+    CHECK (type = 'RANDOM' OR cutoff_seq IS NULL),
+    CHECK (type <> 'FIRST_COME' OR status <> 'SCHEDULED' OR opens_at IS NULL),
+    CHECK (type <> 'FIRST_COME' OR status IN ('SCHEDULED', 'CANCELLED') OR opens_at IS NOT NULL)
+);
 CREATE UNIQUE INDEX uk_giveaways_one_active_first_come
     ON giveaways (chat_room_id) WHERE type = 'FIRST_COME' AND status IN ('SCHEDULED', 'OPEN');
+CREATE INDEX idx_giveaways_room ON giveaways (chat_room_id, status);
 
-CREATE TABLE giveaway_entries (                       -- RANDOM: frozen pool snapshot at draw
+CREATE TABLE giveaway_entries (
     giveaway_id BIGINT      NOT NULL REFERENCES giveaways (id),
     user_id     BIGINT      NOT NULL REFERENCES users (id),
-    pool_index  INT         NOT NULL,
-    created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    seq         INT         NOT NULL CHECK (seq >= 0),
+    entered_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
     PRIMARY KEY (giveaway_id, user_id),
-    UNIQUE (giveaway_id, pool_index)
+    UNIQUE (giveaway_id, seq)
 );
 
 CREATE TABLE giveaway_winners (
@@ -475,159 +480,50 @@ CREATE TABLE giveaway_winners (
     giveaway_id BIGINT      NOT NULL REFERENCES giveaways (id),
     user_id     BIGINT      NOT NULL REFERENCES users (id),
     win_rank    INT         NOT NULL CHECK (win_rank >= 1),
-    status      VARCHAR(20) NOT NULL    -- MVP INSERT uses ASSIGNED in the award+coupon transaction
+    status      VARCHAR(20) NOT NULL
                 CHECK (status IN ('COUPON_PENDING', 'ASSIGNED', 'CLAIMED')),
     filled_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
     claimed_at  TIMESTAMPTZ,
     UNIQUE (giveaway_id, win_rank),
     UNIQUE (giveaway_id, user_id),
+    UNIQUE (id, giveaway_id),
     CHECK ((status = 'CLAIMED') = (claimed_at IS NOT NULL))
 );
+CREATE INDEX idx_giveaway_winners_user ON giveaway_winners (user_id);
 
 CREATE TABLE coupons (
-    id               BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    giveaway_id      BIGINT       NOT NULL REFERENCES giveaways (id),
-    winner_id        BIGINT UNIQUE REFERENCES giveaway_winners (id),
-    voided_winner_id BIGINT REFERENCES giveaway_winners (id),  -- who held it when voided
-    code             CHAR(64)     NOT NULL UNIQUE,   -- SHA-256 of the manually entered code
-    image_key        VARCHAR(255) NOT NULL,           -- private S3 key (UUID)
-    status           VARCHAR(20)  NOT NULL DEFAULT 'AVAILABLE'
-                     CHECK (status IN ('AVAILABLE', 'ASSIGNED', 'VOID')),
-    void_reason      VARCHAR(200),
-    assigned_at      TIMESTAMPTZ,
-    expires_at       TIMESTAMPTZ,
-    created_at       TIMESTAMPTZ  NOT NULL DEFAULT now(),
-    CHECK ((status = 'AVAILABLE' AND winner_id IS NULL)
-        OR (status = 'ASSIGNED'  AND winner_id IS NOT NULL)
-        OR (status = 'VOID'      AND winner_id IS NULL))
+    id          BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    giveaway_id BIGINT       NOT NULL REFERENCES giveaways (id),
+    winner_id   BIGINT       UNIQUE,
+    code        CHAR(64)     NOT NULL UNIQUE,
+    image_key   VARCHAR(255),
+    status      VARCHAR(20)  NOT NULL DEFAULT 'AVAILABLE'
+                CHECK (status IN ('AVAILABLE', 'ASSIGNED', 'VOID')),
+    assigned_at TIMESTAMPTZ,
+    created_at  TIMESTAMPTZ  NOT NULL DEFAULT now(),
+    expires_at  TIMESTAMPTZ,
+    CHECK ((status = 'AVAILABLE' AND winner_id IS NULL AND assigned_at IS NULL)
+        OR (status = 'ASSIGNED' AND winner_id IS NOT NULL AND assigned_at IS NOT NULL)
+        OR (status = 'VOID' AND winner_id IS NULL)),
+    CHECK (status <> 'AVAILABLE' OR image_key IS NOT NULL),
+    FOREIGN KEY (winner_id, giveaway_id) REFERENCES giveaway_winners (id, giveaway_id)
 );
 CREATE INDEX idx_coupons_pick ON coupons (giveaway_id, status, id);
 
--- ---------------------------------------------------------------- questions
-CREATE TABLE question_groups (
-    id                         BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    chat_room_id               BIGINT       NOT NULL REFERENCES chat_rooms (id),
-    representative_text        VARCHAR(500) NOT NULL,
-    representative_question_id BIGINT,                -- FK added below (circular)
-    asker_count                INT          NOT NULL DEFAULT 0,
-    status                     VARCHAR(20)  NOT NULL DEFAULT 'OPEN'
-                               CHECK (status IN ('OPEN', 'ANSWERING', 'ANSWERED')),
-    answer_started_at          TIMESTAMPTZ,
-    answered_at                TIMESTAMPTZ,
-    text_answer                TEXT,                  -- optional written answer (8.5)
-    created_at                 TIMESTAMPTZ  NOT NULL DEFAULT now()
-);
-CREATE INDEX idx_question_groups_room ON question_groups (chat_room_id, status);
-
-CREATE TABLE questions (
-    id                BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    chat_room_id      BIGINT       NOT NULL REFERENCES chat_rooms (id),
-    chat_message_id   BIGINT       NOT NULL UNIQUE REFERENCES chat_messages (id),
-    user_id           BIGINT       NOT NULL REFERENCES users (id),
-    group_id          BIGINT       REFERENCES question_groups (id),
-    stage             VARCHAR(20)  NOT NULL
-                      CHECK (stage IN ('CANDIDATE', 'PENDING_EMBED', 'GROUPED',
-                                       'REJECTED', 'UNVERIFIED', 'FAILED')),
-    source            VARCHAR(10)  NOT NULL CHECK (source IN ('RULE', 'LLM')),
-    attempts          INT          NOT NULL DEFAULT 0,
-    next_attempt_at   TIMESTAMPTZ  NOT NULL DEFAULT now(),
-    lease_until       TIMESTAMPTZ,
-    claim_token       UUID,
-    last_error_code   VARCHAR(50),
-    content_version   INT          NOT NULL DEFAULT 1,
-    embedding         vector(1536),
-    embedding_profile VARCHAR(50),
-    embedding_version INT,                            -- content_version the vector was built from
-    match_similarity  REAL,
-    match_detail      JSONB,
-    joined_at         TIMESTAMPTZ,                    -- when it entered its current group
-    created_at        TIMESTAMPTZ  NOT NULL DEFAULT now(),
-    CHECK ((stage = 'GROUPED') = (group_id IS NOT NULL))
-);
-CREATE INDEX idx_questions_queue ON questions (chat_room_id, stage, next_attempt_at);
-CREATE INDEX idx_questions_room  ON questions (chat_room_id);
-CREATE INDEX idx_questions_group ON questions (group_id, user_id);
-CREATE INDEX idx_questions_user  ON questions (user_id, chat_room_id);
-
-ALTER TABLE question_groups
-    ADD CONSTRAINT fk_groups_representative
-    FOREIGN KEY (representative_question_id) REFERENCES questions (id)
-    DEFERRABLE INITIALLY DEFERRED;
-
-CREATE TABLE answer_sessions (
-    id         BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    group_id   BIGINT      NOT NULL REFERENCES question_groups (id),
-    started_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    ended_at   TIMESTAMPTZ
-);
-CREATE UNIQUE INDEX uk_answer_sessions_one_active ON answer_sessions (group_id) WHERE ended_at IS NULL;
-
-CREATE TABLE classifier_room_lease (
-    chat_room_id BIGINT       NOT NULL REFERENCES chat_rooms (id),
-    stage        VARCHAR(10)  NOT NULL CHECK (stage IN ('LLM', 'EMBED')),
-    owner        VARCHAR(100),
-    generation   BIGINT       NOT NULL DEFAULT 0,     -- bumped on every takeover (fencing)
-    lease_until  TIMESTAMPTZ  NOT NULL DEFAULT 'epoch',
-    PRIMARY KEY (chat_room_id, stage)
-);
-
--- ---------------------------------------------------------------- notifications, push
 CREATE TABLE notifications (
-    id                BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    user_id           BIGINT      NOT NULL REFERENCES users (id),
-    event_id          BIGINT      NOT NULL REFERENCES chat_rooms (id),
-    type              VARCHAR(20) NOT NULL CHECK (type IN ('ANSWER_STARTED', 'WON', 'COUPON_ASSIGNED')),
-    ref_id            BIGINT      NOT NULL,           -- WON: winner, COUPON_ASSIGNED: coupon, ANSWER_STARTED: group
-    answer_session_id BIGINT      REFERENCES answer_sessions (id),
-    payload           JSONB       NOT NULL,
-    created_at        TIMESTAMPTZ NOT NULL DEFAULT now(),
-    read_at           TIMESTAMPTZ,
-    due_at            TIMESTAMPTZ NOT NULL DEFAULT now(),
-    push_status       VARCHAR(10) NOT NULL DEFAULT 'PENDING'
-                      CHECK (push_status IN ('PENDING', 'SENT', 'FAILED', 'SKIPPED')),
-    push_attempts     INT         NOT NULL DEFAULT 0,
-    push_claim_token  UUID,                           -- dispatcher claim (16.9)
-    push_lease_until  TIMESTAMPTZ,
-    CHECK (type <> 'ANSWER_STARTED' OR answer_session_id IS NOT NULL)
+    id         BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    user_id    BIGINT      NOT NULL REFERENCES users (id),
+    event_id   BIGINT      NOT NULL REFERENCES chat_rooms (id),
+    type       VARCHAR(20) NOT NULL CHECK (type IN ('ANSWER_STARTED', 'WON', 'COUPON_ASSIGNED')),
+    ref_id     BIGINT      NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    read_at    TIMESTAMPTZ
 );
-CREATE UNIQUE INDEX uk_notifications_session
-    ON notifications (user_id, answer_session_id, type) WHERE answer_session_id IS NOT NULL;
 CREATE UNIQUE INDEX uk_notifications_ref
-    ON notifications (user_id, type, ref_id) WHERE answer_session_id IS NULL;
+    ON notifications (user_id, type, ref_id) WHERE type IN ('WON', 'COUPON_ASSIGNED');
 CREATE INDEX idx_notifications_user ON notifications (user_id, created_at DESC);
-CREATE INDEX idx_notifications_push_due
-    ON notifications (due_at) WHERE push_status = 'PENDING';
 CREATE INDEX idx_notifications_event ON notifications (event_id);
-
-CREATE TABLE push_subscriptions (
-    id              BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    user_id         BIGINT      NOT NULL REFERENCES users (id),
-    endpoint        TEXT        NOT NULL UNIQUE,
-    p256dh          VARCHAR(200) NOT NULL,
-    auth            VARCHAR(100) NOT NULL,
-    created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
-    last_success_at TIMESTAMPTZ
-);
-CREATE INDEX idx_push_subscriptions_user ON push_subscriptions (user_id);
 ```
-
-**6.1 대비 바뀐 점 (구현을 위해 정한 것, 모두 [추천])**
-- 주최자는 `chat_rooms.host_id`, 참여자는 `chat_room_participants`로 확인한다. 별도 진행자용 테이블은 제외한다.
-- `giveaways.status`에서 `PAUSED` 삭제: 장애 런북은 "닫고 새 경품"으로 바뀌어 쓰지 않는다.
-- `giveaways.cutoff_stream_id` 추가: 랜덤 마감의 저장 완료 판단(워터마크)에 쓴다 (16.4).
-- 방마다 진행 중인 선착순은 **하나만** (부분 유니크 인덱스). 한 채팅이 어느 경품의 응모인지 모호하지 않게 하기 위해서다. 랜덤은 여러 개 동시에 가능.
-- `giveaway_entries`는 **랜덤 추첨 순간의 대상 스냅샷**으로 쓴다. 채팅을 나중에 지워도 추첨 근거가 남는다 (18장).
-- `coupons.voided_winner_id`, `void_reason` 추가: 배정된 쿠폰을 무효 처리해도 누구 것이었는지 남긴다.
-- `questions.stage`에 `UNVERIFIED` 추가: LLM 판별이 3회 실패한 후보(호스트에게만 보임).
-- `questions.embedding_version`: 벡터를 생성한 내용 버전을 기록하고 같은 버전·같은 프로필의 벡터만 검색에 사용한다.
-- `classifier_room_lease.generation`: 넘겨받을 때마다 올려서, 늦게 돌아온 이전 작업자를 막는다.
-- `notifications.payload`: 알림 목록에 보여 줄 내용(경품 이름, 대표 문구 등).
-- `question_groups.text_answer` 추가: 선택 텍스트 답변(8.5)을 저장한다.
-- `giveaways.lineage_id` 추가(v1.2): 장애 뒤 같은 이벤트의 남은 자리로 새로 연 대체 경품임을 표시한다. 대체 계열 안에서 기존 당첨자는 남은 자리로 중복 당첨되지 않는다(16.3). 다른 경품 이벤트는 재당첨 가능하다.
-- 대표 문구는 최초 질문을 사용한다. 대표 문구 수동 편집 컬럼은 제외한다.
-- `chat_rooms.end_stream_id` 추가 (v1.3): 행사를 끝낼 때 채팅 접수를 막은 순간의 Stream 위치. 정리 워커가 여기까지 저장됐는지 보고 Stream을 지운다 (16.11).
-- `notifications.push_claim_token`, `push_lease_until` 추가 (v1.2): 푸시 발송기가 가져간 알림을 다른 발송기가 다시 가져가지 않게 한다 (16.9).
-- 방 잠금(advisory lock) 키는 **방 ID 하나(BIGINT)**다: `pg_advisory_xact_lock(:roomId::bigint)`. 이 서비스에서 advisory lock은 이 용도 하나만 쓴다. (`(1001, roomId)` 두 인자 형태는 `(integer, integer)`라 BIGINT 방 ID와 맞지 않아 쓰지 않는다.)
 
 ### 6.4 상태 전이 [추천]
 
@@ -643,19 +539,19 @@ CREATE INDEX idx_push_subscriptions_user ON push_subscriptions (user_id);
 | 지금 | 동작 | 다음 | 누가 |
 | --- | --- | --- | --- |
 | (생성) | 경품 이름·정원 지정 | `SCHEDULED`(시작 전 준비, 예약 아님) | 호스트 |
-| `SCHEDULED` | Redis 접수 경계 및 유효 재고 상한 기록. 유효 재고 0이면 거절하고 상태 유지 | `OPEN` 또는 `SCHEDULED` | 호스트 |
-| `OPEN` | `winner_count = effective_capacity` 또는 유효 재고 소진 | `CLOSED` | Persister |
+| `SCHEDULED` | Redis 접수 경계(`opens_at`) 기록. 유효 재고 0이면 거절하고 상태 유지 | `OPEN` 또는 `SCHEDULED` | 호스트 |
+| `OPEN` | `winner_count = capacity` 또는 유효 재고 소진 | `CLOSED` | Persister |
 | `SCHEDULED`, `OPEN` | 행사 종료 시 신규 판정 중단·확정 당첨 보존. 경품 단독 취소 [추후 구현] | `CANCELLED` | 행사 종료 API 또는 호스트(추후) |
 | `OPEN` | Redis 장애 런북 | `CLOSED` (+ 남은 자리로 새 경품) | 운영자 |
 - `OPEN`에서 **`acceptedAt ≥ opens_at`**인 유효 채팅을 접수 순번 순으로 판정한다. `SCHEDULED`는 판정하지 않는다.
 - 시작 전 준비 상태에서만 설정할 수 있다. 버튼으로 시작한 뒤 설정 변경은 허용하지 않는다.
-- 대체 경품(`replaces_giveaway_id`가 있는 경품)은 원래 경품의 `lineage_id`를 이어받는다.
+- 대체 경품(`replaces_giveaway_id`가 있는 경품)은 원래 경품의 `lineage_id`를 이어받는다 (6.5 적용 후).
 
 **giveaways (랜덤)**
 | 지금 | 동작 | 다음 | 누가 |
 | --- | --- | --- | --- |
 | (생성) | 경품 생성 | `OPEN` | 호스트 |
-| `OPEN` | 마감 (`cutoff_seq`, `cutoff_stream_id` 기록) | `CLOSED` | 호스트 |
+| `OPEN` | 마감 (`cutoff_seq` 기록. `cutoff_stream_id`는 6.5 적용 후 함께 기록) | `CLOSED` | 호스트 |
 | `CLOSED` | 저장 완료 확인 후 가용 재고까지 제한해 추첨 | `DRAWN` | Worker 자동. 호스트 API 수동 요청은 [추후 구현] (16.4) |
 | `OPEN` | 행사 종료로 신규 진행 중단. 호스트 개별 취소는 [추후 구현] | `CANCELLED` | 행사 종료 API 또는 호스트(추후) |
 | `CLOSED` | Redis 장애 뒤 마감 무효 (추첨 전에만) | `OPEN` (`cutoff_*` 지움) → 공지 후 다시 마감 | 운영자 (16.12) |
@@ -674,7 +570,7 @@ CREATE INDEX idx_push_subscriptions_user ON push_subscriptions (user_id);
 | (등록) | 이미지 업로드 + 코드 입력·중복 검증 | `AVAILABLE` |
 | `AVAILABLE` | 배정 | `ASSIGNED` |
 | `AVAILABLE` | 삭제 [MVP, 진행 중 선착순 제외]. 이미지·만료일 수정은 [추후 구현] | `AVAILABLE` / (행과 S3 삭제) |
-| `AVAILABLE`, `ASSIGNED` | [추후 구현] 호스트 무효 처리. [MVP] 18장 보관 기간 만료 시 미배정 쿠폰의 시스템 VOID | `VOID` (`winner_id` → `voided_winner_id`: 호스트 처리 시) |
+| `AVAILABLE`, `ASSIGNED` | [추후 구현] 호스트 무효 처리. [MVP] 18장 보관 기간 만료 시 미배정 쿠폰의 시스템 VOID | `VOID` (`winner_id` → `voided_winner_id`: 호스트 처리 시, 6.5 적용 후) |
 - `CLAIMED`된 당첨의 쿠폰은 무효 처리할 수 없다 (이미 받았음).
 
 **question_groups**
@@ -685,8 +581,9 @@ CREATE INDEX idx_push_subscriptions_user ON push_subscriptions (user_id);
 | `ANSWERING` | 답변 완료 (회차 종료) | `ANSWERED` |
 - 군집의 수동 제외·복원과 군집에 이미 편입된 질문의 수동 편집·제외·복원은 구현 범위에서 제외한다.
 - 대표는 최초 질문이다.
+- `EXCLUDED`는 ERD에서 가져온 상태다. 전이 규칙은 B 파트가 질문 기능에서 정한다.
 
-**questions.stage**
+**questions.stage** (6.5 적용 후. V2의 `questions.status`는 `AUTO`, `HOST_EDITED`, `EXCLUDED`)
 | 지금 | 동작 | 다음 |
 | --- | --- | --- |
 | (규칙 판별) | 확실한 질문 | `PENDING_EMBED` (`source = RULE`) |
@@ -700,12 +597,33 @@ CREATE INDEX idx_push_subscriptions_user ON push_subscriptions (user_id);
 - **군집에 편입되기 전 `UNVERIFIED` 후보의 수동 판정을 채택하는 경우:** 같은 트랜잭션에서 `content_version + 1`, `claim_token = NULL`, `lease_until = NULL`, `attempts = 0`, `next_attempt_at = now()`, `last_error_code = NULL`을 적용한다. 이전 외부 호출의 결과는 반영하지 않는다.
 - 단계가 넘어갈 때(`CANDIDATE → PENDING_EMBED` 등) `attempts = 0`, `next_attempt_at = now()`, `claim_token`, `lease_until`을 초기화한다. 재시도 한도는 단계마다 따로 센다.
 
-**notifications.push_status**
+**notifications.push_status** (6.5 적용 후)
 | 지금 | 동작 | 다음 |
 | --- | --- | --- |
 | (생성) | `ANSWER_STARTED`, `WON`, `COUPON_ASSIGNED` | `PENDING`(`due_at = now()`) |
 | `PENDING` | 발송 성공 / 구독 없음 | `SENT` / `SKIPPED` |
 | `PENDING` | 발송 3회 실패 | `FAILED` |
+
+### 6.5 후속 마이그레이션 예정
+
+V2에 넣지 않은 설계다. 해당 기능 작업에서 담당 파트가 새 마이그레이션으로 추가하고, 이 표와 6.1을 함께 갱신한다. 컬럼 정의는 12/4 SPEC 설계를 출발점으로 한다.
+
+| 대상 | 내용 | 필요한 기능 | 담당 |
+| --- | --- | --- | --- |
+| **room_cursor** (테이블) | `chat_room_id` PK FK, `last_stream_id` VARCHAR(40) 기본 `'0-0'`, `updated_at`. 방 생성 때 함께 생성하고 조건부 UPDATE로 펜싱 | CHAT-09·10·11 | C |
+| `giveaways.cutoff_stream_id` | VARCHAR(40). 랜덤 마감 순간의 Stream 위치. `room_cursor.last_stream_id`와 비교해 저장 완료 뒤 추첨 | PRIZE-08·11 | C |
+| `giveaways.replaces_giveaway_id`, `lineage_id` | BIGINT. 장애 뒤 대체 경품과 같은 계열 중복 당첨 방지 | OPS-02 | A·C |
+| `chat_rooms.end_stream_id` | VARCHAR(40). 행사 종료 시 접수를 막은 Stream 위치 (16.11) | CHAT-10, ROOM-04 | A·B |
+| `chat_rooms.embedding_profile` | VARCHAR(50). 행사 중 임베딩 모델·설정 고정 | QA-14 | B |
+| `questions` 분류 컬럼 | `stage`(`CANDIDATE`, `PENDING_EMBED`, `GROUPED`, `REJECTED`, `UNVERIFIED`, `FAILED`), `source`(`RULE`, `LLM`), `attempts`, `next_attempt_at`, `lease_until`, `claim_token`, `last_error_code`, `content_version`, `embedding` VECTOR(d ≤ 2,000), `embedding_profile`, `embedding_version`, `match_similarity`, `match_detail` JSONB, `joined_at`. V2의 `status`·`confidence`와의 관계를 함께 정한다 | QA-01·07·08·12~18 | B |
+| `question_groups` 추가 컬럼 | `representative_question_id`(대표 질문 고정, `questions` 순환 FK는 DEFERRABLE), `created_at` | QA-01·02 | B |
+| **answer_sessions** (테이블) | `id`, `group_id`, `started_at`, `ended_at`. 그룹당 진행 중 회차 1개 | QA-09·10, NOTI-06 | B |
+| **classifier_room_lease** (테이블) | `chat_room_id`, `stage`, `owner`, `generation`, `lease_until`. 넘겨받을 때마다 세대 번호 증가 | QA-16 | B |
+| `notifications` 추가 컬럼 | `answer_session_id`(답변 알림 UK `(user_id, answer_session_id, type)`), `payload` JSONB, `due_at`, `push_status`(`PENDING`, `SENT`, `FAILED`, `SKIPPED`), `push_attempts`, `push_claim_token`, `push_lease_until` | NOTI-03·06·09 | A·B |
+| **push_subscriptions** (테이블) | `id`, `user_id`, `endpoint` UK, `p256dh`, `auth`, `created_at`, `last_success_at` (ADR-013) | NOTI-01·02·11 | A |
+| `coupons.voided_winner_id`, `void_reason` | 호스트 무효 처리 시 기존 배정 추적 | GIFT-12 [추후 구현] | C |
+
+- 방 잠금(advisory lock) 키는 **방 ID 하나(BIGINT)**다: `pg_advisory_xact_lock(:roomId::bigint)`. 이 서비스에서 advisory lock은 이 용도 하나만 쓴다.
 
 ---
 
@@ -1927,6 +1845,13 @@ com.<team>.event
 ---
 
 ## 변경이력
+
+**2026-12-10 · 6장 스키마 갱신 (COMMON-31).** 버전은 팀장 확정 전이다.
+
+- 6장을 Flyway V2(팀 ERD 기준 + 제약 보강) 기준으로 갱신. 미적용 설계는 6.5로 이동
+- `effective_capacity` 미사용(남은 자리는 계산), `PAUSED`·`COMMITTED` 상태 폐기, 사전 당첨 슬롯 미사용 재확인
+- `users.provider`는 `google`만 허용 (Kakao 로그인 미진행)
+- `coupons.image_key` NULL 허용(보관 기한 뒤 이미지 삭제), 쿠폰·당첨 경품 일치 복합 FK 추가
 
 **2026-12-07 · v1.3 기반.** 원문 ADR 날짜 및 확정·추천·가정·미정 상태를 유지하며, 아래는 이번 요청에서 확인한 사항이다.
 
