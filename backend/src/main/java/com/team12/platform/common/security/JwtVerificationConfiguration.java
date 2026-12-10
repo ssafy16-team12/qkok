@@ -110,7 +110,7 @@ class JwtVerificationConfiguration {
 		String audience,
 		Resource publicKeys,
 		Duration maxLifetime,
-		@DefaultValue("0s") Duration issuedAtSkew) {
+		@DefaultValue("5s") Duration issuedAtSkew) {
 		Settings {
 			Assert.hasText(issuer, "JWT 발급자가 필요합니다.");
 			Assert.hasText(audience, "JWT 대상이 필요합니다.");

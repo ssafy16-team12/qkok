@@ -123,6 +123,13 @@ class JwtAuthenticationTest {
 	}
 
 	@Test
+	void acceptsTokenAtItsIssuedAtSkewBoundary() throws JOSEException {
+		var claims = validClaims(NOW).issueTime(Date.from(NOW.plusSeconds(5))).build();
+
+		assertThat(authenticator.authenticate(request(accessCookie(sign(currentKey, claims)))).userId()).isEqualTo(42);
+	}
+
+	@Test
 	void acceptsTokenAtItsNotBeforeBoundary() throws JOSEException {
 		var claims = validClaims(NOW).notBeforeTime(Date.from(NOW)).build();
 
@@ -146,6 +153,8 @@ class JwtAuthenticationTest {
 				"qkok.auth.jwt.max-lifetime=10m")
 			.run(context -> {
 				assertThat(context).hasSingleBean(JwtCookieAuthenticator.class);
+				assertThat(context.getBean(JwtVerificationConfiguration.Settings.class).issuedAtSkew())
+					.isEqualTo(Duration.ofSeconds(5));
 				assertThat(context.getBean(JwtCookieAuthenticator.class)
 					.authenticate(request(accessCookie(token))).userId()).isEqualTo(42);
 			});
@@ -191,7 +200,7 @@ class JwtAuthenticationTest {
 			changed("missing issued-at", claims -> claims.issueTime(null)),
 			changed("missing expiry", claims -> claims.expirationTime(null)),
 			changed("expired at boundary", claims -> claims.expirationTime(Date.from(NOW))),
-			changed("future issued-at", claims -> claims.issueTime(Date.from(NOW.plusSeconds(4)))),
+			changed("issued-at beyond skew", claims -> claims.issueTime(Date.from(NOW.plusSeconds(6)))),
 			changed("not yet valid", claims -> claims.notBeforeTime(Date.from(NOW.plusSeconds(1)))),
 			changed("invalid lifetime", claims -> claims.issueTime(Date.from(NOW.plusSeconds(121)))),
 			changed("lifetime exceeds policy", claims -> claims.expirationTime(Date.from(NOW.plusSeconds(900)))));
@@ -204,7 +213,7 @@ class JwtAuthenticationTest {
 	private static JwtCookieAuthenticator authenticatorWithKeys(String keySet) {
 		var resource = new ByteArrayResource(keySet.getBytes(StandardCharsets.UTF_8));
 		var settings = new JwtVerificationConfiguration.Settings(ISSUER, AUDIENCE, resource,
-			Duration.ofMinutes(10), Duration.ofSeconds(3));
+			Duration.ofMinutes(10), Duration.ofSeconds(5));
 		return new JwtCookieAuthenticator(new JwtVerifier(
 			JwtVerificationConfiguration.decoder(resource), settings, Clock.fixed(NOW, ZoneOffset.UTC)));
 	}
