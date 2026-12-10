@@ -37,10 +37,9 @@ jobs:
 
       - name: Verify MinIO when its local configuration changes
         working-directory: .
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
-          changes="$(git diff --name-only "$BASE_SHA" HEAD -- compose.yml infra/minio/)"
+          # The first parent of the checked-out PR merge commit is the base revision under test.
+          changes="$(git diff --name-only HEAD^1 HEAD -- compose.yml infra/minio/)"
           if [ -z "$changes" ]; then
             exit 0
           fi
