@@ -5,7 +5,12 @@ on:
     branches: [develop, main]
     types: [opened, ready_for_review]
 
-permissions: {}
+permissions:
+  pull-requests: write
+
+concurrency:
+  group: mattermost-pr-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
 
 jobs:
   notify:
@@ -13,11 +18,67 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
-      # Build the message from event data without checking out or executing PR code.
+      # Read base-repository PR metadata without checking out or executing PR code.
+      - name: Select or keep a review request
+        id: review
+        uses: actions/github-script@v9
+        env:
+          PR_REVIEWER_LOGINS: ${{ vars.PR_REVIEWER_LOGINS }}
+        with:
+          script: |
+            const pull = { ...context.repo, pull_number: context.payload.pull_request.number };
+            const { data: pr } = await github.rest.pulls.get(pull);
+            if (pr.state !== 'open' || pr.draft) {
+              core.setOutput('skip_notification', 'true');
+              return;
+            }
+
+            const profile = (login) => `[${login}](https://github.com/${login})`;
+            const requested = [
+              ...pr.requested_reviewers.filter((user) => user.type === 'User').map((user) => profile(user.login)),
+              ...pr.requested_teams.map((team) => `팀 ${team.slug}`),
+            ];
+            if (requested.length > 0) {
+              core.setOutput('reviewers', requested.join(', '));
+              return;
+            }
+
+            const roster = [...new Set((process.env.PR_REVIEWER_LOGINS ?? '').split(',')
+              .map((login) => login.trim().toLowerCase()).filter(Boolean))];
+            const author = pr.user.login.toLowerCase();
+            if (roster.length !== 3 || !roster.includes(author) ||
+                !roster.every((login) => /^[a-z0-9][a-z0-9-]{0,38}$/.test(login))) {
+              core.warning('Set PR_REVIEWER_LOGINS to the three GitHub logins, including the PR author.');
+              return;
+            }
+
+            const reviews = await github.paginate(github.rest.pulls.listReviews, { ...pull, per_page: 100 });
+            const reviewed = reviews.findLast((review) =>
+              review.user && review.user.login.toLowerCase() !== author &&
+              roster.includes(review.user.login.toLowerCase()) &&
+              ['APPROVED', 'CHANGES_REQUESTED', 'COMMENTED'].includes(review.state)
+            );
+            if (reviewed) {
+              core.setOutput('reviewed_by', profile(reviewed.user.login));
+              return;
+            }
+
+            const candidates = roster.filter((login) => login !== author);
+            const selected = candidates[Math.floor(Math.random() * candidates.length)];
+            const { data: updated } = await github.rest.pulls.requestReviewers({ ...pull, reviewers: [selected] });
+            const reviewer = updated.requested_reviewers.find((user) => user.login.toLowerCase() === selected);
+            if (!reviewer) {
+              core.setFailed('GitHub did not return the selected reviewer.');
+              return;
+            }
+            core.setOutput('reviewers', profile(reviewer.login));
       - name: Post review request to Mattermost
+        if: ${{ !cancelled() && steps.review.outputs.skip_notification != 'true' }}
         shell: bash
         env:
           MATTERMOST_WEBHOOK_URL: ${{ secrets.MATTERMOST_WEBHOOK_URL }}
+          REQUESTED_REVIEWERS: ${{ steps.review.outputs.reviewers }}
+          REVIEWED_BY: ${{ steps.review.outputs.reviewed_by }}
         run: |
           python3 - <<'PY'
           import json
@@ -36,10 +97,19 @@ jobs:
 
           title = ' '.join(pull_request['title'].split()).replace('@', '＠')
           title = re.sub(r'([\\`*_{}\[\]()<>#~|])', lambda match: '\\' + match[0], title)
+          reviewers = os.environ.get('REQUESTED_REVIEWERS')
+          reviewed_by = os.environ.get('REVIEWED_BY')
+          if reviewers:
+              review_line = f'리뷰 요청 대상 {reviewers} · 다른 팀원도 리뷰할 수 있습니다.'
+          elif reviewed_by:
+              review_line = f'리뷰 제출 {reviewed_by}'
+          else:
+              review_line = '리뷰 요청 대상 수동 지정 필요'
           text = (
               '**PR 리뷰 요청**\n'
               f"[#{pull_request['number']} {title}]({pull_request['html_url']})\n"
-              f"작성자 `{pull_request['user']['login']}` · 대상 `{pull_request['base']['ref']}`"
+              f"작성자 `{pull_request['user']['login']}` · 대상 `{pull_request['base']['ref']}`\n"
+              f'{review_line}'
           )
           payload = json.dumps({'text': text}, ensure_ascii=False).encode('utf-8')
 

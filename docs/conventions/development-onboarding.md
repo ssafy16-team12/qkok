@@ -33,9 +33,11 @@
 
 ## Mattermost 리뷰 알림
 
-설정이 완료되면 같은 저장소에서 `develop`이나 `main`을 대상으로 리뷰 가능한 PR을 열 때 팀 채널로 알림을 보냅니다. Draft로 열었다면 `Ready for review`로 바꿀 때 알림을 보냅니다. 알림에는 PR 제목과 링크, 작성자, 대상 브랜치가 표시됩니다.
+같은 저장소에서 `develop`이나 `main`을 대상으로 리뷰 가능한 PR을 열거나 Draft를 `Ready for review`로 바꾸면 GitHub가 리뷰 요청을 확인합니다. 직접 지정한 리뷰어가 없으면 PR 작성자를 뺀 두 팀원 중 한 명에게 랜덤으로 리뷰를 요청합니다. 리뷰 요청 대상이 바쁘면 작성자 외 저장소 `Write` 권한이 있는 다른 팀원이 승인해도 됩니다.
 
-저장소 관리자는 [Mattermost 웹훅 설정](https://docs.mattermost.com/integrations-guide/incoming-webhooks)에서 팀 채널에 고정된 Incoming Webhook을 만들고, URL을 GitHub Actions Secret `MATTERMOST_WEBHOOK_URL`로 저장합니다. 시크릿 등록 전에는 알림 발송을 건너뜁니다. 알림 작업과 PR의 필수 CI는 독립적으로 실행됩니다.
+팀 채널에는 PR 제목과 링크, 작성자, 대상 브랜치, 리뷰 요청 대상의 GitHub 아이디가 표시됩니다. 리뷰를 이미 제출한 팀원이 있으면 그 아이디를 표시합니다. 알림과 리뷰 요청은 PR 필수 CI와 별도로 실행됩니다.
+
+저장소 관리자는 GitHub Actions 변수 `PR_REVIEWER_LOGINS`에 팀원 3명의 GitHub 아이디를 쉼표로 구분해 등록합니다. [Mattermost 웹훅 설정](https://docs.mattermost.com/integrations-guide/incoming-webhooks)에서 팀 채널에 고정된 Incoming Webhook을 만들고, URL을 GitHub Actions Secret `MATTERMOST_WEBHOOK_URL`로 저장합니다.
 
 ## 작업에 참고할 문서
 
