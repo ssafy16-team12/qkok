@@ -52,3 +52,5 @@
 - [백엔드 개발 가이드](backend-development-guide.md) · [코드 스타일과 검사](code-style.md)
 
 API와 데이터 모델은 상세 SPEC의 해당 장부터 확인합니다. `docs/api/`, `docs/erd/`, `docs/design/`, `docs/architecture/`는 관련 작업에서 별도 설계 산출물이 필요할 때 사용하는 경로입니다. 백엔드의 빈 도메인 패키지와 `tests/`의 부하·E2E·AI 평가 디렉터리도 기능과 테스트를 추가할 위치입니다. 작업의 구현 범위와 완료 조건은 상세 SPEC, 기능명세서, 담당 이슈에서 확인합니다.
+
+<!-- GitHub 및 Mattermost 리뷰 요청 검증용 임시 PR입니다. -->
