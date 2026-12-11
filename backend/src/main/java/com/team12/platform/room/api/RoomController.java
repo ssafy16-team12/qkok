@@ -10,10 +10,13 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.team12.platform.common.exception.ApiException;
 import com.team12.platform.room.service.InvalidRoomTitleException;
 import com.team12.platform.room.service.RoomCreationService;
+import com.team12.platform.room.service.RoomCreationService.CreatedRoom;
 
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
@@ -25,16 +28,15 @@ public class RoomController {
 	private final RoomCreationService roomCreationService;
 
 	@PostMapping("/api/events")
-	public ResponseEntity<?> create(Principal principal,
+	@ResponseStatus(HttpStatus.CREATED)
+	public CreatedRoom create(Principal principal,
 		@RequestBody
 		CreateRoomRequest request) {
 		OptionalLong hostId = authenticatedUserId(principal);
 		if (hostId.isEmpty()) {
-			return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-				.body(Map.of("code", "UNAUTHENTICATED", "message", "로그인이 필요합니다."));
+			throw new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHENTICATED", "로그인이 필요합니다.");
 		}
-		return ResponseEntity.status(HttpStatus.CREATED)
-			.body(roomCreationService.create(hostId.getAsLong(), request.title()));
+		return roomCreationService.create(hostId.getAsLong(), request.title());
 	}
 
 	@ExceptionHandler(InvalidRoomTitleException.class)
@@ -53,8 +55,5 @@ public class RoomController {
 		} catch (NumberFormatException exception) {
 			return OptionalLong.empty();
 		}
-	}
-
-	public record CreateRoomRequest(String title) {
 	}
 }

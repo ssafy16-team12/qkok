@@ -20,6 +20,7 @@ import org.springframework.test.json.JsonCompareMode;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
+import com.team12.platform.common.exception.ApiExceptionHandler;
 import com.team12.platform.room.service.InvalidRoomTitleException;
 import com.team12.platform.room.service.RoomCreationService;
 import com.team12.platform.room.service.RoomCreationService.CreatedRoom;
@@ -31,7 +32,9 @@ class RoomControllerTest {
 	@BeforeEach
 	void setUp() {
 		rooms = mock(RoomCreationService.class);
-		mvc = MockMvcBuilders.standaloneSetup(new RoomController(rooms)).build();
+		mvc = MockMvcBuilders.standaloneSetup(new RoomController(rooms))
+			.setControllerAdvice(new ApiExceptionHandler())
+			.build();
 	}
 
 	@Test
@@ -51,15 +54,18 @@ class RoomControllerTest {
 		verify(rooms).create(42L, "큐콕 행사");
 	}
 
-	@Test
-	void rejectsARequestWithoutAnAuthenticatedPrincipal() throws Exception {
+	@ParameterizedTest
+	@ValueSource(strings = {"큐콕 행사", ""})
+	void rejectsARequestWithoutAnAuthenticatedPrincipalBeforeTitleValidation(String title) throws Exception {
 		mvc.perform(post("/api/events").header("X-User-Id", "42")
 			.contentType(MediaType.APPLICATION_JSON)
 			.content("""
-				{"title":"큐콕 행사"}
-				"""))
+				{"title":"%s"}
+				""".formatted(title)))
 			.andExpect(status().isUnauthorized())
-			.andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
+			.andExpect(content().json("""
+				{"code":"UNAUTHENTICATED","message":"로그인이 필요합니다."}
+				""", JsonCompareMode.STRICT));
 
 		verifyNoInteractions(rooms);
 	}
