@@ -1,0 +1,67 @@
+name: Sync develop to SSAFY GitLab
+
+on:
+  push:
+    branches: [develop]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ssafy-gitlab-develop
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    if: ${{ !github.event.deleted }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: ssafy-gitlab-sync
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: refs/heads/develop
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Push and verify GitLab develop
+        shell: bash
+        env:
+          GITLAB_SSH_URL: ${{ secrets.SSAFY_GITLAB_SSH_URL }}
+          GITLAB_SSH_PRIVATE_KEY: ${{ secrets.SSAFY_GITLAB_SSH_PRIVATE_KEY }}
+          GITLAB_SSH_KNOWN_HOSTS: ${{ secrets.SSAFY_GITLAB_SSH_KNOWN_HOSTS }}
+        run: |
+          if [[ ! "$GITLAB_SSH_URL" =~ ^ssh://git@lab[.]ssafy[.]com(:[0-9]+)?/[A-Za-z0-9._/-]+[.]git$ ]] ||
+             [[ -z "$GITLAB_SSH_PRIVATE_KEY" || -z "$GITLAB_SSH_KNOWN_HOSTS" ]]; then
+            echo "::error::Configure the SSAFY SSH URL, deploy key, and verified host key in the ssafy-gitlab-sync environment."
+            exit 1
+          fi
+
+          umask 077
+          ssh_dir=$(mktemp -d "$RUNNER_TEMP/ssafy-gitlab.XXXXXX")
+          trap 'rm -r -- "$ssh_dir"' EXIT
+          printf '%s\n' "$GITLAB_SSH_PRIVATE_KEY" > "$ssh_dir/deploy-key"
+          printf '%s\n' "$GITLAB_SSH_KNOWN_HOSTS" > "$ssh_dir/known_hosts"
+          unset GITLAB_SSH_PRIVATE_KEY GITLAB_SSH_KNOWN_HOSTS
+
+          printf -v GIT_SSH_COMMAND 'ssh -F /dev/null -i %q -o UserKnownHostsFile=%q -o GlobalKnownHostsFile=/dev/null -o StrictHostKeyChecking=yes -o IdentitiesOnly=yes -o BatchMode=yes' \
+            "$ssh_dir/deploy-key" "$ssh_dir/known_hosts"
+          export GIT_SSH_COMMAND
+          export GIT_TERMINAL_PROMPT=0
+
+          expected_sha=$(git rev-parse HEAD)
+          if ! git push --quiet -- "$GITLAB_SSH_URL" HEAD:refs/heads/develop >/dev/null 2>&1; then
+            echo "::error::GitLab develop push failed. Check connectivity, host key, deploy key, branch permissions, and branch history."
+            exit 1
+          fi
+
+          if ! remote_ref=$(git ls-remote --exit-code --refs -- "$GITLAB_SSH_URL" refs/heads/develop 2>/dev/null); then
+            echo "::error::Could not read back GitLab develop after push."
+            exit 1
+          fi
+          if [[ "$remote_ref" != "$expected_sha"$'\t'refs/heads/develop ]]; then
+            echo "::error::GitLab develop does not match the pushed commit."
+            exit 1
+          fi
+          echo "GitLab develop verified at $expected_sha"
