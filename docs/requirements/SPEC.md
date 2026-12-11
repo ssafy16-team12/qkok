@@ -1722,7 +1722,8 @@ DELETE FROM chat_messages WHERE chat_room_id = :r;
 | `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD` | Redis |
 | `OAUTH_GOOGLE_*`, `OAUTH_KAKAO_*` | 소셜 로그인 |
 | JWT 설정 | 서명·검증 및 갱신·폐기 관련 설정 이름·주입 방식 [미정] |
-| `S3_BUCKET`, `AWS_REGION` | 쿠폰 이미지 (권한은 IAM 역할, 액세스 키 없음) |
+| `COUPON_STORAGE_ENABLED`, `S3_BUCKET`, `AWS_REGION` | 쿠폰 이미지 저장소(API 역할). 운영 권한은 IAM 역할(기본 자격 증명 체인), 액세스 키 없음. 서명 URL 만료는 `qkok.coupon-storage.presign-ttl`(기본 60초) |
+| `S3_ENDPOINT`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_CREATE_BUCKET` | 로컬·CI MinIO 전용. 운영에서는 설정하지 않는다 |
 | `LLM_API_KEY`, `EMBEDDING_API_KEY`, `EMBEDDING_PROFILE` | 외부 AI |
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | 웹 푸시 |
 - 비밀값은 AWS SSM Parameter Store 또는 Secrets Manager에 두고 시작 때 주입한다. 저장소와 이미지에 넣지 않는다.
