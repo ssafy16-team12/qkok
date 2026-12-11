@@ -71,6 +71,8 @@ com.team12.platform
 | Worker 실행 컴포넌트 | `*Worker` | 큐·Stream·스케줄러의 입력 소비와 처리 실행 |
 | 전송 DTO | `*Request`, `*Response` | HTTP DTO는 해당 `api`, WebSocket DTO는 `chat.ws`에 배치. 단순 불변 DTO에는 Java `record`를 우선 사용 |
 
+REST 요청 DTO는 해당 기능의 `api` 패키지에서 타입마다 별도 `.java` 파일로 정의합니다. 필드가 하나인 요청에도 같은 기준을 적용합니다. [행사 생성 요청 예시](../../backend/src/main/java/com/team12/platform/room/api/CreateRoomRequest.java)
+
 | 권장 배치 | 피할 배치 |
 | --- | --- |
 | `giveaway.api.GiveawayController` → `giveaway.service.GiveawayService` | 컨트롤러가 당첨 정원 계산과 쿠폰 잠금 쿼리를 직접 실행 |
