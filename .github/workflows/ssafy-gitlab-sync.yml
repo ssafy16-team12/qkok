@@ -28,35 +28,42 @@ jobs:
       - name: Push and verify GitLab develop
         shell: bash
         env:
-          GITLAB_SSH_URL: ${{ secrets.SSAFY_GITLAB_SSH_URL }}
-          GITLAB_SSH_PRIVATE_KEY: ${{ secrets.SSAFY_GITLAB_SSH_PRIVATE_KEY }}
-          GITLAB_SSH_KNOWN_HOSTS: ${{ secrets.SSAFY_GITLAB_SSH_KNOWN_HOSTS }}
+          GITLAB_HTTPS_URL: ${{ secrets.SSAFY_GITLAB_HTTPS_URL }}
+          GITLAB_TOKEN: ${{ secrets.SSAFY_GITLAB_TOKEN }}
         run: |
-          if [[ ! "$GITLAB_SSH_URL" =~ ^ssh://git@lab[.]ssafy[.]com(:[0-9]+)?/[A-Za-z0-9._/-]+[.]git$ ]] ||
-             [[ -z "$GITLAB_SSH_PRIVATE_KEY" || -z "$GITLAB_SSH_KNOWN_HOSTS" ]]; then
-            echo "::error::Configure the SSAFY SSH URL, deploy key, and verified host key in the ssafy-gitlab-sync environment."
+          if [[ ! "$GITLAB_HTTPS_URL" =~ ^https://lab[.]ssafy[.]com/[A-Za-z0-9._/-]+[.]git$ ||
+                -z "$GITLAB_TOKEN" ]]; then
+            echo "::error::Configure the SSAFY HTTPS URL and project access token in the ssafy-gitlab-sync environment."
             exit 1
           fi
 
           umask 077
-          ssh_dir=$(mktemp -d "$RUNNER_TEMP/ssafy-gitlab.XXXXXX")
-          trap 'rm -r -- "$ssh_dir"' EXIT
-          printf '%s\n' "$GITLAB_SSH_PRIVATE_KEY" > "$ssh_dir/deploy-key"
-          printf '%s\n' "$GITLAB_SSH_KNOWN_HOSTS" > "$ssh_dir/known_hosts"
-          unset GITLAB_SSH_PRIVATE_KEY GITLAB_SSH_KNOWN_HOSTS
-
-          printf -v GIT_SSH_COMMAND 'ssh -F /dev/null -i %q -o UserKnownHostsFile=%q -o GlobalKnownHostsFile=/dev/null -o StrictHostKeyChecking=yes -o IdentitiesOnly=yes -o BatchMode=yes' \
-            "$ssh_dir/deploy-key" "$ssh_dir/known_hosts"
-          export GIT_SSH_COMMAND
+          auth_dir=$(mktemp -d "$RUNNER_TEMP/ssafy-gitlab.XXXXXX")
+          trap 'rm -r -- "$auth_dir"' EXIT
+          cat > "$auth_dir/askpass" <<'ASKPASS'
+          #!/bin/sh
+          case "$1" in
+            Username*) printf '%s\n' 'gitlab-sync' ;;
+            Password*) printf '%s\n' "$GITLAB_TOKEN" ;;
+            *) exit 1 ;;
+          esac
+          ASKPASS
+          chmod 700 "$auth_dir/askpass"
+          export GIT_ASKPASS="$auth_dir/askpass"
           export GIT_TERMINAL_PROMPT=0
+          export LC_ALL=C
+
+          gitlab_git() {
+            git -c credential.helper= -c http.followRedirects=false "$@"
+          }
 
           expected_sha=$(git rev-parse HEAD)
-          if ! git push --quiet -- "$GITLAB_SSH_URL" HEAD:refs/heads/develop >/dev/null 2>&1; then
-            echo "::error::GitLab develop push failed. Check connectivity, host key, deploy key, branch permissions, and branch history."
+          if ! gitlab_git push --quiet -- "$GITLAB_HTTPS_URL" HEAD:refs/heads/develop >/dev/null 2>&1; then
+            echo "::error::GitLab develop push failed. Check HTTPS connectivity, token validity, branch permissions, and branch history."
             exit 1
           fi
 
-          if ! remote_ref=$(git ls-remote --exit-code --refs -- "$GITLAB_SSH_URL" refs/heads/develop 2>/dev/null); then
+          if ! remote_ref=$(gitlab_git ls-remote --exit-code --refs -- "$GITLAB_HTTPS_URL" refs/heads/develop 2>/dev/null); then
             echo "::error::Could not read back GitLab develop after push."
             exit 1
           fi
