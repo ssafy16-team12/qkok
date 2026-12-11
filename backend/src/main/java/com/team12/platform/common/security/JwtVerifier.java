@@ -13,18 +13,16 @@ import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtException;
 import org.springframework.util.StringUtils;
 
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
+
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 final class JwtVerifier {
 	private static final Pattern USER_ID = Pattern.compile("[1-9][0-9]{0,18}");
 
 	private final JwtDecoder decoder;
 	private final JwtVerificationConfiguration.Settings settings;
 	private final Clock clock;
-
-	JwtVerifier(JwtDecoder decoder, JwtVerificationConfiguration.Settings settings, Clock clock) {
-		this.decoder = decoder;
-		this.settings = settings;
-		this.clock = clock;
-	}
 
 	JwtPrincipal verify(String token) {
 		Jwt jwt;

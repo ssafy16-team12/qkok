@@ -5,15 +5,14 @@ import org.springframework.util.StringUtils;
 
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public final class JwtCookieAuthenticator {
 	public static final String COOKIE_NAME = "__Host-qkok-access";
 
 	private final JwtVerifier verifier;
-
-	JwtCookieAuthenticator(JwtVerifier verifier) {
-		this.verifier = verifier;
-	}
 
 	/**
 	 * 검증된 신원을 반환합니다. 행사 권한과 CSRF 검증은 각 요청 경로에서 적용합니다.
