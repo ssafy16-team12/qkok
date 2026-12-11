@@ -23,6 +23,8 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
+import com.team12.platform.room.repository.RoomRepository.RoomSummary;
+
 @ActiveProfiles("api")
 @EnabledIfEnvironmentVariable(named = "TEAM12_RUN_INFRA_TESTS", matches = "true")
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE, properties = "FLYWAY_ENABLED=false")
@@ -31,6 +33,9 @@ class RoomCreationDatabaseTest {
 
 	@Autowired
 	private RoomCreationService rooms;
+
+	@Autowired
+	private RoomLookupService roomLookup;
 
 	@Autowired
 	private JdbcTemplate database;
@@ -79,6 +84,20 @@ class RoomCreationDatabaseTest {
 			.containsEntry("status", "SCHEDULED")
 			.containsEntry("host_id", hostId)
 			.containsEntry("user_id", hostId);
+	}
+
+	@Test
+	void readsTheCreatedRoomByItsJoinCodeWithoutAddingAParticipant() {
+		long hostId = insertUser("lookup-host");
+		when(joinCodes.generate()).thenReturn("LOOKP234", "OTHER234");
+		var created = rooms.create(hostId, "조회할 행사");
+		rooms.create(hostId, "다른 행사");
+
+		assertThat(roomLookup.findByJoinCode(created.joinCode()))
+			.contains(new RoomSummary(created.id(), "조회할 행사", "SCHEDULED"));
+		assertThat(roomLookup.findByJoinCode("UNKNOWN2")).isEmpty();
+		assertThat(database.queryForList("SELECT user_id FROM chat_room_participants WHERE chat_room_id = ?",
+			Long.class, created.id())).containsExactly(hostId);
 	}
 
 	@Test
