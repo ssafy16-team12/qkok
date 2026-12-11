@@ -82,7 +82,7 @@ class JwtVerificationConfiguration {
 		return decoder;
 	}
 
-	private static Map<String, RSAPublicKey> loadPublicKeys(Resource resource) {
+	static Map<String, RSAPublicKey> loadPublicKeys(Resource resource) {
 		Map<String, RSAPublicKey> keys = new HashMap<>();
 		try (var input = resource.getInputStream()) {
 			for (var jwk : JWKSet.load(input).getKeys()) {
