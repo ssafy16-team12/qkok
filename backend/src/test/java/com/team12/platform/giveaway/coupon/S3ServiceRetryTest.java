@@ -2,6 +2,7 @@ package com.team12.platform.giveaway.coupon;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.URI;
@@ -17,6 +18,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.core.io.FileSystemResource;
+import org.springframework.core.io.InputStreamSource;
 
 import com.sun.net.httpserver.HttpServer;
 
@@ -93,5 +95,40 @@ class S3ServiceRetryTest {
 		assertThat(putCount.get()).isEqualTo(2);
 		assertThat(putPaths).containsExactly("/" + BUCKET + "/" + key, "/" + BUCKET + "/" + key);
 		assertThat(putBodySizes.get(1)).isGreaterThanOrEqualTo(image.length);
+	}
+
+	@Test
+	void previousStreamIsClosedBeforeRetryOpensAnother() {
+		byte[] image = new byte[256 * 1024];
+		List<TrackedStream> opened = new CopyOnWriteArrayList<>();
+		InputStreamSource source = () -> {
+			var stream = new TrackedStream(image);
+			opened.add(stream);
+			return stream;
+		};
+		var storage = new S3Service(client, presigner, BUCKET, Duration.ofSeconds(60));
+
+		storage.upload(source, image.length, "image/png");
+
+		assertThat(putCount.get()).isEqualTo(2);
+		assertThat(opened).hasSizeGreaterThanOrEqualTo(2).allMatch(TrackedStream::isClosed);
+	}
+
+	private static final class TrackedStream extends ByteArrayInputStream {
+		private volatile boolean closed;
+
+		TrackedStream(byte[] content) {
+			super(content);
+		}
+
+		@Override
+		public void close() throws IOException {
+			closed = true;
+			super.close();
+		}
+
+		boolean isClosed() {
+			return closed;
+		}
 	}
 }

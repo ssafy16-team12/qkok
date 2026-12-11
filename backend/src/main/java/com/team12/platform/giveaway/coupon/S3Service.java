@@ -11,6 +11,7 @@ import java.util.UUID;
 import org.springframework.core.io.InputStreamSource;
 
 import software.amazon.awssdk.core.sync.RequestBody;
+import software.amazon.awssdk.http.ContentStreamProvider;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.NoSuchBucketException;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
@@ -34,6 +35,7 @@ public class S3Service {
 
 	/**
 	 * SDK가 재시도할 때마다 본문을 처음부터 다시 열 수 있도록 {@link InputStreamSource}를 받는다.
+	 * 다시 열기 전에 이전 스트림을 닫는다.
 	 * {@code MultipartFile}을 그대로 넘길 수 있다.
 	 *
 	 * @return 새로 발급한 객체 키(UUID)
@@ -41,7 +43,8 @@ public class S3Service {
 	public String upload(InputStreamSource content, long size, String contentType) {
 		String key = UUID.randomUUID().toString();
 		client.putObject(request -> request.bucket(bucket).key(key).contentType(contentType).contentLength(size),
-			RequestBody.fromContentProvider(() -> open(content), size, contentType));
+			RequestBody.fromContentProvider(ContentStreamProvider.fromInputStreamSupplier(() -> open(content)), size,
+				contentType));
 		return key;
 	}
 
