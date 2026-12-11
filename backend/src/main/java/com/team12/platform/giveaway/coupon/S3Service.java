@@ -10,6 +10,8 @@ import java.util.UUID;
 
 import org.springframework.core.io.InputStreamSource;
 
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.http.ContentStreamProvider;
 import software.amazon.awssdk.services.s3.S3Client;
@@ -20,18 +22,12 @@ import software.amazon.awssdk.services.s3.presigner.S3Presigner;
  * 쿠폰 이미지를 비공개 버킷에 보관한다. 객체 URL은 공개하지 않고 짧은 만료의 서명 URL로만 내려준다.
  * 호출자는 업로드·삭제·URL 발급 전에 호스트 또는 당첨자 본인 권한을 확인해야 한다.
  */
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class S3Service {
 	private final S3Client client;
 	private final S3Presigner presigner;
 	private final String bucket;
 	private final Duration presignTtl;
-
-	S3Service(S3Client client, S3Presigner presigner, String bucket, Duration presignTtl) {
-		this.client = client;
-		this.presigner = presigner;
-		this.bucket = bucket;
-		this.presignTtl = presignTtl;
-	}
 
 	/**
 	 * SDK가 재시도할 때마다 본문을 처음부터 다시 열 수 있도록 {@link InputStreamSource}를 받는다.
