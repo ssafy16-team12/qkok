@@ -1,0 +1,74 @@
+name: Sync develop to SSAFY GitLab
+
+on:
+  push:
+    branches: [develop]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ssafy-gitlab-develop
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    if: ${{ !github.event.deleted }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: ssafy-gitlab-sync
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: refs/heads/develop
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Push and verify GitLab develop
+        shell: bash
+        env:
+          GITLAB_HTTPS_URL: ${{ secrets.SSAFY_GITLAB_HTTPS_URL }}
+          GITLAB_TOKEN: ${{ secrets.SSAFY_GITLAB_TOKEN }}
+        run: |
+          if [[ ! "$GITLAB_HTTPS_URL" =~ ^https://lab[.]ssafy[.]com/[A-Za-z0-9._/-]+[.]git$ ||
+                -z "$GITLAB_TOKEN" ]]; then
+            echo "::error::Configure the SSAFY HTTPS URL and project access token in the ssafy-gitlab-sync environment."
+            exit 1
+          fi
+
+          umask 077
+          auth_dir=$(mktemp -d "$RUNNER_TEMP/ssafy-gitlab.XXXXXX")
+          trap 'rm -r -- "$auth_dir"' EXIT
+          cat > "$auth_dir/askpass" <<'ASKPASS'
+          #!/bin/sh
+          case "$1" in
+            Username*) printf '%s\n' 'gitlab-sync' ;;
+            Password*) printf '%s\n' "$GITLAB_TOKEN" ;;
+            *) exit 1 ;;
+          esac
+          ASKPASS
+          chmod 700 "$auth_dir/askpass"
+          export GIT_ASKPASS="$auth_dir/askpass"
+          export GIT_TERMINAL_PROMPT=0
+          export LC_ALL=C
+
+          gitlab_git() {
+            git -c credential.helper= -c http.followRedirects=false "$@"
+          }
+
+          expected_sha=$(git rev-parse HEAD)
+          if ! gitlab_git push --quiet -- "$GITLAB_HTTPS_URL" HEAD:refs/heads/develop >/dev/null 2>&1; then
+            echo "::error::GitLab develop push failed. Check HTTPS connectivity, token validity, branch permissions, and branch history."
+            exit 1
+          fi
+
+          if ! remote_ref=$(gitlab_git ls-remote --exit-code --refs -- "$GITLAB_HTTPS_URL" refs/heads/develop 2>/dev/null); then
+            echo "::error::Could not read back GitLab develop after push."
+            exit 1
+          fi
+          if [[ "$remote_ref" != "$expected_sha"$'\t'refs/heads/develop ]]; then
+            echo "::error::GitLab develop does not match the pushed commit."
+            exit 1
+          fi
+          echo "GitLab develop verified at $expected_sha"
