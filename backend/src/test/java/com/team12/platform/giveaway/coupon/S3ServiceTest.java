@@ -2,7 +2,6 @@ package com.team12.platform.giveaway.coupon;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -17,6 +16,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
+import org.springframework.core.io.ByteArrayResource;
 import org.springframework.test.context.support.TestPropertySourceUtils;
 
 import software.amazon.awssdk.services.s3.S3Client;
@@ -85,7 +85,7 @@ class S3ServiceTest {
 	void presignedUrlExpiresAfterSixtySeconds() {
 		URI url = storage.presignedUrl(upload());
 
-		assertThat(url.getQuery()).contains("X-Amz-Expires=60");
+		assertThat(url.getQuery()).contains("X-Amz-Expires=60").contains("X-Amz-SignedHeaders=host");
 	}
 
 	@Test
@@ -107,7 +107,7 @@ class S3ServiceTest {
 	}
 
 	private static String upload() {
-		return storage.upload(new ByteArrayInputStream(IMAGE), IMAGE.length, "image/png");
+		return storage.upload(new ByteArrayResource(IMAGE), IMAGE.length, "image/png");
 	}
 
 	private static HttpResponse<byte[]> get(URI url) throws IOException, InterruptedException {

@@ -1,10 +1,14 @@
 package com.team12.platform.giveaway.coupon;
 
+import java.io.IOException;
 import java.io.InputStream;
+import java.io.UncheckedIOException;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.time.Duration;
 import java.util.UUID;
+
+import org.springframework.core.io.InputStreamSource;
 
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3Client;
@@ -29,12 +33,15 @@ public class S3Service {
 	}
 
 	/**
+	 * SDK가 재시도할 때마다 본문을 처음부터 다시 열 수 있도록 {@link InputStreamSource}를 받는다.
+	 * {@code MultipartFile}을 그대로 넘길 수 있다.
+	 *
 	 * @return 새로 발급한 객체 키(UUID)
 	 */
-	public String upload(InputStream content, long size, String contentType) {
+	public String upload(InputStreamSource content, long size, String contentType) {
 		String key = UUID.randomUUID().toString();
 		client.putObject(request -> request.bucket(bucket).key(key).contentType(contentType).contentLength(size),
-			RequestBody.fromInputStream(content, size));
+			RequestBody.fromContentProvider(() -> open(content), size, contentType));
 		return key;
 	}
 
@@ -50,6 +57,14 @@ public class S3Service {
 			return presigned.url().toURI();
 		} catch (URISyntaxException ex) {
 			throw new IllegalStateException("쿠폰 이미지 서명 URL을 만들 수 없습니다.", ex);
+		}
+	}
+
+	private static InputStream open(InputStreamSource content) {
+		try {
+			return content.getInputStream();
+		} catch (IOException ex) {
+			throw new UncheckedIOException("쿠폰 이미지를 읽을 수 없습니다.", ex);
 		}
 	}
 

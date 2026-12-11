@@ -46,11 +46,11 @@ docker compose version
 
 ### 쿠폰 이미지 저장소 (선택)
 
-쿠폰 이미지 업로드·서명 URL을 로컬에서 확인할 때만 API 터미널에 아래 값을 추가합니다. 접근 키는 `.env`의 MinIO 계정과 같게 설정하고, 버킷은 앱 기동 시 생성됩니다. 운영에서는 `S3_ENDPOINT`와 접근 키를 설정하지 않고 IAM 역할을 사용합니다.
+쿠폰 이미지 업로드·서명 URL을 로컬에서 확인할 때만 API 터미널에 아래 값을 추가합니다. `.env`에서 `MINIO_HOST_PORT`를 바꿨다면 같은 터미널에 그 값을 설정해 `S3_ENDPOINT`가 실제 MinIO 포트를 사용하게 합니다. 접근 키는 `.env`의 MinIO 계정과 같게 설정하고, 버킷은 앱 기동 시 생성됩니다. 운영에서는 `S3_ENDPOINT`와 접근 키를 설정하지 않고 IAM 역할을 사용합니다.
 
 ```bash
 export COUPON_STORAGE_ENABLED=true S3_BUCKET=qkok-coupons AWS_REGION=us-east-1
-export S3_ENDPOINT=http://127.0.0.1:9000 S3_CREATE_BUCKET=true
+export S3_ENDPOINT="http://127.0.0.1:${MINIO_HOST_PORT:-9000}" S3_CREATE_BUCKET=true
 export S3_ACCESS_KEY='MINIO_ROOT_USER 값' S3_SECRET_KEY='MINIO_ROOT_PASSWORD 값'
 ```
 
