@@ -6,14 +6,14 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
+
 @Repository
 @Profile("api")
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class RoomRepository {
 	private final JdbcClient jdbc;
-
-	RoomRepository(JdbcClient jdbc) {
-		this.jdbc = jdbc;
-	}
 
 	public Optional<Long> insertRoom(long hostId, String title, String joinCode) {
 		return jdbc.sql("""

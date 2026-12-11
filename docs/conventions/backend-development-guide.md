@@ -101,9 +101,22 @@ Profile을 선언하지 않은 Bean은 다른 실행 역할에도 등록될 수 
 - Flyway 기본값은 비활성입니다. 마이그레이션 담당 API 인스턴스 한 곳에만 `FLYWAY_ENABLED=true`를 주입합니다. 공통 설정에 활성 값을 넣거나 API 여러 곳에 같은 마이그레이션 플래그를 배포하면 실행 범위가 넓어집니다.
 - 로컬 AI는 `local & classifier`에서만 등록됩니다. 운영 환경에서는 `local`을 활성화하지 않습니다. 운영 모델과 임계값은 담당자가 설계·검증한 뒤 결정합니다.
 
+## Lombok 사용 기준
+
+Lombok은 컴파일 시점에 반복되는 Java 코드를 생성합니다. 필요한 동작을 기준으로 애노테이션을 선택하고, 단순 불변 DTO에는 Java `record`를 우선 사용합니다. `@Data`처럼 여러 기능을 묶는 애노테이션은 생성되는 메서드가 모두 필요한 타입에 사용합니다.
+
+| 용도 | 적용 기준 |
+| --- | --- |
+| 생성자 주입 | Service·Controller·Repository 등 Spring 컴포넌트의 필수 의존성을 `final` 필드로 두고, 대입만 하는 생성자는 `@RequiredArgsConstructor`로 생성합니다. 기존 생성자를 바꿀 때는 접근 범위와 인자 순서를 유지합니다. 주입 대상 지정, 검증 또는 추가 초기화가 필요한 생성자는 직접 작성합니다. |
+| 필드 접근 | 외부에서 읽거나 변경해야 하는 필드에 `@Getter`나 `@Setter`를 적용합니다. 상태 전이와 검증은 의미가 드러나는 메서드에 둡니다. |
+| 객체 생성 | 선택 인자가 많아 호출부에서 이름이 필요하면 `@Builder`를 사용합니다. 생성 시 검증이 필요하면 그 검증을 담당하는 생성자나 팩터리 메서드에 적용합니다. |
+| 로그 | 클래스에서 로그를 남길 때 `@Slf4j`로 로거를 선언합니다. 로그에는 경로 패턴이나 상태처럼 기록이 허용된 값만 전달합니다. |
+| 값 비교와 디버깅 | 값 비교가 필요한 타입에 `@EqualsAndHashCode`로 비교 대상을 지정합니다. `@ToString`이 필요하면 `onlyExplicitlyIncluded = true`로 노출 가능한 필드를 명시합니다. |
+
+패키지 범위 생성자는 `@RequiredArgsConstructor(access = AccessLevel.PACKAGE)`로 표현합니다. [Repository 예시](../../backend/src/main/java/com/team12/platform/room/repository/RoomRepository.java)
+
 ## 테스트와 코드 스타일
 
-- Lombok의 `@RequiredArgsConstructor`는 서비스·컨트롤러에서 `final` 필드에 값을 대입하는 단순 생성자에만 사용합니다. 기존 생성자를 바꿀 때는 접근 범위를 유지합니다. 검증이나 추가 초기화를 하는 생성자는 직접 작성합니다.
 - 테스트 경로는 검증 대상 소스 패키지와 대응시키고 클래스명은 `*Test`로 작성합니다. 예를 들어 `question/classifier`의 로컬 모델 테스트는 테스트 소스의 같은 패키지에 둡니다. 애플리케이션 전체 역할 테스트는 루트 패키지에 둡니다.
 - 역할별 Bean을 추가하는 PR에는 해당 역할에서 등록되는 경우와 다른 역할에서 등록되지 않는 경우를 모두 검증합니다. 공유 Service에는 실제 사용 역할의 주입 검증을, 새 Controller·WebSocket·Worker에는 해당 진입점의 등록과 동작 검증을 추가합니다.
 - 현재 구조 테스트는 API·Chat의 웹 서버 기동과 로컬 모델 미등록, Worker의 웹 서버 미기동, 로컬 모델의 활성 조합, Flyway 적용 범위를 확인합니다. CI의 인프라 테스트는 실제 PostgreSQL에서 지정 API의 Flyway 이력과 pgvector, Redis 연결을 확인합니다.
