@@ -101,10 +101,11 @@ Profile을 선언하지 않은 Bean은 다른 실행 역할에도 등록될 수 
 
 ## 테스트와 코드 스타일
 
+- Lombok의 `@RequiredArgsConstructor`는 서비스·컨트롤러에서 `final` 필드에 값을 대입하는 단순 생성자에만 사용합니다. 기존 생성자를 바꿀 때는 접근 범위를 유지합니다. 검증이나 추가 초기화를 하는 생성자는 직접 작성합니다.
 - 테스트 경로는 검증 대상 소스 패키지와 대응시키고 클래스명은 `*Test`로 작성합니다. 예를 들어 `question/classifier`의 로컬 모델 테스트는 테스트 소스의 같은 패키지에 둡니다. 애플리케이션 전체 역할 테스트는 루트 패키지에 둡니다.
 - 역할별 Bean을 추가하는 PR에는 해당 역할에서 등록되는 경우와 다른 역할에서 등록되지 않는 경우를 모두 검증합니다. 공유 Service에는 실제 사용 역할의 주입 검증을, 새 Controller·WebSocket·Worker에는 해당 진입점의 등록과 동작 검증을 추가합니다.
 - 현재 구조 테스트는 API·Chat의 웹 서버 기동과 로컬 모델 미등록, Worker의 웹 서버 미기동, 로컬 모델의 활성 조합, Flyway 적용 범위를 확인합니다. CI의 인프라 테스트는 실제 PostgreSQL에서 지정 API의 Flyway 이력과 pgvector, Redis 연결을 확인합니다.
-- 로컬 `backend/`에서 `./gradlew build`를 실행합니다. Windows PowerShell에서는 `.\gradlew.bat build`를 사용합니다. 인프라 통합 테스트는 PostgreSQL·Redis가 준비되고 `TEAM12_RUN_INFRA_TESTS=true`일 때 실행됩니다. 기존 Backend CI가 이 환경을 준비합니다.
+- 로컬 `backend/`에서 `./gradlew build`를 실행합니다. Windows PowerShell에서는 `.\gradlew.bat build`를 사용합니다. 인프라 통합 테스트는 PostgreSQL·Redis·MinIO가 준비되고 `TEAM12_RUN_INFRA_TESTS=true`일 때 실행됩니다. MinIO 테스트는 `MINIO_ROOT_USER`, `MINIO_ROOT_PASSWORD`(호스트 포트를 바꿨다면 `MINIO_HOST_PORT`)를 같은 터미널에 설정합니다. 기존 Backend CI가 이 환경을 준비합니다.
 - [코드와 검증 규칙](code-style.md)에 따라 네이버 Java 코딩 컨벤션과 Checkstyle을 적용합니다. 주석은 이유·제약·주의할 상태를 설명할 때 작성합니다. JavaDoc은 공개 인터페이스의 부작용·예외·트랜잭션 같은 계약이 이름과 시그니처로 드러나지 않을 때 작성합니다. 복잡한 실행 흐름과 주요 기술 결정은 상세 설계 문서나 ADR에 기록합니다.
 
 ## 통합 Compose 설계 제안
