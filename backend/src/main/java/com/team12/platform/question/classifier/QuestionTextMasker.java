@@ -1,0 +1,31 @@
+package com.team12.platform.question.classifier;
+
+import java.util.regex.Pattern;
+
+public final class QuestionTextMasker {
+	private static final String EMAIL_ATOM = "[\\p{L}\\p{M}\\p{Nd}!#$%&'*+/=?^_`{|}~-]+";
+	private static final String DOMAIN_LABEL = "[\\p{L}\\p{Nd}](?:[\\p{L}\\p{M}\\p{Nd}-]{0,61}[\\p{L}\\p{Nd}])?";
+	private static final String TOP_LEVEL_DOMAIN = "(?:xn--[A-Za-z0-9-]{1,59}|[A-Za-z]{2,63})(?![A-Za-z0-9-])"
+		+ "|[\\p{L}&&[^A-Za-z]][\\p{L}\\p{M}]{1,62}";
+	private static final Pattern EMAIL = Pattern.compile(
+		EMAIL_ATOM + "(?:\\." + EMAIL_ATOM + ")*@(?:" + DOMAIN_LABEL + "\\.)+(?:" + TOP_LEVEL_DOMAIN + ")");
+
+	private static final String SEPARATOR = "[\\h.-]*";
+	private static final String KOREAN_AREA_OR_SERVICE_CODE = "(?:2|[3-6][1-5]|1[016-9]|50[2-8]|[78]0)";
+	private static final String DOMESTIC_PREFIX = "(?:0" + KOREAN_AREA_OR_SERVICE_CODE + "|\\(0"
+		+ KOREAN_AREA_OR_SERVICE_CODE + "\\))";
+	private static final String INTERNATIONAL_PREFIX = "\\+82" + SEPARATOR + "(?:\\(0\\)" + SEPARATOR + ")?(?:0?"
+		+ KOREAN_AREA_OR_SERVICE_CODE + "|\\(0?"
+		+ KOREAN_AREA_OR_SERVICE_CODE + "\\))";
+	private static final Pattern PHONE = Pattern.compile(
+		"(?<!\\p{Nd})(?:(?:" + INTERNATIONAL_PREFIX + "|" + DOMESTIC_PREFIX + ")" + SEPARATOR
+			+ "\\p{Nd}{3,4}" + SEPARATOR + "\\p{Nd}{4}|1[568]\\p{Nd}{2}[\\h.-]+\\p{Nd}{4})(?!\\p{Nd})");
+	private static final Pattern LONG_NUMBER = Pattern.compile("\\p{Nd}{6,}");
+
+	public String mask(String text) {
+		// 이메일과 전화번호 안의 긴 숫자열이 먼저 가려지면 나머지 일부가 남을 수 있습니다.
+		String maskedEmails = EMAIL.matcher(text).replaceAll("[이메일]");
+		String maskedPhones = PHONE.matcher(maskedEmails).replaceAll("[전화번호]");
+		return LONG_NUMBER.matcher(maskedPhones).replaceAll("[숫자]");
+	}
+}
