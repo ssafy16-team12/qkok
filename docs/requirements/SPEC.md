@@ -731,7 +731,7 @@ V2에 넣지 않은 설계다. 해당 기능 작업에서 담당 파트가 새 �
 **행사**
 | 메서드 · 경로 | 권한 | 요청 | 응답 / 비고 |
 | --- | --- | --- | --- |
-| POST /api/events | 로그인 | `{title}` | `{id, joinCode}`; `joinUrl`은 [추후 구현 ROOM-09]. 같은 트랜잭션에서 `chat_rooms.host_id`, `room_cursor('0-0')`, **`classifier_room_lease` 두 행(`LLM`, `EMBED`)** 설정·생성, `embedding_profile`은 서버 설정값(16.8 기본 프로필). 커밋 뒤 Redis 컨슈머 그룹 생성(`XGROUP CREATE room:{r}:chat classifier 0-0 MKSTREAM`, 이미 있으면 무시) |
+| POST /api/events | 로그인 | `{title}` | `201 Created`, `{id, joinCode}`; `joinUrl`은 [추후 구현 ROOM-09]. `SCHEDULED` 상태의 행사와 호스트의 입장 기록을 같은 PostgreSQL 트랜잭션에서 생성한다. Redis 분류 그룹의 초기화 책임과 실행 시점은 QA-12와 연동해 확정한다. [ROOM-01 상세 설계](../design/room-01-event-creation.md) |
 | GET /api/events/by-code/{joinCode} | 누구나 | — | `{id, title, status}` (입장 화면용) |
 | GET /api/events/{id} | 참여자 | — | `{id, title, status, myRole, activeGiveaways[]}` [추천 조회 경로]. 이 응답을 입장·재방문에서 제공할 수 있음(ROOM-06) |
 | **[추후 구현 ROOM-07]** PATCH /api/events/{id} | 호스트 | `{title}` | |
