@@ -15,14 +15,14 @@ import org.springframework.web.bind.annotation.RestController;
 import com.team12.platform.room.service.InvalidRoomTitleException;
 import com.team12.platform.room.service.RoomCreationService;
 
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
+
 @Profile("api")
 @RestController
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class RoomController {
 	private final RoomCreationService roomCreationService;
-
-	RoomController(RoomCreationService roomCreationService) {
-		this.roomCreationService = roomCreationService;
-	}
 
 	@PostMapping("/api/events")
 	public ResponseEntity<?> create(Principal principal,

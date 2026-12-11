@@ -6,19 +6,18 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.team12.platform.room.repository.RoomRepository;
 
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
+
 @Service
 @Profile("api")
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class RoomCreationService {
 	private static final int MAX_TITLE_LENGTH = 200;
 	private static final int MAX_JOIN_CODE_ATTEMPTS = 5;
 
 	private final RoomRepository repository;
 	private final JoinCodeGenerator joinCodeGenerator;
-
-	RoomCreationService(RoomRepository repository, JoinCodeGenerator joinCodeGenerator) {
-		this.repository = repository;
-		this.joinCodeGenerator = joinCodeGenerator;
-	}
 
 	@Transactional
 	public CreatedRoom create(long hostId, String title) {
