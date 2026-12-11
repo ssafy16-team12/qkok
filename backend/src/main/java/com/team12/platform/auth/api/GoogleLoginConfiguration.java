@@ -1,0 +1,153 @@
+package com.team12.platform.auth.api;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+
+import org.jspecify.annotations.Nullable;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.web.servlet.DelegatingFilterProxyRegistrationBean;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Profile;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
+import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
+import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.config.oauth2.client.CommonOAuth2Provider;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.oauth2.client.OAuth2AuthorizedClient;
+import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
+import org.springframework.security.oauth2.client.registration.InMemoryClientRegistrationRepository;
+import org.springframework.security.oauth2.client.web.OAuth2AuthorizedClientRepository;
+import org.springframework.security.oauth2.core.oidc.user.OidcUser;
+import org.springframework.security.web.AuthenticationEntryPoint;
+import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.AnonymousAuthenticationFilter;
+import org.springframework.security.web.authentication.AuthenticationSuccessHandler;
+import org.springframework.security.web.context.NullSecurityContextRepository;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
+import org.springframework.security.web.util.matcher.OrRequestMatcher;
+
+import com.team12.platform.auth.service.AuthAccountService;
+import com.team12.platform.common.exception.ApiErrorResponse;
+import com.team12.platform.common.security.JwtCookieAuthenticator;
+import com.team12.platform.common.security.ServiceJwtIssuer;
+
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import tools.jackson.databind.json.JsonMapper;
+
+@Configuration(proxyBeanMethods = false)
+@Profile("api")
+@ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
+@ConditionalOnProperty(prefix = "qkok.auth.google", name = "enabled", havingValue = "true")
+@EnableConfigurationProperties(GoogleLoginSettings.class)
+@EnableWebSecurity
+class GoogleLoginConfiguration {
+	private static final String LOGIN_FAILURE_PATH = "/?login=failed";
+	private static final PathPatternRequestMatcher.Builder ROUTES = PathPatternRequestMatcher.withDefaults();
+
+	@Bean
+	DelegatingFilterProxyRegistrationBean googleSecurityFilters() {
+		var registration = new DelegatingFilterProxyRegistrationBean("springSecurityFilterChain");
+		registration.setOrder(-100);
+		return registration;
+	}
+
+	@Bean
+	ClientRegistrationRepository googleClientRegistration(GoogleLoginSettings settings) {
+		var google = CommonOAuth2Provider.GOOGLE.getBuilder("google")
+			.clientId(settings.clientId())
+			.clientSecret(settings.clientSecret())
+			.redirectUri(settings.callbackUri().toString())
+			.issuerUri("https://accounts.google.com")
+			.scope("openid", "profile")
+			.build();
+		return new InMemoryClientRegistrationRepository(google);
+	}
+
+	@Bean
+	SecurityFilterChain googleLogin(HttpSecurity http, ClientRegistrationRepository registrations,
+		AuthAccountService accounts, ServiceJwtIssuer issuer) throws Exception {
+		return http
+			.securityMatcher(new OrRequestMatcher(ROUTES.matcher(HttpMethod.GET, GoogleLoginSettings.LOGIN_PATH),
+				ROUTES.matcher(HttpMethod.GET, GoogleLoginSettings.CALLBACK_PATH)))
+			.authorizeHttpRequests(routes -> routes.anyRequest().permitAll())
+			.securityContext(context -> context.securityContextRepository(new NullSecurityContextRepository()))
+			.requestCache(AbstractHttpConfigurer::disable)
+			.oauth2Login(login -> login.clientRegistrationRepository(registrations)
+				.authorizedClientRepository(new CallbackOnlyGoogleClient())
+				.successHandler(loginSuccess(accounts, issuer))
+				.failureHandler((request, response, exception) -> loginFailed(request, response)))
+			.build();
+	}
+
+	@Bean
+	SecurityFilterChain currentUserAuthentication(HttpSecurity http, JwtCookieAuthenticator authenticator,
+		JsonMapper jsonMapper) throws Exception {
+		AuthenticationEntryPoint unauthorized = (request, response, exception) -> {
+			var error = AuthErrors.unauthenticated();
+			response.setStatus(error.status().value());
+			response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+			response.setCharacterEncoding(StandardCharsets.UTF_8.name());
+			jsonMapper.writeValue(response.getWriter(), new ApiErrorResponse(error.code(), error.getMessage()));
+		};
+		return http
+			.securityMatcher(ROUTES.matcher(HttpMethod.GET, "/api/me"))
+			.authorizeHttpRequests(routes -> routes.anyRequest().authenticated())
+			.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+			.requestCache(AbstractHttpConfigurer::disable)
+			.exceptionHandling(errors -> errors.authenticationEntryPoint(unauthorized))
+			.addFilterBefore(new JwtCookieAuthenticationFilter(authenticator, unauthorized),
+				AnonymousAuthenticationFilter.class)
+			.build();
+	}
+
+	private AuthenticationSuccessHandler loginSuccess(AuthAccountService accounts, ServiceJwtIssuer issuer) {
+		return (request, response, authentication) -> {
+			if (!(authentication.getPrincipal() instanceof OidcUser google)) {
+				loginFailed(request, response);
+				return;
+			}
+			long userId = accounts.signInWithGoogle(google.getSubject(), google.getFullName());
+			var session = request.getSession(false);
+			if (session != null) {
+				session.invalidate();
+			}
+			response.addHeader(HttpHeaders.SET_COOKIE, issuer.issueCookie(userId).toString());
+			response.sendRedirect(request.getContextPath() + "/");
+		};
+	}
+
+	private static void loginFailed(HttpServletRequest request, HttpServletResponse response) throws IOException {
+		response.sendRedirect(request.getContextPath() + LOGIN_FAILURE_PATH);
+	}
+
+	// Google 토큰은 로그인 콜백에서만 사용합니다.
+	private static final class CallbackOnlyGoogleClient implements OAuth2AuthorizedClientRepository {
+		@Override
+		@Nullable
+		public <T extends OAuth2AuthorizedClient> T loadAuthorizedClient(String registrationId,
+			Authentication principal,
+			HttpServletRequest request) {
+			return null;
+		}
+
+		@Override
+		public void saveAuthorizedClient(OAuth2AuthorizedClient client, Authentication principal,
+			HttpServletRequest request, HttpServletResponse response) {
+			// 서비스 인증 상태는 JWT 쿠키로 관리합니다.
+		}
+
+		@Override
+		public void removeAuthorizedClient(String registrationId, Authentication principal, HttpServletRequest request,
+			HttpServletResponse response) {
+			// Google 토큰의 보관 범위는 현재 콜백입니다.
+		}
+	}
+}

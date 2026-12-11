@@ -23,6 +23,7 @@ class RuntimeProfileTest {
 			assertThat(app.getEnvironment().getActiveProfiles()).containsExactly(role, "local");
 			assertThat(app.getEnvironment().getProperty("local.server.port")).isNotBlank();
 			assertThat(app.getBeansOfType(Flyway.class)).isEmpty();
+			assertThat(app.containsBean("springSecurityFilterChain")).isFalse();
 			assertThat(app.getBeansOfType(ApiExceptionHandler.class)).hasSize("api".equals(role) ? 1 : 0);
 			assertNoLocalAiModels(app);
 		}
