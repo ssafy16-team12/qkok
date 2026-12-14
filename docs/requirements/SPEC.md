@@ -292,7 +292,7 @@ ERD 이후 결정 중 아직 적용하지 않은 테이블·컬럼은 6.5에 담
 | group_id | BIGINT NULL FK | |
 | status | VARCHAR(20) | `AUTO`, `HOST_EDITED`, `EXCLUDED` |
 | confidence | REAL NULL | CHECK 0~1 |
-- 분류 단계·임베딩·작업 선점 컬럼은 6.5(B 파트)에서 추가한다.
+- 분류 단계 및 작업 선점 컬럼은 QA-16의 Flyway V3에서 추가한다(6.5). 임베딩 관련 컬럼은 QA-14·QA-01에서 추가한다.
 
 **giveaways** (경품)
 | 컬럼 | 타입 | 비고 |
@@ -583,7 +583,7 @@ CREATE INDEX idx_notifications_event ON notifications (event_id);
 - 대표는 최초 질문이다.
 - `EXCLUDED`는 ERD에서 가져온 상태다. 전이 규칙은 B 파트가 질문 기능에서 정한다.
 
-**questions.stage** (6.5 적용 후. V2의 `questions.status`는 `AUTO`, `HOST_EDITED`, `EXCLUDED`)
+**questions.stage** (Flyway V3. V2의 `questions.status`는 `AUTO`, `HOST_EDITED`, `EXCLUDED`)
 | 지금 | 동작 | 다음 |
 | --- | --- | --- |
 | (규칙 판별) | 확실한 질문 | `PENDING_EMBED` (`source = RULE`) |
@@ -604,9 +604,23 @@ CREATE INDEX idx_notifications_event ON notifications (event_id);
 | `PENDING` | 발송 성공 / 구독 없음 | `SENT` / `SKIPPED` |
 | `PENDING` | 발송 3회 실패 | `FAILED` |
 
-### 6.5 후속 마이그레이션 예정
+### 6.5 V2 이후 마이그레이션
 
-V2에 넣지 않은 설계다. 해당 기능 작업에서 담당 파트가 새 마이그레이션으로 추가하고, 이 표와 6.1을 함께 갱신한다. 컬럼 정의는 12/4 SPEC 설계를 출발점으로 한다.
+**QA-16 적용 구조.** V3는 질문 행에 분류 단계와 작업권·재시도 정보를 저장합니다. 기존 질문의 분류 단계는 미지정 상태로 두고, 이후 QA-12가 분류 단계가 있는 행을 등록합니다.
+
+| 필드 | 의미 |
+| --- | --- |
+| `stage` | `CANDIDATE`부터 `GROUPED`까지의 처리 단계 또는 실패·제외 결과입니다. |
+| `claim_token` · `lease_until` | 선점마다 발급하는 UUID와 DB 기준 만료 시각입니다. 두 값은 동시에 기록하고 동시에 비웁니다. |
+| `content_version` | 사람이 질문을 변경하기 전에 시작된 AI 결과를 거르기 위한 내용 버전입니다. |
+| `attempts` · `next_attempt_at` · `last_error_code` | 처리 단계별 시도 횟수, 다음 시도 가능 시각, 마지막 실패 이유입니다. |
+| `retry_batch_limit` | 전체 마감 때문에 미처 호출하지 못한 질문이 다음에 속할 수 있는 최대 묶음 크기입니다. |
+
+별도 행사 임대 테이블을 두는 설계에서, 질문 행의 토큰과 기존 행사 잠금을 함께 사용하는 설계로 변경했습니다. 행사 생성 시 작업권 행을 초기화하는 의존성이 줄고, 동일 행사·처리 단계의 현재 선점 확인과 새 선점을 같은 잠금에서 처리합니다.
+
+**후속 마이그레이션 예정**
+
+아래 항목은 후속 기능 작업에서 담당 파트가 새 마이그레이션으로 추가하고, 이 표와 6.1을 함께 갱신한다. 컬럼 정의는 12/4 SPEC 설계를 출발점으로 한다.
 
 | 대상 | 내용 | 필요한 기능 | 담당 |
 | --- | --- | --- | --- |
@@ -615,10 +629,9 @@ V2에 넣지 않은 설계다. 해당 기능 작업에서 담당 파트가 새 �
 | `giveaways.replaces_giveaway_id`, `lineage_id` | BIGINT. 장애 뒤 대체 경품과 같은 계열 중복 당첨 방지 | OPS-02 | A·C |
 | `chat_rooms.end_stream_id` | VARCHAR(40). 행사 종료 시 접수를 막은 Stream 위치 (16.11) | CHAT-10, ROOM-04 | A·B |
 | `chat_rooms.embedding_profile` | VARCHAR(50). 행사 중 임베딩 모델·설정 고정 | QA-14 | B |
-| `questions` 분류 컬럼 | `stage`(`CANDIDATE`, `PENDING_EMBED`, `GROUPED`, `REJECTED`, `UNVERIFIED`, `FAILED`), `source`(`RULE`, `LLM`), `attempts`, `next_attempt_at`, `lease_until`, `claim_token`, `last_error_code`, `content_version`, `embedding` VECTOR(d ≤ 2,000), `embedding_profile`, `embedding_version`, `match_similarity`, `match_detail` JSONB, `joined_at`. V2의 `status`·`confidence`와의 관계를 함께 정한다 | QA-01·07·08·12~18 | B |
+| `questions` 후속 컬럼 | `embedding` VECTOR(d ≤ 2,000), `embedding_profile`, `embedding_version`, `match_similarity`, `match_detail` JSONB, `joined_at`, `source` (`RULE`, `LLM`). | QA-01·07·08·12~14 | B |
 | `question_groups` 추가 컬럼 | `representative_question_id`(대표 질문 고정, `questions` 순환 FK는 DEFERRABLE), `created_at` | QA-01·02 | B |
 | **answer_sessions** (테이블) | `id`, `group_id`, `started_at`, `ended_at`. 그룹당 진행 중 회차 1개 | QA-09·10, NOTI-06 | B |
-| **classifier_room_lease** (테이블) | `chat_room_id`, `stage`, `owner`, `generation`, `lease_until`. 넘겨받을 때마다 세대 번호 증가 | QA-16 | B |
 | `notifications` 추가 컬럼 | `answer_session_id`(답변 알림 UK `(user_id, answer_session_id, type)`), `payload` JSONB, `due_at`, `push_status`(`PENDING`, `SENT`, `FAILED`, `SKIPPED`), `push_attempts`, `push_claim_token`, `push_lease_until` | NOTI-03·06·09 | A·B |
 | **push_subscriptions** (테이블) | `id`, `user_id`, `endpoint` UK, `p256dh`, `auth`, `created_at`, `last_success_at` (ADR-013) | NOTI-01·02·11 | A |
 | `coupons.voided_winner_id`, `void_reason` | 호스트 무효 처리 시 기존 배정 추적 | GIFT-12 [추후 구현] | C |
@@ -1445,44 +1458,12 @@ every 10s: XAUTOCLAIM room:{r}:chat classifier <workerId> 30000 0-0  (loop the c
 ```
 - 규칙 판별에서 호스트 채팅은 버린다(15장 호스트 정보 캐시).
 
-**2단계 LLM 판별, 3단계 임베딩: 가져오기 → 호출 → 반영**
-```sql
--- claim (short transaction)
-INSERT INTO classifier_room_lease (chat_room_id, stage) VALUES (:r, :stage)
-ON CONFLICT DO NOTHING;                                    -- safety net; normally created with the event
-UPDATE classifier_room_lease
-   SET owner = :me, generation = generation + 1, lease_until = now() + interval '30 seconds'
- WHERE chat_room_id = :r AND stage = :stage AND (lease_until < now() OR owner = :me)
-RETURNING generation;                                      -- 0 rows: someone else owns the room
-UPDATE questions SET attempts = attempts + 1, claim_token = :token,
-                     lease_until = now() + interval '30 seconds'
-  WHERE id IN (SELECT q.id FROM questions q
-                WHERE q.chat_room_id = :r
-                 AND q.next_attempt_at <= now()
-                 AND (q.lease_until IS NULL OR q.lease_until < now())
-                 AND (   (:stage = 'LLM'   AND q.stage = 'CANDIDATE')
-                       OR (:stage = 'EMBED' AND q.stage = 'PENDING_EMBED'))
-               ORDER BY q.id LIMIT :batch FOR UPDATE OF q SKIP LOCKED)
-RETURNING id, stage, content_version;
-```
-```text
-call LLM / embedding API outside any transaction (masked text, numbered inputs; validate count, ids, dims)
-```
-```sql
--- apply (short transaction)
-SELECT pg_advisory_xact_lock(:r::bigint);
-SELECT generation FROM classifier_room_lease WHERE chat_room_id = :r AND stage = :stage FOR UPDATE;
--- generation changed → abort without writing (a newer owner took over)
--- per row, re-check stage + claim against a possible manual review; skip the row if any fails:
---   claim_token = :token AND content_version = :version AND stage = :claimedStage
--- LLM result:   stage = 'PENDING_EMBED' (Y) / 'REJECTED' (N), source = 'LLM'
--- EMBED result: PENDING_EMBED → embedding, embedding_version = :version, then group placement (below)
--- every success: attempts = 0, claim_token = NULL, lease_until = NULL, last_error_code = NULL
--- on any stage change: attempts = 0, next_attempt_at = now(), claim_token = NULL, lease_until = NULL
-```
-- 실패: `next_attempt_at = now() + 2^attempts초(최대 60초)`, `last_error_code`, `claim_token = NULL`. LLM 3회 실패 → `UNVERIFIED`, 새 질문 임베딩 5회 실패 → `FAILED`(6.4).
-- 입력 오류(400)는 묶음을 반으로 나눠 다시 보내 원인 행만 실패 처리한다.
-- 외부 호출 제한 시간: LLM 20초, 임베딩 10초. 모두 작업 임대(30초)보다 짧다.
+**2단계 LLM 판별, 3단계 임베딩: 선점 → 호출 → 반영**
+
+1. **선점.** 짧은 트랜잭션에서 행사 ID의 PostgreSQL advisory lock을 잡습니다. 같은 행사·단계에 유효한 작업권이 있으면 그 묶음은 건너뜁니다. 처리 가능한 질문을 ID 순서로 고르고, 같은 묶음에 새 UUID와 30초 만료 시각을 기록하며 시도 횟수를 올립니다. 이전 작업권이 만료되고 시도 한도를 다 썼다면 단계에 맞는 실패 상태로 전환합니다.
+2. **호출.** 잠금과 트랜잭션을 끝낸 뒤 AI를 호출합니다. 최초 호출과 모든 분할 호출은 **선점 시작부터 25초**의 전체 한도를 공유합니다. 개별 호출은 LLM 20초 또는 임베딩 10초와 남은 시간 중 짧은 제한을 적용합니다. 작업권 만료까지 남긴 5초는 결과 저장에 사용합니다.
+3. **반영.** 짧은 행사 잠금 안에서 질문 ID, 작업 토큰, 내용 버전, 처리 단계, DB 기준 만료 시각이 모두 일치하는 항목만 갱신합니다. 저장이 허용된 작업권을 같은 트랜잭션에서 해제하고 결과와 다음 단계를 반영합니다. 선점이 만료되거나 새 토큰을 발급받은 질문, 버전 또는 단계가 달라진 질문의 결과는 건너뜁니다.
+4. **실패와 마감.** 일시 오류·응답 형식 오류는 `2^attempts초(최대 60초)` 뒤 재시도합니다. LLM 3회 실패는 `UNVERIFIED`, 임베딩 5회 실패는 `FAILED`로 전환합니다. 분리 가능한 400 오류에만 묶음을 절반씩 나눕니다. 마감이 오면 확인된 항목은 유효한 작업권 아래 반영하고, 호출을 시작하지 못한 하위 묶음은 더 작은 묶음으로 넘깁니다. 해당 항목의 이번 선점 횟수는 되돌립니다. 실제 호출이 타임아웃된 항목에는 일시 오류를 적용합니다.
 
 **AI 기본 프로필 (구현 시작용 초기값, [가정] — 다음 "AI 사용" 회의와 7장 평가로 확정)**
 | 항목 | 초기값 |
