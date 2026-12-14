@@ -12,7 +12,7 @@ public final class QuestionTextMasker {
 
 	private static final String SEPARATOR = "[\\h.-]*";
 	private static final String KOREAN_AREA_OR_SERVICE_CODE = "(?:2|[3-6][1-5]|1[016-9]|50[2-8]|[78]0)";
-	private static final String DOMESTIC_PREFIX = "(?:0" + KOREAN_AREA_OR_SERVICE_CODE + "|\\(0"
+	private static final String DOMESTIC_PREFIX = "(?:0" + KOREAN_AREA_OR_SERVICE_CODE + "\\)?|\\(0"
 		+ KOREAN_AREA_OR_SERVICE_CODE + "\\))";
 	private static final String INTERNATIONAL_PREFIX = "\\+82" + SEPARATOR + "(?:\\(0\\)" + SEPARATOR + ")?(?:0?"
 		+ KOREAN_AREA_OR_SERVICE_CODE + "|\\(0?"

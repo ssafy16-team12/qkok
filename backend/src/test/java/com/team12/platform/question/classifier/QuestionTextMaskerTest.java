@@ -12,6 +12,7 @@ class QuestionTextMaskerTest {
 	@ParameterizedTest
 	@ValueSource(strings = {
 		"010-0000-0000", "01000000000", "010 0000 0000", "031.000.0000", "(02) 000-0000",
+		"02)123-4567", "010)1234-5678", "031) 000-0000",
 		"+82-10-0000-0000", "+82 (0)10 0000 0000", "1588-0000"
 	})
 	void masksTheEntirePhoneNumber(String phone) {
