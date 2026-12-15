@@ -11,6 +11,7 @@ import org.springframework.ai.embedding.EmbeddingModel;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.context.ConfigurableApplicationContext;
 
+import com.team12.platform.chat.lua.ChatAcceptanceService;
 import com.team12.platform.common.exception.ApiExceptionHandler;
 
 class RuntimeProfileTest {
@@ -24,6 +25,7 @@ class RuntimeProfileTest {
 			assertThat(app.getEnvironment().getProperty("local.server.port")).isNotBlank();
 			assertThat(app.getBeansOfType(Flyway.class)).isEmpty();
 			assertThat(app.getBeansOfType(ApiExceptionHandler.class)).hasSize("api".equals(role) ? 1 : 0);
+			assertChatAcceptance(app, "chat".equals(role));
 			assertNoLocalAiModels(app);
 		}
 	}
@@ -65,10 +67,16 @@ class RuntimeProfileTest {
 		assertThat(app.getEnvironment().getProperty("local.server.port")).isNull();
 		assertThat(app.getBeansOfType(Flyway.class)).isEmpty();
 		assertThat(app.getBeansOfType(ApiExceptionHandler.class)).isEmpty();
+		assertChatAcceptance(app, false);
 	}
 
 	private void assertNoLocalAiModels(ConfigurableApplicationContext app) {
 		assertThat(app.getBeansOfType(ChatModel.class)).doesNotContainKey("localChatModel");
 		assertThat(app.getBeansOfType(EmbeddingModel.class)).doesNotContainKey("localEmbeddingModel");
+	}
+
+	private void assertChatAcceptance(ConfigurableApplicationContext app, boolean registered) {
+		assertThat(app.containsBean("acceptChatScript")).isEqualTo(registered);
+		assertThat(app.getBeansOfType(ChatAcceptanceService.class)).hasSize(registered ? 1 : 0);
 	}
 }
