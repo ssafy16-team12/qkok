@@ -13,6 +13,8 @@ import org.springframework.context.ConfigurableApplicationContext;
 
 import com.team12.platform.chat.lua.ChatAcceptanceService;
 import com.team12.platform.common.exception.ApiExceptionHandler;
+import com.team12.platform.room.repository.RoomQueryRepository;
+import com.team12.platform.room.service.RoomQueryService;
 
 class RuntimeProfileTest {
 	@ParameterizedTest
@@ -26,6 +28,7 @@ class RuntimeProfileTest {
 			assertThat(app.getBeansOfType(Flyway.class)).isEmpty();
 			assertThat(app.getBeansOfType(ApiExceptionHandler.class)).hasSize("api".equals(role) ? 1 : 0);
 			assertChatAcceptance(app, "chat".equals(role));
+			assertRoomQuery(app, true);
 			assertNoLocalAiModels(app);
 		}
 	}
@@ -68,6 +71,7 @@ class RuntimeProfileTest {
 		assertThat(app.getBeansOfType(Flyway.class)).isEmpty();
 		assertThat(app.getBeansOfType(ApiExceptionHandler.class)).isEmpty();
 		assertChatAcceptance(app, false);
+		assertRoomQuery(app, false);
 	}
 
 	private void assertNoLocalAiModels(ConfigurableApplicationContext app) {
@@ -78,5 +82,10 @@ class RuntimeProfileTest {
 	private void assertChatAcceptance(ConfigurableApplicationContext app, boolean registered) {
 		assertThat(app.containsBean("acceptChatScript")).isEqualTo(registered);
 		assertThat(app.getBeansOfType(ChatAcceptanceService.class)).hasSize(registered ? 1 : 0);
+	}
+
+	private void assertRoomQuery(ConfigurableApplicationContext app, boolean registered) {
+		assertThat(app.getBeansOfType(RoomQueryService.class)).hasSize(registered ? 1 : 0);
+		assertThat(app.getBeansOfType(RoomQueryRepository.class)).hasSize(registered ? 1 : 0);
 	}
 }
