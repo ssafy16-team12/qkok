@@ -85,8 +85,7 @@ class AcceptChatScriptTest {
 
 		List<Object> result = accept(ROOM_ID, USER_ID, "msg-1");
 
-		assertThat(result).hasSize(3);
-		assertThat(result.get(0)).isEqualTo("ENDED");
+		assertThat(result).containsExactly("ENDED", "", "");
 		assertThat(redis.hasKey(ChatKeys.seq(ROOM_ID))).isFalse();
 		assertThat(redis.hasKey(ChatKeys.chat(ROOM_ID))).isFalse();
 	}
