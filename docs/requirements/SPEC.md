@@ -809,7 +809,7 @@ V2에 넣지 않은 설계다. 해당 기능 작업에서 담당 파트가 새 �
 **보내기 (클라이언트 → 서버)**
 | 목적지 | 본문 | 처리 |
 | --- | --- | --- |
-| `/app/events/{id}/chat` | `{"clientMsgId": "UUID", "text": "1~500자"}` | 채팅 Lua 실행 → 같은 노드가 `/user/queue/events`로 바로 응답 |
+| `/app/events/{id}/chat` | `{"clientMsgId": "UUID", "text": "1~500자(유니코드 코드포인트 기준)"}` | 채팅 Lua 실행 → 같은 노드가 `/user/queue/events`로 바로 응답 |
 
 **받기: 방 전체 `/topic/events/{id}`**
 | `type` | 본문 | 보내는 곳 |
@@ -1157,17 +1157,19 @@ local n = redis.call('INCR', KEYS[2])
 if n == 1 then redis.call('EXPIRE', KEYS[2], ARGV[6]) end
 if n > tonumber(ARGV[5]) then return {'RATE_LIMITED', tostring(redis.call('TTL', KEYS[2])), ''} end
 
-local seq = redis.call('INCR', KEYS[3])
+redis.call('INCR', KEYS[3])
+local seq = redis.call('GET', KEYS[3])                     -- integer as string, no %.14g conversion
 local t = redis.call('TIME')
 local acceptedAt = t[1] .. string.format('%06d', tonumber(t[2]))   -- epoch microseconds as string
 redis.call('XADD', KEYS[4], '*', 'seq', seq, 'userId', ARGV[1], 'nickname', ARGV[2],
            'text', ARGV[3], 'clientMsgId', ARGV[4], 'acceptedAt', acceptedAt)
 redis.call('SET', KEYS[1], seq .. ':' .. acceptedAt, 'EX', ARGV[7])
-return {'OK', tostring(seq), acceptedAt}
+return {'OK', seq, acceptedAt}
 ```
-- 채팅 노드는 Lua 호출 전에 메모리의 `joinedRooms`, 글자 수(1~500), 방이 **아직 시작 전(`SCHEDULED`)이 아닌지**만 확인한다. 종료 여부는 Lua의 `ended` 검사가 정한다 (그래야 종료 직후 재전송도 원래 결과를 받는다).
+- 채팅 노드는 Lua 호출 전에 메모리의 `joinedRooms`, 글자 수(1~500 코드포인트, 빈 문자열과 NUL 문자 포함 본문 거절, 공백만 있는 본문은 원문 그대로 허용. NUL은 PostgreSQL 텍스트 컬럼에 저장할 수 없어 Persister를 멈추게 한다), `clientMsgId`의 UUID 형식, 방이 **아직 시작 전(`SCHEDULED`)이 아닌지**만 확인한다. `clientMsgId`는 소문자로 정규화해 Lua에 넘긴다(같은 메시지가 대소문자 차이로 다른 키가 되지 않게). 종료 여부는 Lua의 `ended` 검사가 정한다 (그래야 종료 직후 재전송도 원래 결과를 받는다).
 - 결과에 따라 `/user/queue/events`로 `CHAT_ACCEPTED`(OK, DUP) 또는 `CHAT_REJECTED`(`RATE_LIMITED` + `retryAfterSeconds`, `ENDED` → `EVENT_NOT_LIVE`)를 같은 노드가 바로 보낸다. `acceptedAt`은 ISO-8601로 바꿔 보낸다.
-- Redis 오류·타임아웃(예: 500ms)이면 `CHAT_REJECTED(TEMPORARILY_UNAVAILABLE)`. 클라이언트는 같은 `clientMsgId`로 재시도한다.
+- Redis 연결 실패와 타임아웃(예: 500ms)이면 `CHAT_REJECTED(TEMPORARILY_UNAVAILABLE)`. 클라이언트는 같은 `clientMsgId`로 재시도하고, 서버는 직접 재실행하지 않는다(타임아웃이어도 Lua가 이미 실행됐을 수 있다). 그 밖의 Redis 명령 오류(예: WRONGTYPE)와 Lua 반환 형식 위반은 재시도로 낫지 않으므로 서버 내부에서 일시 장애로 분류하지 않고 경보 대상 오류로 남긴다. 이때 클라이언트가 받을 응답은 [미정]이다.
+- seq는 `INCR` 뒤 `GET`으로 문자열을 받아 Stream, dedup, 반환에 같은 값을 쓴다. Lua 숫자를 문자열로 이을 때 생기는 지수 표기를 피하고, 반환 원소가 모두 문자열이 되게 한다(정수로 반환하면 Java에는 `Long`으로 도착한다).
 
 ### 16.2 Persister 한 묶음 (방마다, 워커)
 
@@ -1613,7 +1615,7 @@ then (worker, every 10s):
 
 | 이름 | 값 | 쓰는 곳 |
 | --- | --- | --- |
-| `chat.maxLength` | 500자 | 채팅 길이 |
+| `chat.maxLength` | 500자 | 채팅 길이 (유니코드 코드포인트 기준. DB `VARCHAR(500)`과 같은 단위) |
 | `chat.rateLimit` | 5건 / 5초 | 16.1 |
 | `chat.dedupTtl` | 600초 | 16.1 |
 | `chat.clientRetryWindow` | 60초 | 9.0 |
