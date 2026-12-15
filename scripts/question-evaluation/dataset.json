@@ -1,0 +1,295 @@
+{
+  "chats": [
+    {
+      "id": "c01",
+      "text": "행사 몇 시에 시작하나요?",
+      "isQuestion": true
+    },
+    {
+      "id": "c02",
+      "text": "시작 시간이 언제예요",
+      "isQuestion": true
+    },
+    {
+      "id": "c03",
+      "text": "지금부터 얼마나 기다려야 시작해요?",
+      "isQuestion": true
+    },
+    {
+      "id": "c04",
+      "text": "행사 장소가 어디인가요?",
+      "isQuestion": true
+    },
+    {
+      "id": "c05",
+      "text": "어디에서 진행하는지 알려주세요",
+      "isQuestion": true
+    },
+    {
+      "id": "c06",
+      "text": "주차할 수 있는 곳이 있나요?",
+      "isQuestion": true
+    },
+    {
+      "id": "c07",
+      "text": "주차장 위치 좀 알려주세요",
+      "isQuestion": true
+    },
+    {
+      "id": "c08",
+      "text": "쿠폰은 어디서 받나요?",
+      "isQuestion": true
+    },
+    {
+      "id": "c09",
+      "text": "당첨 쿠폰을 받으려면 어떻게 해야 해요?",
+      "isQuestion": true
+    },
+    {
+      "id": "c10",
+      "text": "쿠폰 유효기간은 언제까지인가요?",
+      "isQuestion": true
+    },
+    {
+      "id": "c11",
+      "text": "접수 마감이 몇 시인가요?",
+      "isQuestion": true
+    },
+    {
+      "id": "c12",
+      "text": "언제까지 신청하면 돼요",
+      "isQuestion": true
+    },
+    {
+      "id": "c13",
+      "text": "내 질문이 채택됐는지 확인할 수 있나요?",
+      "isQuestion": true
+    },
+    {
+      "id": "c14",
+      "text": "다시보기 링크 공유 부탁드려요",
+      "isQuestion": true
+    },
+    {
+      "id": "c15",
+      "text": "몇시에",
+      "isQuestion": true
+    },
+    {
+      "id": "c16",
+      "text": "다음 행사도 언제 열리나요?",
+      "isQuestion": true
+    },
+    {
+      "id": "c17",
+      "text": "오늘 시작은 저녁 여섯 시라고 들었어요",
+      "isQuestion": false
+    },
+    {
+      "id": "c18",
+      "text": "다들 안녕하세요!",
+      "isQuestion": false
+    },
+    {
+      "id": "c19",
+      "text": "오늘 진행 너무 좋네요 🎉",
+      "isQuestion": false
+    },
+    {
+      "id": "c20",
+      "text": "ㅋㅋㅋ",
+      "isQuestion": false
+    },
+    {
+      "id": "c21",
+      "text": "???",
+      "isQuestion": false
+    },
+    {
+      "id": "c22",
+      "text": "https://example.test/event?q=(schedule)",
+      "isQuestion": false
+    },
+    {
+      "id": "c23",
+      "text": "친구야, 어디쯤 왔어?",
+      "isQuestion": false
+    },
+    {
+      "id": "c24",
+      "text": "도대체 이렇게 재미있어도 되는 거야!",
+      "isQuestion": false
+    },
+    {
+      "id": "c25",
+      "text": "언제나 응원합니다",
+      "isQuestion": false
+    },
+    {
+      "id": "c26",
+      "text": "진행자님 답변 잘 들었습니다",
+      "isQuestion": false
+    },
+    {
+      "id": "c27",
+      "text": "참가 신청 완료했습니다.",
+      "isQuestion": false
+    },
+    {
+      "id": "c28",
+      "text": "방금 쿠폰 받았습니다 감사합니다",
+      "isQuestion": false
+    },
+    {
+      "id": "c29",
+      "text": "발표 자료는 나중에 볼 수 있나요?",
+      "isQuestion": true
+    },
+    {
+      "id": "c30",
+      "text": "같이 간 친구한테 링크 보냈어요",
+      "isQuestion": false
+    }
+  ],
+  "groupCases": [
+    {
+      "id": "g01",
+      "chatId": "c02",
+      "candidateIds": [
+        "c01",
+        "c04"
+      ],
+      "validAnchorIds": [
+        "c01"
+      ],
+      "note": "현재 행사의 시작 시각"
+    },
+    {
+      "id": "g02",
+      "chatId": "c03",
+      "candidateIds": [
+        "c01",
+        "c02",
+        "c11"
+      ],
+      "validAnchorIds": [
+        "c01",
+        "c02"
+      ],
+      "note": "시작 시각을 묻는 두 대표 사례"
+    },
+    {
+      "id": "g03",
+      "chatId": "c05",
+      "candidateIds": [
+        "c01",
+        "c04",
+        "c06"
+      ],
+      "validAnchorIds": [
+        "c04"
+      ],
+      "note": "행사 장소와 주차 장소 구분"
+    },
+    {
+      "id": "g04",
+      "chatId": "c07",
+      "candidateIds": [
+        "c04",
+        "c06"
+      ],
+      "validAnchorIds": [
+        "c06"
+      ],
+      "note": "주차 안내"
+    },
+    {
+      "id": "g05",
+      "chatId": "c09",
+      "candidateIds": [
+        "c08",
+        "c10"
+      ],
+      "validAnchorIds": [
+        "c08"
+      ],
+      "note": "쿠폰 수령 방법"
+    },
+    {
+      "id": "g06",
+      "chatId": "c10",
+      "candidateIds": [
+        "c08",
+        "c11"
+      ],
+      "validAnchorIds": [],
+      "note": "쿠폰 수령·신청 마감과 유효기간 구분"
+    },
+    {
+      "id": "g07",
+      "chatId": "c12",
+      "candidateIds": [
+        "c01",
+        "c11"
+      ],
+      "validAnchorIds": [
+        "c11"
+      ],
+      "note": "행사 시작과 신청 마감 구분"
+    },
+    {
+      "id": "g08",
+      "chatId": "c13",
+      "candidateIds": [
+        "c08",
+        "c11"
+      ],
+      "validAnchorIds": [],
+      "note": "질문 채택 여부는 별도 묶음"
+    },
+    {
+      "id": "g09",
+      "chatId": "c14",
+      "candidateIds": [
+        "c04",
+        "c08"
+      ],
+      "validAnchorIds": [],
+      "note": "다시보기 요청은 별도 묶음"
+    },
+    {
+      "id": "g10",
+      "chatId": "c16",
+      "candidateIds": [
+        "c01",
+        "c02",
+        "c11"
+      ],
+      "validAnchorIds": [],
+      "note": "현재 행사와 다음 행사 구분"
+    },
+    {
+      "id": "g11",
+      "chatId": "c02",
+      "candidateIds": [
+        "c01",
+        "c04"
+      ],
+      "validAnchorIds": [],
+      "note": "유사한 시작 시각 묶음 c01은 답변 완료 상태인 별도 상황",
+      "closedCandidateIds": [
+        "c01"
+      ]
+    },
+    {
+      "id": "g12",
+      "chatId": "c29",
+      "candidateIds": [
+        "c14",
+        "c13"
+      ],
+      "validAnchorIds": [],
+      "note": "발표 자료와 행사 영상 구분"
+    }
+  ]
+}
