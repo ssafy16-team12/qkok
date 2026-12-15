@@ -71,12 +71,27 @@ class ChatAcceptanceServiceTest {
 	}
 
 	@Test
+	@DisplayName("NUL 문자가 든 본문은 Redis 호출 없이 INVALID_REQUEST")
+	void rejectsTextWithNul() {
+		assertThat(service.accept(ROOM_ID, USER_ID, NICKNAME, "\0", CLIENT_MSG_ID))
+			.isEqualTo(new ChatAcceptResult.Rejected(ChatRejectReason.INVALID_REQUEST));
+		assertThat(service.accept(ROOM_ID, USER_ID, NICKNAME, "안녕\0하세요", CLIENT_MSG_ID))
+			.isEqualTo(new ChatAcceptResult.Rejected(ChatRejectReason.INVALID_REQUEST));
+		verifyNoInteractions(redis);
+	}
+
+	@Test
 	@DisplayName("UUID가 아닌 clientMsgId는 Redis 호출 없이 INVALID_REQUEST")
 	void rejectsInvalidClientMsgId() {
 		assertThat(service.accept(ROOM_ID, USER_ID, NICKNAME, TEXT, "not-a-uuid"))
 			.isEqualTo(new ChatAcceptResult.Rejected(ChatRejectReason.INVALID_REQUEST));
 		assertThat(service.accept(ROOM_ID, USER_ID, NICKNAME, TEXT, null))
 			.isEqualTo(new ChatAcceptResult.Rejected(ChatRejectReason.INVALID_REQUEST));
+		assertThat(service.accept(ROOM_ID, USER_ID, NICKNAME, TEXT, "1-1-1-1-1"))
+			.isEqualTo(new ChatAcceptResult.Rejected(ChatRejectReason.INVALID_REQUEST));
+		assertThat(service.accept(ROOM_ID, USER_ID, NICKNAME, TEXT, " " + CLIENT_MSG_ID + " "))
+			.isEqualTo(new ChatAcceptResult.Rejected(ChatRejectReason.INVALID_REQUEST));
+
 		verifyNoInteractions(redis);
 	}
 

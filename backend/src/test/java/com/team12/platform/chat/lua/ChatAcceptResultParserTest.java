@@ -66,6 +66,7 @@ class ChatAcceptResultParserTest {
 			Arguments.of("acceptedAt 17자리", List.of("OK", "3", "17653500001234567")),
 			Arguments.of("acceptedAt 숫자 아님", List.of("OK", "3", "17653500001234ab")),
 			// ENDED 값
-			Arguments.of("ENDED 뒤가 비어 있지 않음", List.of("ENDED", "1", "")));
+			Arguments.of("ENDED 둘째 칸이 비어 있지 않음", List.of("ENDED", "1", "")),
+			Arguments.of("ENDED 셋째 칸이 비어 있지 않음", List.of("ENDED", "", "unexpected")));
 	}
 }

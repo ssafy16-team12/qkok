@@ -20,6 +20,7 @@ import lombok.RequiredArgsConstructor;
 public class ChatAcceptanceService {
 
 	private static final int MAX_TEXT_CODE_POINTS = 500;
+	private static final int NUL = 0;
 	private static final Pattern UUID_FORMAT = Pattern
 		.compile("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}");
 
@@ -29,7 +30,7 @@ public class ChatAcceptanceService {
 	private final RedisScript<List> acceptChatScript;
 
 	public ChatAcceptResult accept(long roomId, long userId, String nickname, String text, String clientMsgId) {
-		if (text == null || text.isEmpty()) {
+		if (text == null || text.isEmpty() || text.indexOf(NUL) >= 0) {
 			return new ChatAcceptResult.Rejected(ChatRejectReason.INVALID_REQUEST);
 		}
 		if (text.codePointCount(0, text.length()) > MAX_TEXT_CODE_POINTS) {
