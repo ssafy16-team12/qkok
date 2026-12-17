@@ -6,17 +6,22 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.WebSocket;
 import java.net.http.WebSocketHandshakeException;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.messaging.simp.stomp.StompHeaders;
 import org.springframework.messaging.simp.stomp.StompSession;
 import org.springframework.messaging.simp.stomp.StompSessionHandlerAdapter;
 import org.springframework.messaging.simp.user.SimpUserRegistry;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -52,19 +57,35 @@ class ChatWebSocketAuthenticationTest {
 	@Test
 	@DisplayName("정상 쿠키와 허용 출처로 연결하면 JWT의 사용자로 STOMP 연결된다")
 	void connectsAsJwtUser() throws Exception {
-		var headers = new WebSocketHttpHeaders();
-		headers.add(WebSocketHttpHeaders.COOKIE, accessCookie(JWT.valid(USER_ID)));
-		headers.setOrigin(ORIGIN);
 		var client = new WebSocketStompClient(new StandardWebSocketClient());
+		try {
+			StompSession session = connect(client, new StompHeaders(), new CompletableFuture<>());
 
-		StompSession session = client.connectAsync(endpoint().toString(), headers, new StompSessionHandlerAdapter() {
-			// 연결만 확인하므로 받은 프레임은 처리하지 않는다
-		})
-			.get(5, TimeUnit.SECONDS);
+			assertThat(session.isConnected()).isTrue();
+			assertThat(users.getUser(String.valueOf(USER_ID))).isNotNull();
+		} finally {
+			client.stop();
+		}
+	}
 
-		assertThat(session.isConnected()).isTrue();
-		assertThat(users.getUser(String.valueOf(USER_ID))).isNotNull();
-		session.disconnect();
+	@Test
+	@DisplayName("클라이언트가 하트비트를 요청하면 서버도 10초 하트비트로 응답한다")
+	void agreesToTenSecondHeartbeat() throws Exception {
+		var client = new WebSocketStompClient(new StandardWebSocketClient());
+		var clientScheduler = new ThreadPoolTaskScheduler();
+		clientScheduler.initialize();
+		client.setTaskScheduler(clientScheduler);
+		var connectHeaders = new StompHeaders();
+		connectHeaders.setHeartbeat(new long[] {10_000, 10_000});
+		var connected = new CompletableFuture<StompHeaders>();
+		try {
+			connect(client, connectHeaders, connected);
+
+			assertThat(connected.get(5, TimeUnit.SECONDS).getHeartbeat()).containsExactly(10_000, 10_000);
+		} finally {
+			client.stop();
+			clientScheduler.shutdown();
+		}
 	}
 
 	@Test
@@ -87,6 +108,19 @@ class ChatWebSocketAuthenticationTest {
 		assertThat(handshakeStatus(cookie, "https://other.example")).isEqualTo(403);
 	}
 
+	private StompSession connect(WebSocketStompClient client, StompHeaders connectHeaders,
+		CompletableFuture<StompHeaders> connected) throws Exception {
+		var headers = new WebSocketHttpHeaders();
+		headers.add(WebSocketHttpHeaders.COOKIE, accessCookie(JWT.valid(USER_ID)));
+		headers.setOrigin(ORIGIN);
+		return client.connectAsync(endpoint(), headers, connectHeaders, new StompSessionHandlerAdapter() {
+			@Override
+			public void afterConnected(StompSession session, StompHeaders connectedHeaders) {
+				connected.complete(connectedHeaders);
+			}
+		}).get(5, TimeUnit.SECONDS);
+	}
+
 	private int handshakeStatus(String cookieHeader, String origin) {
 		WebSocket.Builder builder = HttpClient.newHttpClient().newWebSocketBuilder();
 		if (cookieHeader != null) {
@@ -96,13 +130,15 @@ class ChatWebSocketAuthenticationTest {
 			builder.header("Origin", origin);
 		}
 		try {
-			builder.buildAsync(endpoint(), NO_OP_LISTENER).join().abort();
+			builder.buildAsync(endpoint(), NO_OP_LISTENER).get(5, TimeUnit.SECONDS).abort();
 			return SWITCHING_PROTOCOLS;
-		} catch (CompletionException e) {
+		} catch (ExecutionException e) {
 			if (e.getCause() instanceof WebSocketHandshakeException handshake) {
 				return handshake.getResponse().statusCode();
 			}
-			throw e;
+			throw new IllegalStateException(e);
+		} catch (InterruptedException | TimeoutException e) {
+			throw new IllegalStateException(e);
 		}
 	}
 
