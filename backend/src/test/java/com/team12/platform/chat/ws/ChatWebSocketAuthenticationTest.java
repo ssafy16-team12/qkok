@@ -6,8 +6,10 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.WebSocket;
 import java.net.http.WebSocketHandshakeException;
+import java.time.Instant;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
+import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -106,6 +108,38 @@ class ChatWebSocketAuthenticationTest {
 
 		assertThat(handshakeStatus(cookie, null)).isEqualTo(403);
 		assertThat(handshakeStatus(cookie, "https://other.example")).isEqualTo(403);
+	}
+
+	@Test
+	@DisplayName("연결 뒤 JWT가 만료되면 서버가 종료 코드 4401로 끊는다")
+	void closesExpiredConnectionWith4401() throws Exception {
+		HttpClient httpClient = HttpClient.newHttpClient();
+		Instant now = Instant.now();
+		String shortLived = JWT.sign(USER_ID, now.minusSeconds(1), now.plusSeconds(8));
+		var closeCode = new CompletableFuture<Integer>();
+		WebSocket.Listener listener = new WebSocket.Listener() {
+			@Override
+			public CompletionStage<?> onClose(WebSocket webSocket, int statusCode, String reason) {
+				closeCode.complete(statusCode);
+				return null;
+			}
+
+			@Override
+			public void onError(WebSocket webSocket, Throwable error) {
+				closeCode.completeExceptionally(error);
+			}
+		};
+
+		WebSocket socket = httpClient.newWebSocketBuilder()
+			.header("Cookie", accessCookie(shortLived))
+			.header("Origin", ORIGIN)
+			.buildAsync(endpoint(), listener)
+			.get(5, TimeUnit.SECONDS);
+		try {
+			assertThat(closeCode.get(15, TimeUnit.SECONDS)).isEqualTo(4401);
+		} finally {
+			socket.abort();
+		}
 	}
 
 	private StompSession connect(WebSocketStompClient client, StompHeaders connectHeaders,

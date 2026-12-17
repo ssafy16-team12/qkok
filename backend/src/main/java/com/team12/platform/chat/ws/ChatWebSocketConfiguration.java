@@ -13,6 +13,7 @@ import org.springframework.scheduling.TaskScheduler;
 import org.springframework.web.socket.config.annotation.EnableWebSocketMessageBroker;
 import org.springframework.web.socket.config.annotation.StompEndpointRegistry;
 import org.springframework.web.socket.config.annotation.WebSocketMessageBrokerConfigurer;
+import org.springframework.web.socket.config.annotation.WebSocketTransportRegistration;
 
 import com.team12.platform.common.security.JwtCookieAuthenticator;
 
@@ -29,6 +30,7 @@ class ChatWebSocketConfiguration implements WebSocketMessageBrokerConfigurer {
 
 	private final JwtCookieAuthenticator authenticator;
 	private final ChatWebSocketSettings settings;
+	private final ChatSessionRegistry sessions;
 	private TaskScheduler heartbeatScheduler;
 
 	@Autowired
@@ -47,6 +49,11 @@ class ChatWebSocketConfiguration implements WebSocketMessageBrokerConfigurer {
 				new OriginHandshakeGuard(Set.copyOf(settings.allowedOrigins())),
 				new JwtHandshakeGuard(authenticator))
 			.setHandshakeHandler(new JwtPrincipalHandshakeHandler());
+	}
+
+	@Override
+	public void configureWebSocketTransport(WebSocketTransportRegistration registration) {
+		registration.addDecoratorFactory(handler -> new SessionTrackingHandler(handler, sessions));
 	}
 
 	@Override

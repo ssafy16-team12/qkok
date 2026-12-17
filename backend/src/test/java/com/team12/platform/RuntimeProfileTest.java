@@ -32,6 +32,8 @@ class RuntimeProfileTest {
 			assertThat(app.getBeansOfType(Flyway.class)).isEmpty();
 			assertThat(app.getBeansOfType(ApiExceptionHandler.class)).hasSize("api".equals(role) ? 1 : 0);
 			assertThat(app.containsBean("chatWebSocketConfiguration")).isEqualTo("chat".equals(role));
+			assertThat(app.containsBean("chatSessionRegistry")).isEqualTo("chat".equals(role));
+			assertThat(app.containsBean("chatSessionExpiryExecutor")).isEqualTo("chat".equals(role));
 			assertNoLocalAiModels(app);
 		}
 	}
@@ -83,6 +85,7 @@ class RuntimeProfileTest {
 		assertThat(app.getBeansOfType(Flyway.class)).isEmpty();
 		assertThat(app.getBeansOfType(ApiExceptionHandler.class)).isEmpty();
 		assertThat(app.containsBean("chatWebSocketConfiguration")).isFalse();
+		assertThat(app.containsBean("chatSessionExpiryExecutor")).isFalse();
 	}
 
 	private void assertNoLocalAiModels(ConfigurableApplicationContext app) {
