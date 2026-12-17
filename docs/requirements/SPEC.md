@@ -802,7 +802,12 @@ V2에 넣지 않은 설계다. 해당 기능 작업에서 담당 파트가 새 �
 ### 8.3 WebSocket (STOMP, 채팅 컨테이너) [추천]
 
 **연결**
-- 엔드포인트 `wss://{host}/ws`(순수 WebSocket, SockJS 없음). JWT로 신원을 확인하고 Principal(`userId`)을 부여한다. 비인증 연결을 허용하지 않는다. 핸드셰이크·STOMP `CONNECT` 중 검증 위치와 JWT 운반, 갱신·만료 후 재인증 및 CSRF 상세는 [미정]이며 8.1을 참고한다.
+- 엔드포인트 `wss://{host}/ws`(순수 WebSocket, SockJS 없음). JWT로 신원을 확인하고 Principal(`userId`)을 부여한다. 비인증 연결을 허용하지 않는다.
+- JWT는 **WebSocket 업그레이드 요청의 로그인 쿠키**로만 받는다(AUTH-04). STOMP 헤더나 쿼리의 JWT는 인증에 쓰지 않는다. 검증된 사용자를 연결의 Principal로 고정하며 연결이 끝날 때까지 바뀌지 않는다.
+- 업그레이드 요청의 `Origin`이 배포 설정(`qkok.chat.allowed-origins`)과 정확히 같을 때만 연결한다. `Origin`이 없어도 거절한다(브라우저 전용 연결). 설정이 비었거나 `*`면 Chat 서버가 시작하지 않는다.
+- 연결 실패 응답: 쿠키 없음, 중복, 위조, 만료는 HTTP 401, 출처 불일치나 `Origin` 없음은 HTTP 403, 본문 없음. 브라우저 JS는 이 둘을 구분할 수 없으므로(onclose 1006) 클라이언트는 연결 실패 시 `GET /api/me`로 로그인 상태를 확인한다.
+- 연결 뒤 JWT 만료: 서버가 5초마다 열린 연결을 검사해 만료된 연결을 WebSocket 종료 코드 `4401`(이유 `SESSION_EXPIRED`)로 끊는다. 검사 전까지는 송수신이 가능하다. 클라이언트는 4401을 받으면 `/api/me`로 확인하고 다시 로그인한 뒤 재연결한다.
+- STOMP `CONNECT`의 CSRF 검증은 [미정]이며 AUTH-07에서 정한다(8.1). 로그아웃 시 JWT 폐기와 열린 연결 종료는 AUTH-06에서 정한다.
 - STOMP 하트비트 10초/10초. Nginx의 연결 유휴 타임아웃은 60초 이상을 원문 기준으로 검토 [추천].
 - `SUBSCRIBE /topic/events/{id}`는 그 행사에 입장(`chat_room_participants`)한 사용자만 허용 (인바운드 채널 인터셉터에서 확인).
 
