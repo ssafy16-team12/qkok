@@ -25,6 +25,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.OffsetDateTime;
 import java.util.Base64;
 import java.util.Date;
 import java.util.List;
@@ -80,6 +81,12 @@ import com.team12.platform.question.repository.QuestionGroupRepository;
 import com.team12.platform.question.repository.QuestionGroupRepository.EventQuestionGroups;
 import com.team12.platform.question.repository.QuestionGroupRepository.QuestionGroup;
 import com.team12.platform.room.repository.RoomRepository;
+import com.team12.platform.room.repository.RoomRepository.RoomSummary;
+import com.team12.platform.room.service.RoomParticipationService;
+import com.team12.platform.room.service.RoomParticipationService.Role;
+import com.team12.platform.room.service.RoomParticipationService.RoomVisit;
+import com.team12.platform.room.service.RoomStartService;
+import com.team12.platform.room.service.RoomStartService.StartedRoom;
 
 import jakarta.servlet.Filter;
 import jakarta.servlet.http.Cookie;
@@ -112,6 +119,12 @@ class GoogleLoginTest {
 
 	@MockitoBean
 	private QuestionGroupRepository questionGroups;
+
+	@MockitoBean
+	private RoomParticipationService participation;
+
+	@MockitoBean
+	private RoomStartService starts;
 
 	@MockitoBean
 	private RoomRepository rooms;
@@ -189,6 +202,57 @@ class GoogleLoginTest {
 		mvc.perform(get(callback()).param("code", "google-code").param("state", attempt.state()))
 			.andExpect(redirectedUrl("/?login=failed"))
 			.andExpect(header().doesNotExist(HttpHeaders.SET_COOKIE));
+	}
+
+	@Test
+	void usesTheVerifiedUserToJoinReadAndStartAnEvent() throws Exception {
+		var issued = jwtIssuer.issueCookie(42);
+		var access = new Cookie(issued.getName(), issued.getValue());
+		var response = mvc.perform(get("/api/csrf").cookie(access))
+			.andExpect(status().isOk()).andReturn().getResponse();
+		var csrf = MockCookie.parse(response.getHeader(HttpHeaders.SET_COOKIE));
+		var visit = new RoomVisit(17, "행사", "SCHEDULED", Role.HOST);
+		when(participation.join(17, 42)).thenReturn(visit);
+		when(participation.findJoinedRoom(17, 42)).thenReturn(visit);
+		when(starts.start(17, 42)).thenReturn(new StartedRoom(17, "LIVE", OffsetDateTime.now()));
+
+		mvc.perform(post("/api/events/17/join").param("userId", "99").cookie(access, csrf)
+			.header(CsrfCookie.HEADER, csrf.getValue()))
+			.andExpect(status().isOk()).andExpect(jsonPath("$.myRole").value("HOST"));
+		mvc.perform(get("/api/events/17").param("userId", "99").cookie(access))
+			.andExpect(status().isOk()).andExpect(jsonPath("$.myRole").value("HOST"));
+		mvc.perform(head("/api/events/17").cookie(access)).andExpect(status().isOk());
+		mvc.perform(post("/api/events/17/start").param("userId", "99").cookie(access, csrf)
+			.header(CsrfCookie.HEADER, csrf.getValue()))
+			.andExpect(status().isOk()).andExpect(jsonPath("$.status").value("LIVE"));
+	}
+
+	@Test
+	void rejectsInvalidRoomCredentialsBeforeTheRoomServicesRun() throws Exception {
+		var issued = jwtIssuer.issueCookie(42);
+		var access = new Cookie(issued.getName(), issued.getValue());
+		var invalid = new Cookie(issued.getName(), "invalid");
+		mvc.perform(get("/api/events/17")).andExpect(status().isUnauthorized());
+		mvc.perform(head("/api/events/17")).andExpect(status().isUnauthorized());
+		mvc.perform(get("/api/events/17").cookie(invalid)).andExpect(status().isUnauthorized());
+		for (String action : List.of("join", "start")) {
+			String path = "/api/events/17/" + action;
+			mvc.perform(post(path)).andExpect(status().isUnauthorized())
+				.andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
+			mvc.perform(post(path).cookie(invalid)).andExpect(status().isUnauthorized());
+			mvc.perform(post(path).cookie(access)).andExpect(status().isForbidden())
+				.andExpect(jsonPath("$.code").value("FORBIDDEN"));
+			mvc.perform(post(path).cookie(access, new Cookie(CsrfCookie.NAME, "one"))
+				.header(CsrfCookie.HEADER, "two")).andExpect(status().isForbidden());
+		}
+		verifyNoInteractions(participation, starts);
+	}
+
+	@Test
+	void keepsTheJoinCodeLookupPublic() throws Exception {
+		when(rooms.findByJoinCode("QKQK2345")).thenReturn(Optional.of(new RoomSummary(17, "행사", "LIVE")));
+		mvc.perform(get("/api/events/by-code/QKQK2345"))
+			.andExpect(status().isOk()).andExpect(jsonPath("$.id").value(17));
 	}
 
 	@Test
