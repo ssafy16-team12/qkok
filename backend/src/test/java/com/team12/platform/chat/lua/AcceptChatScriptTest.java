@@ -2,7 +2,14 @@ package com.team12.platform.chat.lua;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.stream.LongStream;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -88,6 +95,39 @@ class AcceptChatScriptTest {
 		assertThat(result).containsExactly("ENDED", "", "");
 		assertThat(redis.hasKey(ChatKeys.seq(ROOM_ID))).isFalse();
 		assertThat(redis.hasKey(ChatKeys.chat(ROOM_ID))).isFalse();
+	}
+
+	@Test
+	@DisplayName("여러 사용자가 동시에 보내도 순번이 빠지거나 겹치지 않고 Stream에 순번 순서로 쌓인다")
+	void assignsGaplessSeqUnderConcurrentChats() throws Exception {
+		int senders = 50;
+		List<Long> expected = LongStream.rangeClosed(1, senders).boxed().toList();
+		ExecutorService pool = Executors.newFixedThreadPool(senders);
+		CountDownLatch start = new CountDownLatch(1);
+		try {
+			List<Future<List<Object>>> results = new ArrayList<>();
+			for (int i = 0; i < senders; i++) {
+				long userId = 1_000L + i;
+				results.add(pool.submit(() -> {
+					start.await();
+					return accept(ROOM_ID, userId, "msg-" + userId);
+				}));
+			}
+			start.countDown();
+
+			List<Long> seqs = new ArrayList<>();
+			for (Future<List<Object>> result : results) {
+				seqs.add(Long.parseLong((String)result.get(10, TimeUnit.SECONDS).get(1)));
+			}
+			var records = redis.opsForStream().range(ChatKeys.chat(ROOM_ID), Range.unbounded());
+
+			assertThat(seqs).containsExactlyInAnyOrderElementsOf(expected);
+			assertThat(records)
+				.extracting(entry -> Long.parseLong((String)entry.getValue().get("seq")))
+				.containsExactlyElementsOf(expected);
+		} finally {
+			pool.shutdownNow();
+		}
 	}
 
 	@SuppressWarnings("unchecked")
