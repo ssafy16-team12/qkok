@@ -55,14 +55,6 @@ public class RoomController {
 	}
 
 	private OptionalLong authenticatedUserId(Principal principal) {
-		if (principal == null) {
-			return OptionalLong.empty();
-		}
-		try {
-			long userId = Long.parseLong(principal.getName());
-			return userId > 0 ? OptionalLong.of(userId) : OptionalLong.empty();
-		} catch (NumberFormatException exception) {
-			return OptionalLong.empty();
-		}
+		return RoomApiPrincipal.userId(principal);
 	}
 }

@@ -735,7 +735,7 @@ V2에 넣지 않은 설계다. 해당 기능 작업에서 담당 파트가 새 �
 | GET /api/events/by-code/{joinCode} | 누구나 | — | `{id, title, status}` (입장 화면용) |
 | GET /api/events/{id} | 참여자 | — | `{id, title, status, myRole, activeGiveaways[]}` [추천 조회 경로]. 이 응답을 입장·재방문에서 제공할 수 있음(ROOM-06) |
 | **[추후 구현 ROOM-07]** PATCH /api/events/{id} | 호스트 | `{title}` | |
-| POST /api/events/{id}/start | 호스트 | — | `SCHEDULED → LIVE`. 멱등 |
+| POST /api/events/{id}/start | 호스트 | — | `200 OK`, `{id, status, startedAt}`. `SCHEDULED`에서 `LIVE`로 바꿀 때만 서버의 시작 시각을 기록한다. 이미 `LIVE`이면 기존 시작 시각을 반환하고 `ENDED`이면 `409 INVALID_STATE`를 반환한다. |
 | POST /api/events/{id}/end | 호스트 | — | Redis 신규 채팅 접수를 차단하고 경계를 기록. DB `LIVE → ENDED` 및 준비·진행 경품 종료. 확정 당첨·배정·알림은 보존하며 `CLOSED` 랜덤은 계속 추첨. 16.11의 정리 순서 적용, 멱등 |
 | POST /api/events/{id}/join | 로그인 | — | 이미 참여자면 상태와 관계없이 200. 새 참여자는 `SCHEDULED`, `LIVE`만 가능. `ENDED` 신규 입장은 409 `INVALID_STATE`. 입장 흐름에서 행사 상태·본인 역할·활성 경품 정보를 제공 |
 | **[추후 구현 CHAT-04·CHAT-14]** GET /api/events/{id}/messages | 해당 행사 호스트·참여자 | 과거로: `?before={seq}&limit=50` / 앞으로: `?afterSeq={seq}&limit=100` | 둘 다 `seq` 오름차순 `{items:[{seq, userId, nickname, text, acceptedAt}], nextBefore, nextAfter}`. 아무 커서도 없으면 최신 50건. 재접속 때 `afterSeq`로 끝까지 이어 받는다 |
