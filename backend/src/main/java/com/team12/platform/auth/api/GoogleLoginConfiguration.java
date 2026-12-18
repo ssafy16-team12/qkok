@@ -57,6 +57,8 @@ import tools.jackson.databind.json.JsonMapper;
 @EnableWebSecurity
 class GoogleLoginConfiguration {
 	private static final String LOGIN_FAILURE_PATH = "/?login=failed";
+	private static final String UNVERIFIED_PATH = "/api/events/{id}/questions/unverified";
+	private static final String UNGROUPED_PATH = "/api/events/{id}/questions/ungrouped";
 	private static final String QUESTION_GROUPS_PATH = "/api/events/{id}/question-groups";
 	private static final PathPatternRequestMatcher.Builder ROUTES = PathPatternRequestMatcher.withDefaults();
 
@@ -110,6 +112,10 @@ class GoogleLoginConfiguration {
 			.securityMatcher(new OrRequestMatcher(ROUTES.matcher(HttpMethod.GET, "/api/me"),
 				ROUTES.matcher(HttpMethod.GET, "/api/csrf"),
 				ROUTES.matcher(HttpMethod.POST, "/api/events"),
+				ROUTES.matcher(HttpMethod.GET, UNVERIFIED_PATH),
+				ROUTES.matcher(HttpMethod.HEAD, UNVERIFIED_PATH),
+				ROUTES.matcher(HttpMethod.GET, UNGROUPED_PATH),
+				ROUTES.matcher(HttpMethod.HEAD, UNGROUPED_PATH),
 				ROUTES.matcher(HttpMethod.GET, QUESTION_GROUPS_PATH),
 				ROUTES.matcher(HttpMethod.HEAD, QUESTION_GROUPS_PATH)))
 			.authorizeHttpRequests(routes -> routes.anyRequest().authenticated())

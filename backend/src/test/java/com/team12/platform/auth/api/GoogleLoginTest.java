@@ -79,6 +79,9 @@ import com.team12.platform.common.security.ServiceJwtIssuer;
 import com.team12.platform.question.repository.QuestionGroupRepository;
 import com.team12.platform.question.repository.QuestionGroupRepository.EventQuestionGroups;
 import com.team12.platform.question.repository.QuestionGroupRepository.QuestionGroup;
+import com.team12.platform.question.repository.UnassignedQuestionRepository;
+import com.team12.platform.question.repository.UnassignedQuestionRepository.EventQuestions;
+import com.team12.platform.question.repository.UnassignedQuestionRepository.Item;
 import com.team12.platform.room.repository.RoomRepository;
 
 import jakarta.servlet.Filter;
@@ -109,6 +112,9 @@ class GoogleLoginTest {
 
 	@MockitoBean
 	private AuthAccountService accounts;
+
+	@MockitoBean
+	private UnassignedQuestionRepository unassigned;
 
 	@MockitoBean
 	private QuestionGroupRepository questionGroups;
@@ -268,6 +274,33 @@ class GoogleLoginTest {
 			.andExpect(status().isUnauthorized())
 			.andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
 		verifyNoInteractions(accounts);
+	}
+
+	@Test
+	void protectsUnassignedQuestionsOnGetAndHead() throws Exception {
+		for (String view : List.of("unverified", "ungrouped")) {
+			String path = "/api/events/17/questions/" + view;
+			mvc.perform(get(path)).andExpect(status().isUnauthorized());
+			mvc.perform(head(path)).andExpect(status().isUnauthorized());
+		}
+		verifyNoInteractions(unassigned);
+	}
+
+	@Test
+	void separatesClassificationAndEmbeddingStatesForTheVerifiedHost() throws Exception {
+		var issued = jwtIssuer.issueCookie(42);
+		var access = new Cookie(issued.getName(), issued.getValue());
+		var askedAt = java.time.OffsetDateTime.now();
+		when(unassigned.findForHost(17, 42, List.of("UNVERIFIED", "CANDIDATE")))
+			.thenReturn(Optional.of(new EventQuestions(true, List.of(new Item(1, "판별", "UNVERIFIED", askedAt)))));
+		when(unassigned.findForHost(17, 42, List.of("PENDING_EMBED", "FAILED")))
+			.thenReturn(Optional.of(new EventQuestions(true, List.of(new Item(2, "임베딩", "FAILED", askedAt)))));
+		mvc.perform(get("/api/events/17/questions/unverified").param("userId", "99").cookie(access))
+			.andExpect(status().isOk()).andExpect(jsonPath("$[0].stage").value("UNVERIFIED"))
+			.andExpect(jsonPath("$[0].questionId").value(1)).andExpect(jsonPath("$[0].text").value("판별"))
+			.andExpect(jsonPath("$[0].askedAt").exists()).andExpect(jsonPath("$[0].userId").doesNotExist());
+		mvc.perform(get("/api/events/17/questions/ungrouped").cookie(access))
+			.andExpect(status().isOk()).andExpect(jsonPath("$[0].stage").value("FAILED"));
 	}
 
 	@Test
