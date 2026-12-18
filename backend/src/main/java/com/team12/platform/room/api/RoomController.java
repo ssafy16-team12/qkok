@@ -5,14 +5,18 @@ import java.util.OptionalLong;
 
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 
 import com.team12.platform.common.exception.ApiException;
 import com.team12.platform.room.service.InvalidRoomTitleException;
 import com.team12.platform.room.service.RoomCreationService;
+import com.team12.platform.room.service.RoomLookupService;
 
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
@@ -22,6 +26,16 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class RoomController {
 	private final RoomCreationService roomCreationService;
+	private final RoomLookupService roomLookupService;
+
+	@GetMapping("/api/events/by-code/{joinCode}")
+	public RoomByCodeResponse findByJoinCode(
+		@PathVariable("joinCode")
+		String joinCode) {
+		var room = roomLookupService.findByJoinCode(joinCode)
+			.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+		return new RoomByCodeResponse(room.id(), room.title(), room.status());
+	}
 
 	@PostMapping("/api/events")
 	@ResponseStatus(HttpStatus.CREATED)

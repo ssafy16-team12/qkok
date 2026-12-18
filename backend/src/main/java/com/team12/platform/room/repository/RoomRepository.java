@@ -15,6 +15,17 @@ import lombok.RequiredArgsConstructor;
 public class RoomRepository {
 	private final JdbcClient jdbc;
 
+	public Optional<RoomSummary> findByJoinCode(String joinCode) {
+		return jdbc.sql("""
+			SELECT id, title, status
+			FROM chat_rooms
+			WHERE join_code = :joinCode
+			""")
+			.param("joinCode", joinCode)
+			.query(RoomSummary.class)
+			.optional();
+	}
+
 	public Optional<Long> insertRoom(long hostId, String title, String joinCode) {
 		return jdbc.sql("""
 			INSERT INTO chat_rooms (host_id, title, join_code)
@@ -37,5 +48,8 @@ public class RoomRepository {
 			.param("roomId", roomId)
 			.param("hostId", hostId)
 			.update();
+	}
+
+	public record RoomSummary(long id, String title, String status) {
 	}
 }

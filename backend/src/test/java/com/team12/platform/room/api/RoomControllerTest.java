@@ -5,10 +5,13 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import java.util.Optional;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -21,20 +24,49 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import com.team12.platform.common.exception.ApiExceptionHandler;
+import com.team12.platform.room.repository.RoomRepository.RoomSummary;
 import com.team12.platform.room.service.InvalidRoomTitleException;
 import com.team12.platform.room.service.RoomCreationService;
 import com.team12.platform.room.service.RoomCreationService.CreatedRoom;
+import com.team12.platform.room.service.RoomLookupService;
 
 class RoomControllerTest {
 	private RoomCreationService rooms;
+	private RoomLookupService roomLookup;
 	private MockMvc mvc;
 
 	@BeforeEach
 	void setUp() {
 		rooms = mock(RoomCreationService.class);
-		mvc = MockMvcBuilders.standaloneSetup(new RoomController(rooms))
+		roomLookup = mock(RoomLookupService.class);
+		mvc = MockMvcBuilders.standaloneSetup(new RoomController(rooms, roomLookup))
 			.setControllerAdvice(new ApiExceptionHandler())
 			.build();
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"SCHEDULED", "LIVE", "ENDED"})
+	void returnsOnlyPublicRoomInformationWithoutLogin(String roomStatus) throws Exception {
+		when(roomLookup.findByJoinCode("QKQK2345")).thenReturn(Optional.of(new RoomSummary(7L, "큐콕 행사", roomStatus)));
+
+		mvc.perform(get("/api/events/by-code/{joinCode}", "QKQK2345"))
+			.andExpect(status().isOk())
+			.andExpect(content().json("""
+				{"id":7,"title":"큐콕 행사","status":"%s"}
+				""".formatted(roomStatus), JsonCompareMode.STRICT));
+
+		verifyNoInteractions(rooms);
+	}
+
+	@Test
+	void returnsTheCommonNotFoundResponseForAnUnknownJoinCode() throws Exception {
+		when(roomLookup.findByJoinCode("UNKNOWN2")).thenReturn(Optional.empty());
+
+		mvc.perform(get("/api/events/by-code/{joinCode}", "UNKNOWN2"))
+			.andExpect(status().isNotFound())
+			.andExpect(content().json("""
+				{"code":"NOT_FOUND","message":"요청한 대상을 찾을 수 없습니다."}
+				""", JsonCompareMode.STRICT));
 	}
 
 	@Test
@@ -102,6 +134,7 @@ class RoomControllerTest {
 		new ApplicationContextRunner()
 			.withPropertyValues("spring.profiles.active=" + role)
 			.withBean(RoomCreationService.class, () -> rooms)
+			.withBean(RoomLookupService.class, () -> roomLookup)
 			.withUserConfiguration(RoomController.class)
 			.run(context -> assertThat(context.getBeansOfType(RoomController.class))
 				.hasSize("api".equals(role) ? 1 : 0));
