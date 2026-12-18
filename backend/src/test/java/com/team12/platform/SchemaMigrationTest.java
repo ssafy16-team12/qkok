@@ -43,7 +43,8 @@ class SchemaMigrationTest {
 	@Test
 	void flywayAppliesCoreSchema() {
 		assertThat(flyway.info().applied())
-			.anyMatch(migration -> migration.getScript().equals("V2__create_core_schema.sql"));
+			.anyMatch(migration -> migration.getScript().equals("V2__create_core_schema.sql"))
+			.anyMatch(migration -> migration.getScript().equals("V3__add_question_classification_claims.sql"));
 
 		var tables = database.queryForList("""
 			SELECT table_name FROM information_schema.tables

@@ -33,6 +33,14 @@ public final class AiRetryPolicy {
 			this.maxAttempts = maxAttempts;
 			this.failureState = failureState;
 		}
+
+		int maxAttempts() {
+			return maxAttempts;
+		}
+
+		FailureState failureState() {
+			return failureState;
+		}
 	}
 
 	public enum FailureState {
