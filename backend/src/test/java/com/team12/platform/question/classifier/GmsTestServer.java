@@ -1,0 +1,148 @@
+package com.team12.platform.question.classifier;
+
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+
+import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpServer;
+
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+final class GmsTestServer implements AutoCloseable {
+	private static final JsonMapper JSON = JsonMapper.builder().build();
+
+	private final List<Request> requests = new ArrayList<>();
+	private final HttpServer server = startServer();
+	private volatile int chatStatus = 200;
+	private volatile boolean invalidClassification;
+	private volatile boolean invalidEmbedding;
+	private volatile CountDownLatch chatGate = new CountDownLatch(0);
+
+	String baseUrl() {
+		return "http://127.0.0.1:" + server.getAddress().getPort() + "/v1";
+	}
+
+	void reset() {
+		synchronized (requests) {
+			requests.clear();
+		}
+		chatStatus = 200;
+		invalidClassification = false;
+		invalidEmbedding = false;
+	}
+
+	void setChatStatus(int status) {
+		chatStatus = status;
+	}
+
+	void returnInvalidClassification() {
+		invalidClassification = true;
+	}
+
+	void returnInvalidEmbedding() {
+		invalidEmbedding = true;
+	}
+
+	void pauseChatUntil(CountDownLatch gate) {
+		chatGate = gate;
+	}
+
+	@Override
+	public void close() {
+		server.stop(0);
+	}
+
+	private HttpServer startServer() {
+		try {
+			HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+			server.createContext("/v1/chat/completions", exchange -> respond(exchange, true));
+			server.createContext("/v1/embeddings", exchange -> respond(exchange, false));
+			server.start();
+			return server;
+		} catch (IOException exception) {
+			throw new UncheckedIOException(exception);
+		}
+	}
+
+	List<Request> requests() {
+		synchronized (requests) {
+			return List.copyOf(requests);
+		}
+	}
+
+	private void respond(HttpExchange exchange, boolean chat) throws IOException {
+		try (exchange) {
+			JsonNode body = JSON.readTree(exchange.getRequestBody());
+			synchronized (requests) {
+				requests.add(new Request(body, exchange.getRequestHeaders().getFirst("Authorization")));
+			}
+			if (chat) {
+				waitForChatGate();
+			}
+			int status = chat ? chatStatus : 200;
+			JsonNode response = status == 429 ? JSON.readTree("""
+				{"error":{"message":"rate limit","type":"rate_limit_error","code":"rate_limit_exceeded"}}
+				""") : chat ? classifications(body) : embeddings(body);
+			byte[] data = response.toString().getBytes(StandardCharsets.UTF_8);
+			exchange.getResponseHeaders().set("Content-Type", "application/json");
+			exchange.sendResponseHeaders(status, data.length);
+			exchange.getResponseBody().write(data);
+		}
+	}
+
+	private void waitForChatGate() throws IOException {
+		try {
+			if (!chatGate.await(12, TimeUnit.SECONDS)) {
+				throw new IOException("테스트에서 판별 응답을 재개하지 않았습니다.");
+			}
+		} catch (InterruptedException exception) {
+			Thread.currentThread().interrupt();
+			throw new IOException(exception);
+		}
+	}
+
+	private JsonNode classifications(JsonNode body) {
+		var inputs = chatInputs(body);
+		var inner = JSON.createObjectNode();
+		var results = inner.putArray("results");
+		for (JsonNode input : inputs.reversed()) {
+			results.addObject().put("id", invalidClassification ? 1 : input.path("id").intValue())
+				.put("isQuestion", !input.path("text").stringValue().contains("응원"));
+		}
+		var response = JSON.createObjectNode().put("id", "chatcmpl-test").put("object", "chat.completion")
+			.put("created", 1).put("model", "gpt-4o-mini");
+		response.putArray("choices").addObject().put("index", 0).put("finish_reason", "stop")
+			.putObject("message").put("role", "assistant").put("content", inner.toString());
+		return response;
+	}
+
+	static List<JsonNode> chatInputs(JsonNode body) {
+		return List.copyOf(JSON.readTree(body.path("messages").get(1).path("content").stringValue()).values());
+	}
+
+	private JsonNode embeddings(JsonNode body) {
+		var response = JSON.createObjectNode().put("object", "list").put("model", "text-embedding-3-small");
+		response.putObject("usage").put("prompt_tokens", 5).put("total_tokens", 5);
+		var data = response.putArray("data");
+		var inputs = body.path("input");
+		for (int index = inputs.size() - 1; index >= 0; index--) {
+			var embedding = data.addObject().put("object", "embedding").put("index", index).putArray("embedding");
+			int hot = inputs.get(index).stringValue().contains("주차") ? 1 : 0;
+			int dimensions = invalidEmbedding ? 2 : 1536;
+			for (int coordinate = 0; coordinate < dimensions; coordinate++) {
+				embedding.add(hot == coordinate ? 1.0 : 0.0);
+			}
+		}
+		return response;
+	}
+
+	record Request(JsonNode body, String authorization) {
+	}
+}

@@ -1,12 +1,8 @@
 package com.team12.platform.question.classifier;
 
+import static com.team12.platform.question.classifier.GmsTestServer.chatInputs;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.io.IOException;
-import java.io.UncheckedIOException;
-import java.net.InetSocketAddress;
-import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
@@ -26,23 +22,14 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
-import com.sun.net.httpserver.HttpExchange;
-import com.sun.net.httpserver.HttpServer;
-
-import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.json.JsonMapper;
-
 @ActiveProfiles("classifier")
 @EnabledIfEnvironmentVariable(named = "TEAM12_RUN_INFRA_TESTS", matches = "true")
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE)
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE, properties = {
+	"qkok.classifier.ai.scheduling-enabled=false", "qkok.classifier.stream.scheduling-enabled=false"
+})
 class GmsQuestionClassificationIntegrationTest {
 	private static final String SCHEMA = "question_gms_" + UUID.randomUUID().toString().replace("-", "");
-	private static final JsonMapper JSON = JsonMapper.builder().build();
-	private static final HttpServer GMS = startServer();
-	private static final List<Request> REQUESTS = new ArrayList<>();
-	private static volatile int chatStatus;
-	private static volatile boolean invalidClassification;
-	private static volatile boolean invalidEmbedding;
+	private static final GmsTestServer GMS = new GmsTestServer();
 
 	@Autowired
 	private JdbcTemplate jdbc;
@@ -63,7 +50,7 @@ class GmsQuestionClassificationIntegrationTest {
 		registry.add("spring.datasource.hikari.connection-init-sql", () -> "SET search_path TO " + SCHEMA + ", public");
 		registry.add("qkok.ai.gms.enabled", () -> true);
 		registry.add("qkok.ai.gms.api-key", () -> "gms-test");
-		registry.add("qkok.ai.gms.base-url", () -> "http://127.0.0.1:" + GMS.getAddress().getPort() + "/v1");
+		registry.add("qkok.ai.gms.base-url", GMS::baseUrl);
 	}
 
 	@BeforeAll
@@ -84,18 +71,13 @@ class GmsQuestionClassificationIntegrationTest {
 	static void stop(
 		@Autowired
 		JdbcTemplate jdbc) {
-		GMS.stop(0);
+		GMS.close();
 		jdbc.execute("DROP SCHEMA IF EXISTS " + SCHEMA + " CASCADE");
 	}
 
 	@BeforeEach
 	void prepareRoom() {
-		synchronized (REQUESTS) {
-			REQUESTS.clear();
-		}
-		chatStatus = 200;
-		invalidClassification = false;
-		invalidEmbedding = false;
+		GMS.reset();
 		host = insertUser();
 		participant = insertUser();
 		otherParticipant = insertUser();
@@ -135,9 +117,9 @@ class GmsQuestionClassificationIntegrationTest {
 		assertThat(
 			jdbc.queryForObject("SELECT COUNT(*) FROM questions WHERE chat_message_id = ?", Integer.class, first))
 			.isEqualTo(1);
-		assertThat(requests()).hasSize(2);
-		var chat = requests().getFirst();
-		var embed = requests().getLast();
+		assertThat(GMS.requests()).hasSize(2);
+		var chat = GMS.requests().getFirst();
+		var embed = GMS.requests().getLast();
 		assertThat(chat.authorization()).isEqualTo("Bearer gms-test");
 		assertThat(embed.authorization()).isEqualTo("Bearer gms-test");
 		assertThat(chat.body().path("model").stringValue()).isEqualTo("gpt-4o-mini");
@@ -159,8 +141,8 @@ class GmsQuestionClassificationIntegrationTest {
 
 		classifier.processRoom(room);
 
-		assertThat(chatInputs(requests().getFirst().body())).hasSize(5);
-		assertThat(requests().getLast().body().path("input")).hasSize(5);
+		assertThat(chatInputs(GMS.requests().getFirst().body())).hasSize(5);
+		assertThat(GMS.requests().getLast().body().path("input")).hasSize(5);
 		assertThat(jdbc.queryForObject("""
 			SELECT COUNT(*) FROM questions WHERE chat_room_id = ? AND stage = 'CANDIDATE'
 			""", Integer.class, room)).isEqualTo(1);
@@ -174,7 +156,7 @@ class GmsQuestionClassificationIntegrationTest {
 	void keepsCandidatesWhenProviderReturnsDuplicateIds() {
 		long first = saveAndRegister(1, participant, "행사 일정 확인해 주세요");
 		long second = saveAndRegister(2, participant, "주차 확인해 주세요");
-		invalidClassification = true;
+		GMS.returnInvalidClassification();
 
 		classifier.processRoom(room);
 
@@ -182,25 +164,25 @@ class GmsQuestionClassificationIntegrationTest {
 		assertThat(stage(second)).isEqualTo("CANDIDATE");
 		assertThat(lastError(first)).isEqualTo("RESPONSE_FORMAT");
 		assertThat(lastError(second)).isEqualTo("RESPONSE_FORMAT");
-		assertThat(requests()).hasSize(1);
+		assertThat(GMS.requests()).hasSize(1);
 	}
 
 	@Test
 	void recordsRateLimitAndLeavesRetrySchedulingToClassificationWorker() {
 		long message = saveAndRegister(1, participant, "행사 일정 확인해 주세요");
-		chatStatus = 429;
+		GMS.setChatStatus(429);
 
 		classifier.processRoom(room);
 
 		assertThat(stage(message)).isEqualTo("CANDIDATE");
 		assertThat(lastError(message)).isEqualTo("TRANSIENT");
-		assertThat(requests()).hasSize(1);
+		assertThat(GMS.requests()).hasSize(1);
 	}
 
 	@Test
 	void keepsPendingQuestionWhenProviderReturnsWrongDimensions() {
 		long message = saveAndRegister(1, participant, "행사 일정은 언제인가요?");
-		invalidEmbedding = true;
+		GMS.returnInvalidEmbedding();
 
 		classifier.processRoom(room);
 
@@ -267,76 +249,4 @@ class GmsQuestionClassificationIntegrationTest {
 		return jdbc.queryForObject("SELECT group_id FROM questions WHERE chat_message_id = ?", Long.class, message);
 	}
 
-	private static HttpServer startServer() {
-		try {
-			HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-			server.createContext("/v1/chat/completions", exchange -> respond(exchange, true));
-			server.createContext("/v1/embeddings", exchange -> respond(exchange, false));
-			server.start();
-			return server;
-		} catch (IOException exception) {
-			throw new UncheckedIOException(exception);
-		}
-	}
-
-	private static List<Request> requests() {
-		synchronized (REQUESTS) {
-			return List.copyOf(REQUESTS);
-		}
-	}
-
-	private static void respond(HttpExchange exchange, boolean chat) throws IOException {
-		try (exchange) {
-			JsonNode body = JSON.readTree(exchange.getRequestBody());
-			synchronized (REQUESTS) {
-				REQUESTS.add(new Request(body, exchange.getRequestHeaders().getFirst("Authorization")));
-			}
-			int status = chat ? chatStatus : 200;
-			JsonNode response = status == 429 ? JSON.readTree("""
-				{"error":{"message":"rate limit","type":"rate_limit_error","code":"rate_limit_exceeded"}}
-				""") : chat ? classifications(body) : embeddings(body);
-			byte[] data = response.toString().getBytes(StandardCharsets.UTF_8);
-			exchange.getResponseHeaders().set("Content-Type", "application/json");
-			exchange.sendResponseHeaders(status, data.length);
-			exchange.getResponseBody().write(data);
-		}
-	}
-
-	private static JsonNode classifications(JsonNode body) {
-		var inputs = chatInputs(body);
-		var inner = JSON.createObjectNode();
-		var results = inner.putArray("results");
-		for (JsonNode input : inputs.reversed()) {
-			results.addObject().put("id", invalidClassification ? 1 : input.path("id").intValue())
-				.put("isQuestion", !input.path("text").stringValue().contains("응원"));
-		}
-		var response = JSON.createObjectNode().put("id", "chatcmpl-test").put("object", "chat.completion")
-			.put("created", 1).put("model", "gpt-4o-mini");
-		response.putArray("choices").addObject().put("index", 0).put("finish_reason", "stop")
-			.putObject("message").put("role", "assistant").put("content", inner.toString());
-		return response;
-	}
-
-	private static List<JsonNode> chatInputs(JsonNode body) {
-		return List.copyOf(JSON.readTree(body.path("messages").get(1).path("content").stringValue()).values());
-	}
-
-	private static JsonNode embeddings(JsonNode body) {
-		var response = JSON.createObjectNode().put("object", "list").put("model", "text-embedding-3-small");
-		response.putObject("usage").put("prompt_tokens", 5).put("total_tokens", 5);
-		var data = response.putArray("data");
-		var inputs = body.path("input");
-		for (int index = inputs.size() - 1; index >= 0; index--) {
-			var embedding = data.addObject().put("object", "embedding").put("index", index).putArray("embedding");
-			int hot = inputs.get(index).stringValue().contains("주차") ? 1 : 0;
-			int dimensions = invalidEmbedding ? 2 : 1536;
-			for (int coordinate = 0; coordinate < dimensions; coordinate++) {
-				embedding.add(hot == coordinate ? 1.0 : 0.0);
-			}
-		}
-		return response;
-	}
-
-	private record Request(JsonNode body, String authorization) {
-	}
 }

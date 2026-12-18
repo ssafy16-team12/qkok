@@ -119,6 +119,26 @@ class QuestionClassificationDatabaseTest {
 	}
 
 	@Test
+	void discoverySkipsDelayedAndActivelyClaimedStagesAndPicksUpExpiredClaims() {
+		long delayedRoom = insertRoom(database);
+		long delayed = addQuestion(delayedRoom, "CANDIDATE");
+		database.update("UPDATE questions SET next_attempt_at = clock_timestamp() + INTERVAL '1 hour' WHERE id = ?",
+			delayed);
+		long claimedRoom = insertRoom(database);
+		long claimed = addQuestion(claimedRoom, "CANDIDATE");
+		addQuestion(claimedRoom, "CANDIDATE");
+		assertThat(repository.claim(claimedRoom, Stage.LLM, 1)).isPresent();
+		long readyRoom = insertRoom(database);
+		addQuestion(readyRoom, "PENDING_EMBED");
+
+		assertThat(repository.findNextRunnableRoom(delayedRoom - 1)).contains(readyRoom);
+
+		expire(claimed);
+		assertThat(repository.findNextRunnableRoom(delayedRoom - 1)).contains(claimedRoom);
+		assertThat(repository.findNextRunnableRoom(claimedRoom)).contains(readyRoom);
+	}
+
+	@Test
 	void protectsResultsAfterExpirationReclaimAndContentChange() {
 		long roomId = insertRoom(database);
 		long id = addQuestion(roomId, "CANDIDATE");

@@ -30,6 +30,26 @@ public class QuestionClassificationRepository {
 	private final JdbcClient jdbc;
 	private final AiRetryPolicy retryPolicy = new AiRetryPolicy();
 
+	Optional<Long> findNextRunnableRoom(long afterRoomId) {
+		return jdbc.sql("""
+			SELECT q.chat_room_id
+			FROM questions q
+			WHERE q.chat_room_id > :afterRoomId AND q.stage IN ('CANDIDATE', 'PENDING_EMBED')
+				AND q.status <> :excluded
+				AND (q.lease_until IS NULL OR q.lease_until <= statement_timestamp())
+				AND (q.next_attempt_at <= statement_timestamp() OR q.lease_until IS NOT NULL)
+				AND NOT EXISTS (
+					SELECT 1 FROM questions active
+					WHERE active.chat_room_id = q.chat_room_id AND active.stage = q.stage
+						AND active.lease_until > statement_timestamp()
+				)
+			ORDER BY q.chat_room_id
+			LIMIT 1
+			""")
+			.param("afterRoomId", afterRoomId).param("excluded", EXCLUDED_STATUS)
+			.query(Long.class).optional();
+	}
+
 	@Transactional(propagation = Propagation.REQUIRES_NEW, isolation = Isolation.READ_COMMITTED)
 	public Optional<ClaimedBatch> claim(long roomId, Stage stage, int maximumBatchSize) {
 		if (maximumBatchSize < 1) {

@@ -29,6 +29,7 @@ class RuntimeProfileTest {
 			assertThat(app.containsBean("springSecurityFilterChain")).isFalse();
 			assertThat(app.getBeansOfType(ApiExceptionHandler.class)).hasSize("api".equals(role) ? 1 : 0);
 			assertThat(app.getBeansOfType(QuestionClassificationBatchService.class)).isEmpty();
+			assertThat(app.containsBean("questionModelTaskScheduler")).isFalse();
 			assertThat(app.getBeansOfType(QuestionGroupRepository.class)).hasSize("api".equals(role) ? 1 : 0);
 			assertThat(app.getBeansOfType(QuestionGroupService.class)).hasSize("api".equals(role) ? 1 : 0);
 			assertNoLocalAiModels(app);
@@ -42,6 +43,7 @@ class RuntimeProfileTest {
 			assertThat(app.getBeansOfType(ChatModel.class)).containsOnlyKeys("localChatModel");
 			assertThat(app.getBeansOfType(EmbeddingModel.class)).containsOnlyKeys("localEmbeddingModel");
 			assertThat(app.getBeansOfType(QuestionClassificationBatchService.class)).hasSize(1);
+			assertThat(app.containsBean("questionModelTaskScheduler")).isFalse();
 		}
 	}
 
@@ -50,6 +52,7 @@ class RuntimeProfileTest {
 		try (var app = startWorker("persister", "classifier", "push")) {
 			assertWorkerIsolation(app);
 			assertNoLocalAiModels(app);
+			assertThat(app.containsBean("questionModelTaskScheduler")).isFalse();
 		}
 	}
 
