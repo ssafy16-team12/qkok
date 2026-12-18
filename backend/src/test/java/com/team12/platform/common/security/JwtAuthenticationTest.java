@@ -2,6 +2,11 @@ package com.team12.platform.common.security;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -12,6 +17,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Date;
 import java.util.List;
+import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
 
@@ -25,6 +31,8 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.core.io.ByteArrayResource;
+import org.springframework.data.redis.RedisConnectionFailureException;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.security.oauth2.jwt.BadJwtException;
 
@@ -167,6 +175,47 @@ class JwtAuthenticationTest {
 		contextFor("api").run(context -> assertThat(context).doesNotHaveBean(JwtCookieAuthenticator.class));
 	}
 
+	@ParameterizedTest
+	@ValueSource(strings = {"api", "chat"})
+	void webRolesRejectRevokedTokensAndCannotAuthenticateWhenRedisIsUnavailable(String role,
+		@TempDir
+		Path testDirectory) throws Exception {
+		Path keyFile = Files.writeString(testDirectory.resolve("verification.json"), publicKeys(currentKey));
+		Instant now = Instant.now();
+		String invalidToken = sign(previousKey, validClaims(now).build());
+		String revokedToken = sign(currentKey, validClaims(now).build());
+		String otherToken = sign(currentKey, validClaims(now).jwtID("other-session").build());
+		var redis = mock(StringRedisTemplate.class);
+
+		contextFor(role)
+			.withBean(StringRedisTemplate.class, () -> redis)
+			.withPropertyValues(
+				"qkok.auth.jwt.enabled=true",
+				"qkok.auth.jwt.revocation-enabled=true",
+				"qkok.auth.jwt.issuer=" + ISSUER,
+				"qkok.auth.jwt.audience=" + AUDIENCE,
+				"qkok.auth.jwt.public-keys=" + keyFile.toUri(),
+				"qkok.auth.jwt.max-lifetime=10m")
+			.run(context -> {
+				assertThat(context).hasSingleBean(JwtRevocations.class);
+				var cookieAuth = context.getBean(JwtCookieAuthenticator.class);
+				assertThatThrownBy(() -> cookieAuth.authenticate(request(accessCookie(invalidToken))))
+					.isInstanceOf(BadJwtException.class);
+				verify(redis, never()).hasKey(anyString());
+
+				when(redis.hasKey("auth:jwt:revoked:" + TOKEN_ID)).thenReturn(true);
+				assertThatThrownBy(() -> cookieAuth.authenticate(request(accessCookie(revokedToken))))
+					.isInstanceOf(BadJwtException.class);
+				when(redis.hasKey("auth:jwt:revoked:other-session")).thenReturn(false);
+				assertThat(cookieAuth.authenticate(request(accessCookie(otherToken))).userId()).isEqualTo(42);
+
+				when(redis.hasKey("auth:jwt:revoked:other-session"))
+					.thenThrow(new RedisConnectionFailureException("테스트용 Redis 연결 장애"));
+				assertThatThrownBy(() -> cookieAuth.authenticate(request(accessCookie(otherToken))))
+					.isInstanceOf(RedisConnectionFailureException.class);
+			});
+	}
+
 	@Test
 	void failsStartupWhenEnabledWithoutVerificationSettings() {
 		contextFor("chat").withPropertyValues("qkok.auth.jwt.enabled=true")
@@ -215,7 +264,8 @@ class JwtAuthenticationTest {
 		var settings = new JwtVerificationConfiguration.Settings(ISSUER, AUDIENCE, resource,
 			Duration.ofMinutes(10), Duration.ofSeconds(5));
 		return new JwtCookieAuthenticator(new JwtVerifier(
-			JwtVerificationConfiguration.decoder(resource), settings, Clock.fixed(NOW, ZoneOffset.UTC)));
+			JwtVerificationConfiguration.decoder(resource), settings, Clock.fixed(NOW, ZoneOffset.UTC)),
+			Optional.empty());
 	}
 
 	private static String publicKeys(RSAKey... keys) {

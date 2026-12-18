@@ -16,6 +16,9 @@ import org.springframework.context.ConfigurableApplicationContext;
 
 import com.team12.platform.chat.ws.TestJwt;
 import com.team12.platform.common.exception.ApiExceptionHandler;
+import com.team12.platform.question.classifier.QuestionClassificationBatchService;
+import com.team12.platform.question.repository.QuestionGroupRepository;
+import com.team12.platform.question.service.QuestionGroupService;
 
 class RuntimeProfileTest {
 
@@ -30,10 +33,14 @@ class RuntimeProfileTest {
 			assertThat(app.getEnvironment().getActiveProfiles()).containsExactly(role, "local");
 			assertThat(app.getEnvironment().getProperty("local.server.port")).isNotBlank();
 			assertThat(app.getBeansOfType(Flyway.class)).isEmpty();
+			assertThat(app.containsBean("springSecurityFilterChain")).isFalse();
 			assertThat(app.getBeansOfType(ApiExceptionHandler.class)).hasSize("api".equals(role) ? 1 : 0);
 			assertThat(app.containsBean("chatWebSocketConfiguration")).isEqualTo("chat".equals(role));
 			assertThat(app.containsBean("chatSessionRegistry")).isEqualTo("chat".equals(role));
 			assertThat(app.containsBean("chatSessionExpiryExecutor")).isEqualTo("chat".equals(role));
+			assertThat(app.getBeansOfType(QuestionClassificationBatchService.class)).isEmpty();
+			assertThat(app.getBeansOfType(QuestionGroupRepository.class)).hasSize("api".equals(role) ? 1 : 0);
+			assertThat(app.getBeansOfType(QuestionGroupService.class)).hasSize("api".equals(role) ? 1 : 0);
 			assertNoLocalAiModels(app);
 		}
 	}
@@ -44,6 +51,7 @@ class RuntimeProfileTest {
 			assertWorkerIsolation(app);
 			assertThat(app.getBeansOfType(ChatModel.class)).containsOnlyKeys("localChatModel");
 			assertThat(app.getBeansOfType(EmbeddingModel.class)).containsOnlyKeys("localEmbeddingModel");
+			assertThat(app.getBeansOfType(QuestionClassificationBatchService.class)).hasSize(1);
 		}
 	}
 
@@ -60,6 +68,7 @@ class RuntimeProfileTest {
 		try (var app = startWorker("persister", "push", "local")) {
 			assertWorkerIsolation(app);
 			assertNoLocalAiModels(app);
+			assertThat(app.getBeansOfType(QuestionClassificationBatchService.class)).isEmpty();
 		}
 	}
 
@@ -85,7 +94,10 @@ class RuntimeProfileTest {
 		assertThat(app.getBeansOfType(Flyway.class)).isEmpty();
 		assertThat(app.getBeansOfType(ApiExceptionHandler.class)).isEmpty();
 		assertThat(app.containsBean("chatWebSocketConfiguration")).isFalse();
+		assertThat(app.containsBean("chatSessionRegistry")).isFalse();
 		assertThat(app.containsBean("chatSessionExpiryExecutor")).isFalse();
+		assertThat(app.getBeansOfType(QuestionGroupRepository.class)).isEmpty();
+		assertThat(app.getBeansOfType(QuestionGroupService.class)).isEmpty();
 	}
 
 	private void assertNoLocalAiModels(ConfigurableApplicationContext app) {
