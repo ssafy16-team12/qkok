@@ -688,7 +688,7 @@ V2에 넣지 않은 설계다. 해당 기능 작업에서 담당 파트가 새 �
 | --- | --- |
 | 형식 | JSON (UTF-8). 시각은 ISO-8601 UTC (`2026-12-24T10:00:00.123Z`). ID는 숫자 |
 | 인증 | Google OAuth 후 JWT 발급·검증 및 만료 거절 [확정]. 별도 재발급과 Kakao [추후 구현]. 토큰 수명·저장·전달·폐기와 OAuth 상태 저장은 설계 검토. Rotation은 재발급 구현에서 검토 |
-| CSRF | [미정] JWT 전달 방식에 맞게 정한다. 기존 세션 쿠키용 설계(`CookieCsrfTokenRepository`, `XSRF-TOKEN`, `X-XSRF-TOKEN`, `GET /api/csrf` 및 STOMP `CONNECT` 적용)는 쿠키 기반 방식 검토 시 참고 |
+| CSRF | 로그인 쿠키를 쓰는 REST 변경 요청은 인증 후 CSRF를 검증한다. 로그인 후 `GET /api/csrf`의 토큰을 `X-XSRF-TOKEN` 헤더로 제출한다. 인증 실패는 401, CSRF 실패는 403이다. STOMP CONNECT는 같은 쿠키·헤더 계약과 WebSocket Origin 검사에 연동한다. |
 | 라우팅 | Nginx 경로 규칙: `/ws` → 채팅 컨테이너. `/api/**`, `/oauth2/**`, `/login/oauth2/**`와 그 밖(웹 화면 정적 파일) → API 컨테이너. 웹 화면(SPA)은 API 컨테이너가 정적 파일로 함께 서빙한다 [추천] |
 | 시각 | Redis 내부의 `acceptedAt`은 epoch 마이크로초 문자열이고, API·STOMP로 나갈 때는 ISO-8601로 바꾼다 |
 | 권한 | 15장 표. 권한이 없으면 403 |
@@ -725,6 +725,7 @@ V2에 넣지 않은 설계다. 해당 기능 작업에서 담당 파트가 새 �
 | --- | --- | --- | --- |
 | GET /oauth2/authorization/{google\|kakao} | 누구나 | — | Spring Security OAuth2. Google [MVP], Kakao [추후 구현]. 최초 계정의 공급자 기본 닉네임이 없으면 기본 닉네임을 부여 |
 | GET /api/me | 로그인 | — | `{id, nickname, provider}` [추천 조회 경로]. 로그인 상태 복원에 필요한 응답을 재사용할 수 있음(AUTH-02) |
+| GET /api/csrf | 로그인 | — | `{headerName, token}`을 반환하고 호스트 전용 CSRF 쿠키를 발급한다. 응답은 캐시하지 않는다. |
 | **[추후 구현 AUTH-09]** PATCH /api/me | 로그인 | `{nickname}` (2~20자) | `{id, nickname}` |
 | POST /api/logout | 로그인 | — | 로그아웃. 토큰 무효화·갱신 수단 폐기 등 세부 구현 [미정] |
 
@@ -781,7 +782,6 @@ V2에 넣지 않은 설계다. 해당 기능 작업에서 담당 파트가 새 �
 **당첨자 (참여자)**
 | 메서드 · 경로 | 권한 | 요청 | 응답 / 비고 |
 | --- | --- | --- | --- |
-| GET /api/csrf | 누구나 | — | JWT를 쿠키로 전달하는 등 8.1에서 필요하다고 판단할 경우에 한해 원문 `XSRF-TOKEN` 발급 경로를 검토 [미정] |
 | GET /api/me/wins | 로그인 | `?eventId=` (없으면 전체) | `[{winnerId, eventTitle, prizeName, winRank, status, couponExpiresAt}]` |
 | GET /api/me/wins/{winnerId}/coupon | 당첨자 본인 | — | `{imageUrl, expiresAt}`. S3 서명 URL은 60초 만료 [추천]. 미배정 또는 타인 원본은 반환하지 않는다. `COUPON_PENDING`이면 409라는 조건은 추후 구현 범위 |
 | POST /api/me/wins/{winnerId}/claim | 당첨자 본인 | — | `ASSIGNED → CLAIMED`, `claimed_at`. 멱등 |
