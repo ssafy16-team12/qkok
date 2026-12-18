@@ -50,6 +50,7 @@ import tools.jackson.databind.json.JsonMapper;
 @EnableWebSecurity
 class GoogleLoginConfiguration {
 	private static final String LOGIN_FAILURE_PATH = "/?login=failed";
+	private static final String QUESTION_GROUPS_PATH = "/api/events/{id}/question-groups";
 	private static final PathPatternRequestMatcher.Builder ROUTES = PathPatternRequestMatcher.withDefaults();
 
 	@Bean
@@ -88,7 +89,7 @@ class GoogleLoginConfiguration {
 	}
 
 	@Bean
-	SecurityFilterChain currentUserAuthentication(HttpSecurity http, JwtCookieAuthenticator authenticator,
+	SecurityFilterChain authenticatedRest(HttpSecurity http, JwtCookieAuthenticator authenticator,
 		JsonMapper jsonMapper) throws Exception {
 		AuthenticationEntryPoint unauthorized = (request, response, exception) -> {
 			var error = AuthErrors.unauthenticated();
@@ -98,7 +99,9 @@ class GoogleLoginConfiguration {
 			jsonMapper.writeValue(response.getWriter(), new ApiErrorResponse(error.code(), error.getMessage()));
 		};
 		return http
-			.securityMatcher(ROUTES.matcher(HttpMethod.GET, "/api/me"))
+			.securityMatcher(new OrRequestMatcher(ROUTES.matcher(HttpMethod.GET, "/api/me"),
+				ROUTES.matcher(HttpMethod.GET, QUESTION_GROUPS_PATH),
+				ROUTES.matcher(HttpMethod.HEAD, QUESTION_GROUPS_PATH)))
 			.authorizeHttpRequests(routes -> routes.anyRequest().authenticated())
 			.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 			.requestCache(AbstractHttpConfigurer::disable)

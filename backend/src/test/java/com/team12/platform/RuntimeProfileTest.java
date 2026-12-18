@@ -12,6 +12,8 @@ import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.context.ConfigurableApplicationContext;
 
 import com.team12.platform.common.exception.ApiExceptionHandler;
+import com.team12.platform.question.repository.QuestionGroupRepository;
+import com.team12.platform.question.service.QuestionGroupService;
 
 class RuntimeProfileTest {
 	@ParameterizedTest
@@ -25,6 +27,8 @@ class RuntimeProfileTest {
 			assertThat(app.getBeansOfType(Flyway.class)).isEmpty();
 			assertThat(app.containsBean("springSecurityFilterChain")).isFalse();
 			assertThat(app.getBeansOfType(ApiExceptionHandler.class)).hasSize("api".equals(role) ? 1 : 0);
+			assertThat(app.getBeansOfType(QuestionGroupRepository.class)).hasSize("api".equals(role) ? 1 : 0);
+			assertThat(app.getBeansOfType(QuestionGroupService.class)).hasSize("api".equals(role) ? 1 : 0);
 			assertNoLocalAiModels(app);
 		}
 	}
@@ -66,6 +70,8 @@ class RuntimeProfileTest {
 		assertThat(app.getEnvironment().getProperty("local.server.port")).isNull();
 		assertThat(app.getBeansOfType(Flyway.class)).isEmpty();
 		assertThat(app.getBeansOfType(ApiExceptionHandler.class)).isEmpty();
+		assertThat(app.getBeansOfType(QuestionGroupRepository.class)).isEmpty();
+		assertThat(app.getBeansOfType(QuestionGroupService.class)).isEmpty();
 	}
 
 	private void assertNoLocalAiModels(ConfigurableApplicationContext app) {
