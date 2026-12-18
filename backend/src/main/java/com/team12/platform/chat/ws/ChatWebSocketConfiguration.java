@@ -8,6 +8,7 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
+import org.springframework.messaging.simp.config.ChannelRegistration;
 import org.springframework.messaging.simp.config.MessageBrokerRegistry;
 import org.springframework.scheduling.TaskScheduler;
 import org.springframework.web.socket.config.annotation.EnableWebSocketMessageBroker;
@@ -49,6 +50,11 @@ class ChatWebSocketConfiguration implements WebSocketMessageBrokerConfigurer {
 				new OriginHandshakeGuard(Set.copyOf(settings.allowedOrigins())),
 				new JwtHandshakeGuard(authenticator))
 			.setHandshakeHandler(new JwtPrincipalHandshakeHandler());
+	}
+
+	@Override
+	public void configureClientInboundChannel(ChannelRegistration registration) {
+		registration.interceptors(new ClientDestinationGuard());
 	}
 
 	@Override

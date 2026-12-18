@@ -35,6 +35,8 @@ public class ChatWebSocketSettingsTest {
 		return Stream.of(
 			Arguments.of("설정 없음", null),
 			Arguments.of("빈 목록", List.of()),
-			Arguments.of("와일드카드", List.of("https://qkok.example", "*")));
+			Arguments.of("와일드카드", List.of("https://qkok.example", "*")),
+			Arguments.of("빈 문자열", List.of("")),
+			Arguments.of("공백만", List.of("https://qkok.example", " ")));
 	}
 }

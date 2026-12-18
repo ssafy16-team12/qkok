@@ -2,10 +2,12 @@ package com.team12.platform.chat.ws;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.lang.reflect.Type;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.WebSocket;
 import java.net.http.WebSocketHandshakeException;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
@@ -19,6 +21,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.messaging.simp.stomp.StompFrameHandler;
 import org.springframework.messaging.simp.stomp.StompHeaders;
 import org.springframework.messaging.simp.stomp.StompSession;
 import org.springframework.messaging.simp.stomp.StompSessionHandlerAdapter;
@@ -91,6 +94,35 @@ class ChatWebSocketAuthenticationTest {
 	}
 
 	@Test
+	@DisplayName("클라이언트가 방송 주소로 직접 보내면 ERROR를 받고 구독자에게 배달되지 않는다")
+	void rejectsClientSendToBrokerDestination() throws Exception {
+		var client = new WebSocketStompClient(new StandardWebSocketClient());
+		var error = new CompletableFuture<String>();
+		var delivered = new CompletableFuture<Object>();
+		try {
+			StompSession session = connect(client, new StompHeaders(), new CompletableFuture<>(), error);
+			session.subscribe("/topic/events/7", new StompFrameHandler() {
+				@Override
+				public Type getPayloadType(StompHeaders headers) {
+					return byte[].class;
+				}
+
+				@Override
+				public void handleFrame(StompHeaders headers, Object payload) {
+					delivered.complete(payload);
+				}
+			});
+
+			session.send("/topic/events/7", "fake".getBytes(StandardCharsets.UTF_8));
+
+			assertThat(error.get(5, TimeUnit.SECONDS)).isNotNull();
+			assertThat(delivered).isNotDone();
+		} finally {
+			client.stop();
+		}
+	}
+
+	@Test
 	@DisplayName("쿠키가 없거나 중복, 변조, 만료면 업그레이드 전에 401")
 	void rejectsInvalidCookieWith401() {
 		String valid = JWT.valid(USER_ID);
@@ -144,6 +176,11 @@ class ChatWebSocketAuthenticationTest {
 
 	private StompSession connect(WebSocketStompClient client, StompHeaders connectHeaders,
 		CompletableFuture<StompHeaders> connected) throws Exception {
+		return connect(client, connectHeaders, connected, new CompletableFuture<>());
+	}
+
+	private StompSession connect(WebSocketStompClient client, StompHeaders connectHeaders,
+		CompletableFuture<StompHeaders> connected, CompletableFuture<String> error) throws Exception {
 		var headers = new WebSocketHttpHeaders();
 		headers.add(WebSocketHttpHeaders.COOKIE, accessCookie(JWT.valid(USER_ID)));
 		headers.setOrigin(ORIGIN);
@@ -151,6 +188,11 @@ class ChatWebSocketAuthenticationTest {
 			@Override
 			public void afterConnected(StompSession session, StompHeaders connectedHeaders) {
 				connected.complete(connectedHeaders);
+			}
+
+			@Override
+			public void handleFrame(StompHeaders headers, Object payload) {
+				error.complete(String.valueOf(headers.getFirst("message")));
 			}
 		}).get(5, TimeUnit.SECONDS);
 	}
