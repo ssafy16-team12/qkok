@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
@@ -131,11 +132,12 @@ class QuestionClassificationDatabaseTest {
 		long readyRoom = insertRoom(database);
 		addQuestion(readyRoom, "PENDING_EMBED");
 
-		assertThat(repository.findNextRunnableRoom(delayedRoom - 1)).contains(readyRoom);
+		assertThat(repository.findNextRunnableRoom(delayedRoom - 1, Set.of())).contains(readyRoom);
 
 		expire(claimed);
-		assertThat(repository.findNextRunnableRoom(delayedRoom - 1)).contains(claimedRoom);
-		assertThat(repository.findNextRunnableRoom(claimedRoom)).contains(readyRoom);
+		assertThat(repository.findNextRunnableRoom(delayedRoom - 1, Set.of())).contains(claimedRoom);
+		assertThat(repository.findNextRunnableRoom(delayedRoom - 1, Set.of(claimedRoom))).contains(readyRoom);
+		assertThat(repository.findNextRunnableRoom(claimedRoom, Set.of())).contains(readyRoom);
 	}
 
 	@Test

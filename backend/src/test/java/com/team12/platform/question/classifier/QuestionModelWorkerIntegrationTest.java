@@ -12,6 +12,7 @@ import java.util.concurrent.CountDownLatch;
 import javax.sql.DataSource;
 
 import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.DisposableBean;
@@ -31,7 +32,9 @@ import org.springframework.test.context.DynamicPropertySource;
 
 @ActiveProfiles("classifier")
 @EnabledIfEnvironmentVariable(named = "TEAM12_RUN_INFRA_TESTS", matches = "true")
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE, properties = "spring.data.redis.database=12")
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE, properties = {
+	"spring.data.redis.database=12", "qkok.classifier.ai.max-concurrent-rooms=2"
+})
 @DirtiesContext
 class QuestionModelWorkerIntegrationTest {
 	private static final String SCHEMA = "question_worker_" + UUID.randomUUID().toString().replace("-", "");
@@ -57,6 +60,11 @@ class QuestionModelWorkerIntegrationTest {
 		GMS.close();
 	}
 
+	@BeforeEach
+	void resetModel() {
+		GMS.reset();
+	}
+
 	@Test
 	void groupsCommittedRedisChatAutomaticallyWhileKeepingRedisPollingIndependent() {
 		long participant = insertUser();
@@ -74,7 +82,7 @@ class QuestionModelWorkerIntegrationTest {
 				assertThat(pendingCount(questionStream)).isEqualTo(2);
 			});
 			assertThat(GMS.requests()).isEmpty();
-			assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM questions", Integer.class)).isZero();
+			assertThat(stages(questionRoom)).isEmpty();
 
 			String text = "행사 일정 확인해 주세요";
 			saveChat(questionRoom, participant, text);
@@ -94,8 +102,10 @@ class QuestionModelWorkerIntegrationTest {
 				assertThat(jdbc.queryForList("""
 					SELECT q.stage, q.source, g.representative_text, g.asker_count
 					FROM questions q JOIN question_groups g ON g.id = q.group_id
-					""")).containsExactly(Map.of("stage", "GROUPED", "source", "LLM", "representative_text", text,
-					"asker_count", 1));
+					WHERE q.chat_room_id = ?
+					""", questionRoom))
+					.containsExactly(Map.of("stage", "GROUPED", "source", "LLM", "representative_text", text,
+						"asker_count", 1));
 				assertThat(pendingCount(questionStream)).isZero();
 			});
 			assertThat(GMS.requests()).hasSize(2);
@@ -103,6 +113,71 @@ class QuestionModelWorkerIntegrationTest {
 			releaseModel.countDown();
 			redis.delete(List.of(questionStream, unrelatedStream));
 		}
+	}
+
+	@Test
+	void runsDifferentRoomsConcurrentlyAndWaitsForCapacityWithoutDispatchingTheSameRoomTwice() {
+		long participant = insertUser();
+		long firstRoom = insertRoom(insertUser());
+		long secondRoom = insertRoom(insertUser());
+		long thirdRoom = insertRoom(insertUser());
+		String firstText = "첫 행사 일정 확인해 주세요";
+		String secondText = "둘째 행사 일정 확인해 주세요";
+		String thirdText = "셋째 행사 일정 확인해 주세요";
+		var releaseFirst = new CountDownLatch(1);
+		var releaseSecond = new CountDownLatch(1);
+		var openGate = new CountDownLatch(0);
+		var chatGates = Map.of(firstText, releaseFirst, secondText, releaseSecond);
+		GMS.pauseChatUntil(body -> chatGates.getOrDefault(
+			GmsTestServer.chatInputs(body).getFirst().path("text").stringValue(), openGate));
+
+		try {
+			saveAndPublish(firstRoom, participant, 1, firstText);
+			await().atMost(WAIT_LIMIT).untilAsserted(() -> assertThat(chatInputs()).containsExactly(firstText));
+
+			saveAndPublish(firstRoom, participant, 2, "행사 일정이 어떻게 되나요?");
+			await().atMost(WAIT_LIMIT)
+				.untilAsserted(() -> assertThat(stages(firstRoom)).containsExactly("CANDIDATE", "PENDING_EMBED"));
+			await().atMost(WAIT_LIMIT).during(Duration.ofMillis(600)).untilAsserted(() -> {
+				assertThat(GMS.requests()).hasSize(1);
+				assertThat(stages(firstRoom)).containsExactly("CANDIDATE", "PENDING_EMBED");
+			});
+
+			saveAndPublish(secondRoom, participant, 1, secondText);
+			await().atMost(WAIT_LIMIT)
+				.untilAsserted(() -> assertThat(chatInputs()).containsExactly(firstText, secondText));
+
+			saveAndPublish(thirdRoom, participant, 1, thirdText);
+			await().atMost(WAIT_LIMIT).untilAsserted(() -> assertThat(stages(thirdRoom)).containsExactly("CANDIDATE"));
+			await().atMost(WAIT_LIMIT).during(Duration.ofMillis(600))
+				.untilAsserted(() -> assertThat(chatInputs()).containsExactly(firstText, secondText));
+
+			releaseFirst.countDown();
+			await().atMost(WAIT_LIMIT).untilAsserted(() -> {
+				assertThat(chatInputs()).containsExactly(firstText, secondText, thirdText);
+				assertThat(stages(firstRoom)).containsExactly("GROUPED", "GROUPED");
+				assertThat(stages(secondRoom)).containsExactly("CANDIDATE");
+				assertThat(stages(thirdRoom)).containsExactly("GROUPED");
+			});
+
+			releaseSecond.countDown();
+			await().atMost(WAIT_LIMIT).untilAsserted(() -> assertThat(stages(secondRoom)).containsExactly("GROUPED"));
+		} finally {
+			releaseFirst.countDown();
+			releaseSecond.countDown();
+			redis.delete(List.of(streamKey(firstRoom), streamKey(secondRoom), streamKey(thirdRoom)));
+		}
+	}
+
+	private List<String> chatInputs() {
+		return GMS.requests().stream().filter(request -> request.body().has("messages"))
+			.flatMap(request -> GmsTestServer.chatInputs(request.body()).stream())
+			.map(input -> input.path("text").stringValue()).toList();
+	}
+
+	private List<String> stages(long roomId) {
+		return jdbc.queryForList("SELECT stage FROM questions WHERE chat_room_id = ? ORDER BY chat_message_id",
+			String.class, roomId);
 	}
 
 	private long insertUser() {
@@ -119,10 +194,19 @@ class QuestionModelWorkerIntegrationTest {
 	}
 
 	private void saveChat(long roomId, long user, String text) {
+		saveChat(roomId, user, 1, text);
+	}
+
+	private void saveChat(long roomId, long user, int sequence, String text) {
 		jdbc.update("""
 			INSERT INTO chat_messages (chat_room_id, chat_seq, user_id, content, client_msg_id, received_at)
-			VALUES (?, 1, ?, ?, 'message-1', clock_timestamp())
-			""", roomId, user, text);
+			VALUES (?, ?, ?, ?, ?, clock_timestamp())
+			""", roomId, sequence, user, text, "message-" + sequence);
+	}
+
+	private void saveAndPublish(long roomId, long user, int sequence, String text) {
+		saveChat(roomId, user, sequence, text);
+		redis.opsForStream().add(streamKey(roomId), Map.of("seq", Integer.toString(sequence)));
 	}
 
 	private static String streamKey(long roomId) {

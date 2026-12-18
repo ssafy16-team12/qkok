@@ -7,7 +7,10 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Function;
 
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
@@ -17,13 +20,15 @@ import tools.jackson.databind.json.JsonMapper;
 
 final class GmsTestServer implements AutoCloseable {
 	private static final JsonMapper JSON = JsonMapper.builder().build();
+	private static final CountDownLatch OPEN_GATE = new CountDownLatch(0);
 
 	private final List<Request> requests = new ArrayList<>();
+	private final ExecutorService handlers = Executors.newVirtualThreadPerTaskExecutor();
 	private final HttpServer server = startServer();
 	private volatile int chatStatus = 200;
 	private volatile boolean invalidClassification;
 	private volatile boolean invalidEmbedding;
-	private volatile CountDownLatch chatGate = new CountDownLatch(0);
+	private volatile Function<JsonNode, CountDownLatch> chatGate = ignored -> OPEN_GATE;
 
 	String baseUrl() {
 		return "http://127.0.0.1:" + server.getAddress().getPort() + "/v1";
@@ -36,6 +41,7 @@ final class GmsTestServer implements AutoCloseable {
 		chatStatus = 200;
 		invalidClassification = false;
 		invalidEmbedding = false;
+		chatGate = ignored -> OPEN_GATE;
 	}
 
 	void setChatStatus(int status) {
@@ -51,17 +57,23 @@ final class GmsTestServer implements AutoCloseable {
 	}
 
 	void pauseChatUntil(CountDownLatch gate) {
+		pauseChatUntil(ignored -> gate);
+	}
+
+	void pauseChatUntil(Function<JsonNode, CountDownLatch> gate) {
 		chatGate = gate;
 	}
 
 	@Override
 	public void close() {
 		server.stop(0);
+		handlers.shutdownNow();
 	}
 
 	private HttpServer startServer() {
 		try {
 			HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+			server.setExecutor(handlers);
 			server.createContext("/v1/chat/completions", exchange -> respond(exchange, true));
 			server.createContext("/v1/embeddings", exchange -> respond(exchange, false));
 			server.start();
@@ -84,7 +96,7 @@ final class GmsTestServer implements AutoCloseable {
 				requests.add(new Request(body, exchange.getRequestHeaders().getFirst("Authorization")));
 			}
 			if (chat) {
-				waitForChatGate();
+				waitForChatGate(body);
 			}
 			int status = chat ? chatStatus : 200;
 			JsonNode response = status == 429 ? JSON.readTree("""
@@ -97,9 +109,9 @@ final class GmsTestServer implements AutoCloseable {
 		}
 	}
 
-	private void waitForChatGate() throws IOException {
+	private void waitForChatGate(JsonNode body) throws IOException {
 		try {
-			if (!chatGate.await(12, TimeUnit.SECONDS)) {
+			if (!chatGate.apply(body).await(15, TimeUnit.SECONDS)) {
 				throw new IOException("테스트에서 판별 응답을 재개하지 않았습니다.");
 			}
 		} catch (InterruptedException exception) {
