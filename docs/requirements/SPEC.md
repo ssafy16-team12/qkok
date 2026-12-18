@@ -625,6 +625,13 @@ V2에 넣지 않은 설계다. 해당 기능 작업에서 담당 파트가 새 �
 
 - 방 잠금(advisory lock) 키는 **방 ID 하나(BIGINT)**다: `pg_advisory_xact_lock(:roomId::bigint)`. 이 서비스에서 advisory lock은 이 용도 하나만 쓴다.
 
+**Flyway V4 · GMS 임베딩과 그룹 편입**
+
+- `chat_rooms.embedding_profile`은 기본값 `oai-te3s-1536-sym-v1`으로 행사별 모델과 전처리를 고정한다.
+- `questions`에 판별 근거 `source`(`RULE` 또는 `LLM`), `embedding` VECTOR(1536), `embedding_profile`, `embedding_version`, `match_similarity`, `joined_at`을 저장한다. 임베딩 버전은 해당 질문의 내용 버전과 비교한다.
+- `question_groups.representative_question_id`는 새 묶음을 생성할 때 최초 편입 질문을 참조한다. 묶음이 이미 존재하는 V2 데이터에는 기존 대표 문구를 유지한다.
+- 위 마이그레이션 목록의 임베딩 관련 컬럼과 대표 질문 ID에 해당한다. `match_detail`과 묶음 생성 시각은 후속 작업으로 남긴다. V4는 QA-16의 V3 적용을 전제로 한다.
+
 ---
 
 ## 7. Redis 설계
@@ -945,8 +952,8 @@ V2에 넣지 않은 설계다. 해당 기능 작업에서 담당 파트가 새 �
 Stream ─XREADGROUP classifier→ [1단계 규칙 판별] ──확실히 질문──▶ PENDING_EMBED
                                              ──애매함──────▶ CANDIDATE
                                              ──버림──────▶ (저장 안 함)
-CANDIDATE ─[2단계 LLM 판별, 50건 묶음]→ PENDING_EMBED / REJECTED
-PENDING_EMBED ─[3단계 임베딩 묶음 → 방 잠금 안에서 그룹 편입]→ GROUPED / FAILED
+CANDIDATE ─[2단계 LLM 판별, 최대 5건]→ PENDING_EMBED / REJECTED
+PENDING_EMBED ─[3단계 임베딩 최대 5건 → 방 잠금 안에서 그룹 편입]→ GROUPED / FAILED
 ```
 - **규칙:** URL 제거·정규화 후 `?` 포함 → 질문(짧아도), 문장 끝 의문형 어미 → 질문, 의문사·요청 표현·그 밖 5자 이상 → LLM, 기호·자모뿐 → 버림.
 - **외부 호출은 트랜잭션 밖:** 짧게 가져오기(임대·토큰·시도 횟수 커밋) → API 호출 → 짧게 반영(토큰·버전 재확인). 방 단위로 하나씩 처리.
@@ -954,7 +961,7 @@ PENDING_EMBED ─[3단계 임베딩 묶음 → 방 잠금 안에서 그룹 편�
 - **방 잠금 계약:** 그룹 편입, 질문 최초 저장, 답변 시작·완료 및 지원이 결정될 경우 군집 편입 전 실패 후보의 수동 판정은 같은 `pg_advisory_xact_lock(방 ID)`를 먼저 잡는다. `content_version` 검증으로 수동 판정 전에 시작한 워커 결과를 거절한다(16.6).
 - **실패:** LLM 실패 3회 → "확인 안 됨" 상태로 호스트에게만 보이기 [추천] (자동 편입·알림 없음. 원문 대안: 질문으로 올림). 조회·표시는 MVP다. 개별 판정은 8.2·16.6의 추후 설계를 적용한다. 임베딩 실패 5회 → `FAILED`, 묶이지 않은 질문으로 표시 + 알람.
 - **개인정보:** 외부 전송 전 전화번호·이메일·긴 숫자열 마스킹. 닉네임·사용자 ID는 보내지 않음.
-- **모델 [미정, 평가로]:** 임베딩 후보 OpenAI text-embedding-3-small, gemini-embedding-001, Upstage Solar Embedding 2. LLM 후보 GPT-6 Luna, Gemini 2.5 Flash-Lite. 행사당 비용 약 $0.1 미만 [가정].
+- **초기 모델:** SSAFY GMS의 `gpt-4o-mini`로 질문 후보를 판별하고 `text-embedding-3-small`로 1,536차원 벡터를 생성한다. 각 호출은 최대 5건이며 대기 항목이 더 적어도 처리한다. 질문 묶음 편입 p95 5초 이하 목표는 유지한다. 모델 선정 근거와 측정 범위는 [GMS 질문 판별·임베딩 설계](../design/qa-76-gms-question-models.md)를 참고한다.
 
 ### 9.8 답변과 알림 [확정]
 - "답변 시작": 방 잠금 안에서 `answer_sessions` 생성 → 그룹 `ANSWERING` → 유효 질문 작성자 전원 `notifications` INSERT → 커밋 → Web Push 대상.
@@ -1081,7 +1088,7 @@ PENDING_EMBED ─[3단계 임베딩 묶음 → 방 잠금 안에서 그룹 편�
 
 | 분류 | 항목 | 추천 |
 | --- | --- | --- |
-| 다음 회의 (AI) | 임베딩 모델, LLM 모델, 기준값(τ, τ_rep, δ), 평가 데이터 출처·라벨링 담당, 외부 전송 데이터 정책 | 규칙 + Spring AI/외부 API. 원문 후보를 같은 평가 데이터로 비교, 편입 정밀도 ≥ 95% |
+| AI 품질·성능 평가 | 기준값(τ, τ_rep, δ), 평가 데이터 출처·라벨링 담당, 외부 전송 데이터 정책, 목표 부하에서 p95·GMS 할당량 | 규칙 + Spring AI/외부 API. 원문 후보를 같은 평가 데이터로 비교, 편입 정밀도 ≥ 95% |
 | 질문 분류 세부 | 임대 세대 번호, 2등 그룹 계산, 상태 전이, 최초 저장의 방 잠금, LLM 실패 처리·수동 확인/판정과 편집·제외 경계, 질문자 수 재계산 비용, 편입 시각. 분류기 한 프로세스 및 LLM 실패 후보 호스트에게만 표시 | 반영 후 남은 세부는 구현 테스트 목록으로 |
 | 랜덤 추첨 | 16.4의 워터마크 비교·경계 예외, 대기 알람의 운영값 및 장기 지연 대응 | Persister 커서 기준. 저장 완료까지 대기 |
 | JWT | MVP 인증의 기간·보관·전달·폐기·WS·CSRF 세부. 재발급은 추후 구현 | Rotation과 재발급 수단은 후속 범위 |
@@ -1484,19 +1491,22 @@ SELECT generation FROM classifier_room_lease WHERE chat_room_id = :r AND stage =
 - 입력 오류(400)는 묶음을 반으로 나눠 다시 보내 원인 행만 실패 처리한다.
 - 외부 호출 제한 시간: LLM 20초, 임베딩 10초. 모두 작업 임대(30초)보다 짧다.
 
-**AI 기본 프로필 (구현 시작용 초기값, [가정] — 다음 "AI 사용" 회의와 7장 평가로 확정)**
+**GMS 초기 프로필 (유사도 기준값은 7장 평가 후 조정)**
 | 항목 | 초기값 |
 | --- | --- |
 | `embedding_profile` 이름 | `oai-te3s-1536-sym-v1` |
 | 임베딩 모델 / 차원 | OpenAI `text-embedding-3-small` / 1536 (DDL `vector(1536)`) |
 | 전처리 | NFKC 정규화 → URL 제거 → 같은 자모 3번 이상 반복은 1번으로(ㅋㅋㅋ→ㅋ) → 개인정보 마스킹(전화번호·이메일·6자리 이상 숫자) → 앞뒤 공백 제거 |
 | 기준값 | τ = 0.80, τ_rep = 0.70, δ = 0.03 |
-| LLM 판별 모델 | 저가 모델 1종 (후보: GPT-6 Luna, Gemini 2.5 Flash-Lite) |
-| LLM 요청 | 시스템: "다음은 라이브 방송 채팅이다. 각 항목이 호스트에게 답을 바라는 질문이나 요청이면 true, 감탄·인사·응원·시청자끼리의 대화면 false." 사용자: `[{"id": 1, "text": "..."}, ...]` (최대 50건) |
+| LLM 판별 모델 | OpenAI `gpt-4o-mini` |
+| LLM 요청 | 시스템: "다음은 라이브 방송 채팅이다. 각 항목이 호스트에게 답을 바라는 질문이나 요청이면 true, 감탄·인사·응원·시청자끼리의 대화면 false." 사용자: `[{"id": 1, "text": "..."}, ...]` (최대 5건). 입력 건수와 1부터 시작하는 ID를 각각 한 번 반환하라고 지시 |
 | LLM 응답 (구조화 출력) | `{"results": [{"id": 1, "isQuestion": true}, ...]}`. 개수·id가 요청과 다르면 그 묶음 전체를 실패로 처리 |
-| 로컬·테스트 | `local` 프로필에서 가짜 구현 (규칙만, 해시 기반 고정 벡터) |
+| 임베딩 요청·검증 | 최대 5건. 0부터 시작하는 입력 위치마다 결과 1개, 유한한 1,536차원 값과 영벡터 여부를 검증 |
+| 로컬·테스트 | `local` 프로필에서 가짜 구현 (규칙만, 해시 기반 고정 벡터). GMS 연동 통합 테스트에는 테스트용 HTTP 서버와 pgvector PostgreSQL 사용 |
 
-**3단계 그룹 편입 (반영 트랜잭션 안, `chat_seq` 순서로 한 건씩)**
+**3단계 그룹 편입 (반영 트랜잭션 안에서 한 건씩)**
+
+QA-16의 선점 순서(질문 ID)를 사용한다. 저장된 채팅의 최초 등록은 소비자가 정상 순번대로 처리하며, Redis 재전달 시 채팅 순번과 최초 편입 순서의 관계는 소비자 통합 시 검증한다. 묶음의 대표 질문은 최초로 편입된 질문이다.
 ```sql
 -- best two groups by their closest member
 SELECT q.group_id, max(1 - (q.embedding <=> :e)) AS best
@@ -1520,10 +1530,10 @@ representative has no fresh vector      → create a new group (precision first)
 join best group  if best >= τ  and repSim >= τ_rep  and (second is none or best - second >= δ)
 else             create a new group (representative = this question, representative_text = its text)
 -- ANSWERED groups are outside the eligible set; a repeated question with no eligible match opens a new group
-set stage = GROUPED, group_id, joined_at = now(), embedding_version = content_version, match_similarity, match_detail
+set stage = GROUPED, group_id, joined_at = now(), embedding_version = content_version, match_similarity
 if joined group is ANSWERING → retain ANSWERING in the member's question view
 phase 2 only: same-session ANSWER_STARTED for a late join (ON CONFLICT DO NOTHING)
-at the end of the batch: recompute asker_count once per affected group
+recompute asker_count for the affected group in the same transaction
 ```
 
 ### 16.9 푸시 발송기 (워커)
@@ -1624,7 +1634,7 @@ then (worker, every 10s):
 | `persister.txTimeout` → 대기 → Spring 종료 단계 → Docker 유예 | 5초 < 20초 < 25초 < 30초 | 종료 순서 |
 | `stream.trimInterval` | 10초 | 16.11 |
 | `random.drawWaitMax` | 30초 | 16.4 |
-| `classifier.llmBatch`, `classifier.embedBatch` | 50건, 100건 | 16.8 |
+| LLM·임베딩 외부 호출 최대 묶음 | 각 5건 | 16.8 |
 | `classifier.llmMaxAttempts`, `classifier.embedMaxAttempts` | 3회, 5회 | 16.8 |
 | `classifier.workLease` | 30초 | 16.8 |
 | `classifier.pelClaimIdle`, `classifier.pelMaxDeliveries` | 30초, 20회 | 16.8 |
@@ -1724,7 +1734,7 @@ DELETE FROM chat_messages WHERE chat_room_id = :r;
 | JWT 설정 | 서명·검증 및 갱신·폐기 관련 설정 이름·주입 방식 [미정] |
 | `COUPON_STORAGE_ENABLED`, `S3_BUCKET`, `AWS_REGION` | 쿠폰 이미지 저장소(API 역할). 운영 권한은 IAM 역할(기본 자격 증명 체인), 액세스 키 없음. 서명 URL 만료는 `qkok.coupon-storage.presign-ttl`(기본 60초) |
 | `S3_ENDPOINT`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_CREATE_BUCKET` | 로컬·CI MinIO 전용. 운영에서는 설정하지 않는다 |
-| `LLM_API_KEY`, `EMBEDDING_API_KEY`, `EMBEDDING_PROFILE` | 외부 AI |
+| `GMS_ENABLED`, `GMS_KEY` | `classifier`에서 GMS 호출 활성화(기본 `false`) 및 인증. 임베딩 프로필은 `chat_rooms.embedding_profile`에 저장 |
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | 웹 푸시 |
 - 비밀값은 AWS SSM Parameter Store 또는 Secrets Manager에 두고 시작 때 주입한다. 저장소와 이미지에 넣지 않는다.
 
