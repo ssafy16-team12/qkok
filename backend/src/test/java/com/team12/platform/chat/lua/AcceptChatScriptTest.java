@@ -21,6 +21,10 @@ import org.springframework.data.domain.Range;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+
+import com.team12.platform.chat.ws.TestJwt;
 
 @ActiveProfiles("chat")
 @EnabledIfEnvironmentVariable(named = "TEAM12_RUN_INFRA_TESTS", matches = "true")
@@ -28,6 +32,7 @@ import org.springframework.test.context.ActiveProfiles;
 class AcceptChatScriptTest {
 
 	private static final long ROOM_ID = 9_000_000_001L;
+	private static final TestJwt JWT = TestJwt.create();
 	private static final long USER_ID = 42L;
 	private static final String NICKNAME = "철수";
 	private static final String TEXT = "안녕하세요";
@@ -38,6 +43,12 @@ class AcceptChatScriptTest {
 	@Autowired
 	@SuppressWarnings("rawtypes")
 	private RedisScript<List> acceptChatScript;
+
+	@DynamicPropertySource
+	static void chatSettings(DynamicPropertyRegistry registry) {
+		JWT.properties().forEach((name, value) -> registry.add(name, () -> value));
+		registry.add("qkok.chat.allowed-origins", () -> "https://qkok.example");
+	}
 
 	@BeforeEach
 	void deleteRoomKeys() {

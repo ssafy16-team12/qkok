@@ -1,0 +1,174 @@
+{
+  "questions": [
+    {
+      "id": "c01",
+      "isQuestion": true
+    },
+    {
+      "id": "c02",
+      "isQuestion": true
+    },
+    {
+      "id": "c03",
+      "isQuestion": true
+    },
+    {
+      "id": "c04",
+      "isQuestion": true
+    },
+    {
+      "id": "c05",
+      "isQuestion": true
+    },
+    {
+      "id": "c06",
+      "isQuestion": true
+    },
+    {
+      "id": "c07",
+      "isQuestion": true
+    },
+    {
+      "id": "c08",
+      "isQuestion": true
+    },
+    {
+      "id": "c09",
+      "isQuestion": true
+    },
+    {
+      "id": "c10",
+      "isQuestion": true
+    },
+    {
+      "id": "c11",
+      "isQuestion": true
+    },
+    {
+      "id": "c12",
+      "isQuestion": true
+    },
+    {
+      "id": "c13",
+      "isQuestion": true
+    },
+    {
+      "id": "c14",
+      "isQuestion": true
+    },
+    {
+      "id": "c15",
+      "isQuestion": false
+    },
+    {
+      "id": "c16",
+      "isQuestion": true
+    },
+    {
+      "id": "c17",
+      "isQuestion": false
+    },
+    {
+      "id": "c18",
+      "isQuestion": false
+    },
+    {
+      "id": "c19",
+      "isQuestion": false
+    },
+    {
+      "id": "c20",
+      "isQuestion": false
+    },
+    {
+      "id": "c21",
+      "isQuestion": false
+    },
+    {
+      "id": "c22",
+      "isQuestion": false
+    },
+    {
+      "id": "c23",
+      "isQuestion": true
+    },
+    {
+      "id": "c24",
+      "isQuestion": false
+    },
+    {
+      "id": "c25",
+      "isQuestion": false
+    },
+    {
+      "id": "c26",
+      "isQuestion": false
+    },
+    {
+      "id": "c27",
+      "isQuestion": false
+    },
+    {
+      "id": "c28",
+      "isQuestion": false
+    },
+    {
+      "id": "c29",
+      "isQuestion": true
+    },
+    {
+      "id": "c30",
+      "isQuestion": false
+    }
+  ],
+  "placements": [
+    {
+      "id": "g01",
+      "attachTo": "c01"
+    },
+    {
+      "id": "g02",
+      "attachTo": "c01"
+    },
+    {
+      "id": "g03",
+      "attachTo": "c04"
+    },
+    {
+      "id": "g04",
+      "attachTo": "c06"
+    },
+    {
+      "id": "g05",
+      "attachTo": "c10"
+    },
+    {
+      "id": "g06",
+      "attachTo": null
+    },
+    {
+      "id": "g07",
+      "attachTo": null
+    },
+    {
+      "id": "g08",
+      "attachTo": null
+    },
+    {
+      "id": "g09",
+      "attachTo": null
+    },
+    {
+      "id": "g10",
+      "attachTo": null
+    },
+    {
+      "id": "g11",
+      "attachTo": null
+    },
+    {
+      "id": "g12",
+      "attachTo": null
+    }
+  ]
+}

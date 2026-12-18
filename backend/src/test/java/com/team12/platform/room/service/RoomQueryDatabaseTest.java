@@ -20,11 +20,14 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
+import com.team12.platform.chat.ws.TestJwt;
+
 @ActiveProfiles("chat")
 @EnabledIfEnvironmentVariable(named = "TEAM12_RUN_INFRA_TESTS", matches = "true")
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE, properties = "FLYWAY_ENABLED=false")
 class RoomQueryDatabaseTest {
 	private static final String SCHEMA = "room_query_" + UUID.randomUUID().toString().replace("-", "");
+	private static final TestJwt JWT = TestJwt.create();
 
 	@Autowired
 	private RoomQueryService rooms;
@@ -35,6 +38,8 @@ class RoomQueryDatabaseTest {
 	@DynamicPropertySource
 	static void configureSchema(DynamicPropertyRegistry registry) {
 		registry.add("spring.datasource.hikari.schema", () -> SCHEMA);
+		JWT.properties().forEach((name, value) -> registry.add(name, () -> value));
+		registry.add("qkok.chat.allowed-origins", () -> "https://qkok.example");
 	}
 
 	@BeforeAll

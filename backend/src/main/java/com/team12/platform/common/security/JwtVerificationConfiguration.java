@@ -8,6 +8,7 @@ import java.time.Duration;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.ConfigurationProperties;
@@ -17,6 +18,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
 import org.springframework.core.io.Resource;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.security.oauth2.core.OAuth2TokenValidatorResult;
 import org.springframework.security.oauth2.jwt.JwtClaimNames;
 import org.springframework.security.oauth2.jwt.MappedJwtClaimSetConverter;
@@ -43,8 +45,15 @@ import com.nimbusds.jwt.proc.DefaultJWTProcessor;
 @EnableConfigurationProperties(JwtVerificationConfiguration.Settings.class)
 class JwtVerificationConfiguration {
 	@Bean
-	JwtCookieAuthenticator jwtCookieAuthenticator(Settings settings) {
-		return new JwtCookieAuthenticator(new JwtVerifier(decoder(settings.publicKeys()), settings, Clock.systemUTC()));
+	JwtCookieAuthenticator jwtCookieAuthenticator(Settings settings, Optional<JwtRevocations> revocations) {
+		var verifier = new JwtVerifier(decoder(settings.publicKeys()), settings, Clock.systemUTC());
+		return new JwtCookieAuthenticator(verifier, revocations);
+	}
+
+	@Bean
+	@ConditionalOnProperty(prefix = "qkok.auth.jwt", name = "revocation-enabled", havingValue = "true")
+	JwtRevocations jwtRevocations(StringRedisTemplate redis) {
+		return new JwtRevocations(redis, Clock.systemUTC());
 	}
 
 	static NimbusJwtDecoder decoder(Resource publicKeys) {
@@ -82,7 +91,7 @@ class JwtVerificationConfiguration {
 		return decoder;
 	}
 
-	private static Map<String, RSAPublicKey> loadPublicKeys(Resource resource) {
+	static Map<String, RSAPublicKey> loadPublicKeys(Resource resource) {
 		Map<String, RSAPublicKey> keys = new HashMap<>();
 		try (var input = resource.getInputStream()) {
 			for (var jwk : JWKSet.load(input).getKeys()) {

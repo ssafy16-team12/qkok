@@ -59,8 +59,18 @@ export S3_ACCESS_KEY='MINIO_ROOT_USER 값' S3_SECRET_KEY='MINIO_ROOT_PASSWORD �
 | 백엔드 역할 | `SPRING_PROFILES_ACTIVE` | 추가 환경 변수 |
 | --- | --- | --- |
 | API | `api,local` | 로컬 마이그레이션 담당 API 한 곳에만 `FLYWAY_ENABLED=true` |
-| Chat | `chat,local` | API와 함께 기동할 경우 `SERVER_PORT=8081` |
+| Chat | `chat,local` | API와 함께 기동할 경우 `SERVER_PORT=8081`. 아래 Chat 필수 설정 |
 | Worker | `persister,classifier,push,local` | `SPRING_MAIN_WEB_APPLICATION_TYPE=none` |
+
+Chat 역할은 WebSocket 연결을 JWT 쿠키로 인증하므로 아래 설정 없이는 시작하지 않습니다. JWT 값은 로그인을 발급하는 API와 같아야 하고, 공개 JWKS는 API 발급 키와 짝인 공개키만 담은 파일입니다.
+
+| 환경 변수 | 예시 | 의미 |
+| --- | --- | --- |
+| `QKOK_AUTH_JWT_ENABLED` | `true` | JWT 검증 활성화 |
+| `QKOK_AUTH_JWT_ISSUER`, `QKOK_AUTH_JWT_AUDIENCE` | API와 같은 값 | 발급자와 대상 |
+| `QKOK_AUTH_JWT_MAX_LIFETIME` | `15m` | 토큰 최대 수명. API와 같은 값 |
+| `QKOK_AUTH_JWT_PUBLIC_KEYS` | `file:/절대경로/jwks.json` | API 발급 키의 공개 JWKS 위치 |
+| `QKOK_CHAT_ALLOWED_ORIGINS` | `http://localhost:5173` | 화면을 여는 출처. 여러 개면 쉼표로 구분. 비우거나 `*`이면 시작하지 않음 |
 
 `backend/`에서 `./gradlew build`로 Checkstyle과 테스트를 실행합니다. `frontend/`에서 `npm run lint`, `npm run format:check`, `npm test`, `npm run build`를 실행합니다. Jib의 `jibDockerBuild`는 로컬 Docker에 `team12-platform:local` 이미지를 만듭니다. Docker 엔진 없이 이미지 파일만 만들려면 `jibBuildTar`를 실행합니다.
 
