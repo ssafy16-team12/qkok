@@ -733,11 +733,11 @@ V2에 넣지 않은 설계다. 해당 기능 작업에서 담당 파트가 새 �
 | --- | --- | --- | --- |
 | POST /api/events | 로그인 | `{title}` | `201 Created`, `{id, joinCode}`; `joinUrl`은 [추후 구현 ROOM-09]. `SCHEDULED` 상태의 행사와 호스트의 입장 기록을 같은 PostgreSQL 트랜잭션에서 생성한다. Redis 분류 그룹의 초기화 책임과 실행 시점은 QA-12와 연동해 확정한다. [ROOM-01 상세 설계](../design/room-01-event-creation.md) |
 | GET /api/events/by-code/{joinCode} | 누구나 | — | `{id, title, status}` (입장 화면용) |
-| GET /api/events/{id} | 기존 참여자 | — | `200 OK`, `{id, title, status, myRole}`. 새로고침 뒤 상태·역할을 복원한다. 미입장 사용자는 `403 NOT_JOINED`. 활성 경품 응답은 ROOM-06 후속 연동에서 추가한다. |
+| GET /api/events/{id} | 기존 참여자 | — | `200 OK`, `{id, title, status, myRole}`. 입장 기록이 있으면 행사 종료 후에도 상태·역할을 조회할 수 있다. 미입장 사용자는 `403 NOT_JOINED`. 활성 경품 응답은 ROOM-06 후속 연동에서 추가한다. |
 | **[추후 구현 ROOM-07]** PATCH /api/events/{id} | 호스트 | `{title}` | |
 | POST /api/events/{id}/start | 호스트 | — | `SCHEDULED → LIVE`. 멱등 |
 | POST /api/events/{id}/end | 호스트 | — | Redis 신규 채팅 접수를 차단하고 경계를 기록. DB `LIVE → ENDED` 및 준비·진행 경품 종료. 확정 당첨·배정·알림은 보존하며 `CLOSED` 랜덤은 계속 추첨. 16.11의 정리 순서 적용, 멱등 |
-| POST /api/events/{id}/join | 로그인 | — | `200 OK`, `{id, title, status, myRole}`. 새 참여자는 `SCHEDULED`·`LIVE`에 입장할 수 있으며 `ENDED`에서는 `409 INVALID_STATE`. 기존 참여자는 모든 상태에서 재방문할 수 있다. |
+| POST /api/events/{id}/join | 로그인 | — | `200 OK`, `{id, title, status, myRole}`. 입장 기록은 `SCHEDULED`·`LIVE`에서만 생성한다. `ENDED`에서 입장 기록이 없는 사용자는 `409 INVALID_STATE`를 받고, 입장 기록이 있는 사용자는 기존 기록을 유지하며 행사 상태와 본인 역할을 받는다. |
 | **[추후 구현 CHAT-04·CHAT-14]** GET /api/events/{id}/messages | 해당 행사 호스트·참여자 | 과거로: `?before={seq}&limit=50` / 앞으로: `?afterSeq={seq}&limit=100` | 둘 다 `seq` 오름차순 `{items:[{seq, userId, nickname, text, acceptedAt}], nextBefore, nextAfter}`. 아무 커서도 없으면 최신 50건. 재접속 때 `afterSeq`로 끝까지 이어 받는다 |
 
 **질문 (호스트 화면)**
