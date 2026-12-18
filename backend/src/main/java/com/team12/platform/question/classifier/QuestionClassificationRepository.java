@@ -2,7 +2,6 @@ package com.team12.platform.question.classifier;
 
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import java.util.function.BiFunction;
 
@@ -32,26 +31,37 @@ public class QuestionClassificationRepository {
 	private final JdbcClient jdbc;
 	private final AiRetryPolicy retryPolicy = new AiRetryPolicy();
 
-	Optional<Long> findNextRunnableRoom(long afterRoomId, Set<Long> runningRooms) {
+	// 실행 중인 작업이 가장 적은 행사부터, 같은 수라면 직전 행사 다음부터 순환합니다.
+	Optional<NextWork> findNextRunnableRoom(long afterRoomId, List<Long> runningRooms) {
 		return jdbc.sql("""
-			SELECT q.chat_room_id
-			FROM questions q
-			WHERE q.chat_room_id > :afterRoomId AND q.stage IN ('CANDIDATE', 'PENDING_EMBED')
-				AND q.chat_room_id <> ALL (:runningRooms)
-				AND q.status <> :excluded
+			WITH running AS (
+				SELECT room_id, count(*) AS slots FROM unnest(:runningRooms) AS r(room_id) GROUP BY room_id
+			)
+			SELECT q.chat_room_id, q.stage, q.stage = 'PENDING_EMBED' AND q.embedding_version = q.content_version
+				AND q.embedding_profile = :profile AS buffered
+			FROM questions q LEFT JOIN running r ON r.room_id = q.chat_room_id
+			WHERE q.stage IN ('CANDIDATE', 'PENDING_EMBED') AND q.status <> :excluded
 				AND (q.lease_until IS NULL OR q.lease_until <= statement_timestamp())
 				AND (q.next_attempt_at <= statement_timestamp() OR q.lease_until IS NOT NULL)
-				AND NOT EXISTS (
-					SELECT 1 FROM questions active
-					WHERE active.chat_room_id = q.chat_room_id AND active.stage = q.stage
-						AND active.lease_until > statement_timestamp()
-				)
-			ORDER BY q.chat_room_id
+				AND (q.stage = 'CANDIDATE' OR q.embedding_version IS DISTINCT FROM q.content_version
+					OR q.embedding_profile IS DISTINCT FROM :profile OR NOT EXISTS (
+					SELECT 1 FROM questions earlier
+					WHERE earlier.chat_room_id = q.chat_room_id AND earlier.id < q.id
+						AND earlier.stage IN ('CANDIDATE', 'PENDING_EMBED') AND earlier.status <> :excluded
+						AND earlier.next_attempt_at <= statement_timestamp()
+				))
+			ORDER BY COALESCE(r.slots, 0), q.chat_room_id <= :afterRoomId, q.chat_room_id, q.id
 			LIMIT 1
 			""")
+			.param("profile", GmsQuestionModels.EMBEDDING_PROFILE)
 			.param("afterRoomId", afterRoomId).param("excluded", EXCLUDED_STATUS)
 			.param("runningRooms", new SqlArrayValue("bigint", runningRooms.toArray()))
-			.query(Long.class).optional();
+			.query((row, index) -> new NextWork(row.getLong("chat_room_id"),
+				"CANDIDATE".equals(row.getString("stage")) ? Stage.LLM : Stage.EMBEDDING, row.getBoolean("buffered")))
+			.optional();
+	}
+
+	record NextWork(long roomId, Stage stage, boolean buffered) {
 	}
 
 	@Transactional(propagation = Propagation.REQUIRES_NEW, isolation = Isolation.READ_COMMITTED)
@@ -60,9 +70,10 @@ public class QuestionClassificationRepository {
 			throw new IllegalArgumentException("분류 묶음 크기는 1 이상이어야 합니다.");
 		}
 		String questionStage = questionStage(stage);
+		// 배정 스레드가 한 행사 잠금을 기다리느라 다른 행사까지 멈추지 않게 합니다.
 		boolean locked = jdbc.sql("SELECT pg_try_advisory_xact_lock(:roomId)")
 			.param("roomId", roomId).query(Boolean.class).single();
-		if (!locked || hasActiveClaim(roomId, questionStage)) {
+		if (!locked) {
 			return Optional.empty();
 		}
 
@@ -76,6 +87,8 @@ public class QuestionClassificationRepository {
 					AND next_attempt_at <= clock_timestamp()
 					AND (lease_until IS NULL OR lease_until <= clock_timestamp())
 					AND attempts < :maxAttempts
+					AND (stage = 'CANDIDATE' OR embedding_version IS DISTINCT FROM content_version
+						OR embedding_profile IS DISTINCT FROM :profile)
 				ORDER BY id
 				LIMIT :maximum
 			), selected AS (
@@ -91,6 +104,7 @@ public class QuestionClassificationRepository {
 			)
 			SELECT id, content_version, attempts FROM claimed ORDER BY id
 			""")
+			.param("profile", GmsQuestionModels.EMBEDDING_PROFILE)
 			.param("roomId", roomId).param("stage", questionStage).param("maximum", maximumBatchSize)
 			.param("excluded", EXCLUDED_STATUS).param("maxAttempts", stage.maxAttempts())
 			.param("token", token).param("leaseSeconds", LEASE_SECONDS)
@@ -100,15 +114,13 @@ public class QuestionClassificationRepository {
 		return questions.isEmpty() ? Optional.empty() : Optional.of(new ClaimedBatch(roomId, stage, token, questions));
 	}
 
-	private boolean hasActiveClaim(long roomId, String stage) {
-		return jdbc.sql("""
-			SELECT EXISTS (
-				SELECT 1 FROM questions
-				WHERE chat_room_id = :roomId AND stage = :stage AND lease_until > clock_timestamp()
-			)
-			""")
-			.param("roomId", roomId).param("stage", stage)
-			.query(Boolean.class).single();
+	@Transactional(propagation = Propagation.REQUIRES_NEW)
+	public void releaseUnstarted(ClaimedBatch batch) {
+		jdbc.sql("""
+			UPDATE questions SET claim_token = NULL, lease_until = NULL, attempts = attempts - 1
+			WHERE chat_room_id = :roomId AND stage = :stage AND claim_token = :token
+			""").param("roomId", batch.roomId()).param("stage", questionStage(batch.stage()))
+			.param("token", batch.token()).update();
 	}
 
 	private void closeExhaustedClaims(long roomId, Stage stage, String questionStage) {
@@ -205,7 +217,7 @@ public class QuestionClassificationRepository {
 	private static void checkSuccessStage(Stage stage, SuccessStage next) {
 		boolean valid = switch (stage) {
 			case LLM -> next == SuccessStage.PENDING_EMBED || next == SuccessStage.REJECTED;
-			case EMBEDDING -> next == SuccessStage.GROUPED;
+			case EMBEDDING -> next == SuccessStage.PENDING_EMBED;
 		};
 		if (!valid) {
 			throw new IllegalArgumentException("처리 단계에 맞지 않는 분류 결과입니다.");
@@ -221,8 +233,7 @@ public class QuestionClassificationRepository {
 
 	public enum SuccessStage {
 		PENDING_EMBED,
-		REJECTED,
-		GROUPED
+		REJECTED
 	}
 
 	public record ClaimedBatch(long roomId, Stage stage, UUID token, List<ClaimedQuestion> questions) {
