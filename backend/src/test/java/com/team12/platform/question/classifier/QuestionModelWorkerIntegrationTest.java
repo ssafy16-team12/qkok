@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -32,9 +33,7 @@ import org.springframework.test.context.DynamicPropertySource;
 
 @ActiveProfiles("classifier")
 @EnabledIfEnvironmentVariable(named = "TEAM12_RUN_INFRA_TESTS", matches = "true")
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE, properties = {
-	"spring.data.redis.database=12", "qkok.classifier.ai.max-concurrent-rooms=2"
-})
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE, properties = "spring.data.redis.database=12")
 @DirtiesContext
 class QuestionModelWorkerIntegrationTest {
 	private static final String SCHEMA = "question_worker_" + UUID.randomUUID().toString().replace("-", "");
@@ -116,56 +115,100 @@ class QuestionModelWorkerIntegrationTest {
 	}
 
 	@Test
-	void runsDifferentRoomsConcurrentlyAndWaitsForCapacityWithoutDispatchingTheSameRoomTwice() {
+	void runsFourRoomsByDefaultAndStartsTheFifthWhenOneFinishes() {
 		long participant = insertUser();
-		long firstRoom = insertRoom(insertUser());
-		long secondRoom = insertRoom(insertUser());
-		long thirdRoom = insertRoom(insertUser());
-		String firstText = "첫 행사 일정 확인해 주세요";
-		String secondText = "둘째 행사 일정 확인해 주세요";
-		String thirdText = "셋째 행사 일정 확인해 주세요";
+		long host = insertUser();
+		var rooms = List.of(insertRoom(host), insertRoom(host), insertRoom(host), insertRoom(host), insertRoom(host));
+		var texts = List.of("첫 행사 일정 확인해 주세요", "둘째 행사 일정 확인해 주세요", "셋째 행사 일정 확인해 주세요",
+			"넷째 행사 일정 확인해 주세요", "다섯째 행사 일정 확인해 주세요");
 		var releaseFirst = new CountDownLatch(1);
-		var releaseSecond = new CountDownLatch(1);
+		var releaseOthers = new CountDownLatch(1);
 		var openGate = new CountDownLatch(0);
-		var chatGates = Map.of(firstText, releaseFirst, secondText, releaseSecond);
+		var chatGates = Map.of(texts.getFirst(), releaseFirst, texts.getLast(), openGate);
 		GMS.pauseChatUntil(body -> chatGates.getOrDefault(
-			GmsTestServer.chatInputs(body).getFirst().path("text").stringValue(), openGate));
+			GmsTestServer.chatInputs(body).getFirst().path("text").stringValue(), releaseOthers));
 
 		try {
-			saveAndPublish(firstRoom, participant, 1, firstText);
-			await().atMost(WAIT_LIMIT).untilAsserted(() -> assertThat(chatInputs()).containsExactly(firstText));
-
-			saveAndPublish(firstRoom, participant, 2, "행사 일정이 어떻게 되나요?");
+			for (int index = 0; index < 4; index++) {
+				saveAndPublish(rooms.get(index), participant, 1, texts.get(index));
+			}
 			await().atMost(WAIT_LIMIT)
-				.untilAsserted(() -> assertThat(stages(firstRoom)).containsExactly("CANDIDATE", "PENDING_EMBED"));
-			await().atMost(WAIT_LIMIT).during(Duration.ofMillis(600)).untilAsserted(() -> {
-				assertThat(GMS.requests()).hasSize(1);
-				assertThat(stages(firstRoom)).containsExactly("CANDIDATE", "PENDING_EMBED");
-			});
+				.untilAsserted(() -> assertThat(chatInputs()).containsExactlyInAnyOrderElementsOf(texts.subList(0, 4)));
 
-			saveAndPublish(secondRoom, participant, 1, secondText);
+			saveAndPublish(rooms.getLast(), participant, 1, texts.getLast());
 			await().atMost(WAIT_LIMIT)
-				.untilAsserted(() -> assertThat(chatInputs()).containsExactly(firstText, secondText));
-
-			saveAndPublish(thirdRoom, participant, 1, thirdText);
-			await().atMost(WAIT_LIMIT).untilAsserted(() -> assertThat(stages(thirdRoom)).containsExactly("CANDIDATE"));
+				.untilAsserted(() -> assertThat(stages(rooms.getLast())).containsExactly("CANDIDATE"));
 			await().atMost(WAIT_LIMIT).during(Duration.ofMillis(600))
-				.untilAsserted(() -> assertThat(chatInputs()).containsExactly(firstText, secondText));
+				.untilAsserted(() -> assertThat(chatInputs()).hasSize(4));
 
 			releaseFirst.countDown();
 			await().atMost(WAIT_LIMIT).untilAsserted(() -> {
-				assertThat(chatInputs()).containsExactly(firstText, secondText, thirdText);
-				assertThat(stages(firstRoom)).containsExactly("GROUPED", "GROUPED");
-				assertThat(stages(secondRoom)).containsExactly("CANDIDATE");
-				assertThat(stages(thirdRoom)).containsExactly("GROUPED");
+				assertThat(chatInputs()).containsExactlyInAnyOrderElementsOf(texts);
+				assertThat(stages(rooms.getFirst())).containsExactly("GROUPED");
+				assertThat(stages(rooms.getLast())).containsExactly("GROUPED");
+				for (long room : rooms.subList(1, 4)) {
+					assertThat(stages(room)).containsExactly("CANDIDATE");
+				}
 			});
 
-			releaseSecond.countDown();
-			await().atMost(WAIT_LIMIT).untilAsserted(() -> assertThat(stages(secondRoom)).containsExactly("GROUPED"));
+			releaseOthers.countDown();
+			await().atMost(WAIT_LIMIT).untilAsserted(() -> {
+				for (long room : rooms) {
+					assertThat(stages(room)).containsExactly("GROUPED");
+				}
+			});
 		} finally {
 			releaseFirst.countDown();
-			releaseSecond.countDown();
-			redis.delete(List.of(streamKey(firstRoom), streamKey(secondRoom), streamKey(thirdRoom)));
+			releaseOthers.countDown();
+			redis.delete(rooms.stream().map(QuestionModelWorkerIntegrationTest::streamKey).toList());
+		}
+	}
+
+	@Test
+	void drainsOneBusyRoomInBatchesWithoutDuplicatingQuestionsOrRunningAnotherStageInParallel() {
+		long room = insertRoom(insertUser());
+		long participant = insertUser();
+		var texts = new ArrayList<String>();
+		var release = new CountDownLatch(1);
+		GMS.pauseChatUntil(release);
+		try {
+			for (int sequence = 1; sequence <= 20; sequence++) {
+				String text = "행사 일정 확인해 주세요 " + sequence;
+				texts.add(text);
+				saveAndPublish(room, participant, sequence, text);
+			}
+			saveAndPublish(room, participant, 21, "행사 일정이 어떻게 되나요?");
+			publish(streamKey(room));
+			await().atMost(WAIT_LIMIT).untilAsserted(() -> {
+				assertThat(stages(room)).hasSize(21).endsWith("PENDING_EMBED");
+				assertThat(pendingCount(streamKey(room))).isZero();
+				assertThat(GMS.requests()).hasSize(1);
+			});
+			await().atMost(WAIT_LIMIT).during(Duration.ofMillis(600))
+				.untilAsserted(() -> assertThat(GMS.requests()).hasSize(1));
+
+			release.countDown();
+			await().atMost(WAIT_LIMIT)
+				.untilAsserted(() -> assertThat(stages(room)).hasSize(21).containsOnly("GROUPED"));
+			assertThat(chatInputs()).containsExactlyElementsOf(texts);
+			var embedded = new ArrayList<String>();
+			for (var request : GMS.requests()) {
+				var body = request.body();
+				if (body.has("messages")) {
+					assertThat(GmsTestServer.chatInputs(body)).hasSizeBetween(1, 5);
+				} else {
+					var inputs = body.path("input");
+					assertThat(inputs.size()).isBetween(1, 5);
+					inputs.forEach(input -> embedded.add(input.stringValue()));
+				}
+			}
+			texts.add("행사 일정이 어떻게 되나요?");
+			assertThat(embedded).containsExactlyInAnyOrderElementsOf(texts);
+			assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM question_groups WHERE chat_room_id = ?",
+				Integer.class, room)).isEqualTo(1);
+		} finally {
+			release.countDown();
+			redis.delete(streamKey(room));
 		}
 	}
 
