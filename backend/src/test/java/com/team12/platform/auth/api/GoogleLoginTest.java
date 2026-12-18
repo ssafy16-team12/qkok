@@ -76,6 +76,7 @@ import com.team12.platform.auth.service.AuthAccountService;
 import com.team12.platform.common.security.CsrfCookie;
 import com.team12.platform.common.security.JwtCookieAuthenticator;
 import com.team12.platform.common.security.ServiceJwtIssuer;
+import com.team12.platform.question.repository.MyQuestionRepository;
 import com.team12.platform.question.repository.QuestionGroupRepository;
 import com.team12.platform.question.repository.QuestionGroupRepository.EventQuestionGroups;
 import com.team12.platform.question.repository.QuestionGroupRepository.QuestionGroup;
@@ -106,6 +107,9 @@ class GoogleLoginTest {
 
 	@LocalServerPort
 	private int port;
+
+	@MockitoBean
+	private MyQuestionRepository myQuestions;
 
 	@MockitoBean
 	private AuthAccountService accounts;
@@ -328,6 +332,33 @@ class GoogleLoginTest {
 		mvc.perform(get("/api/events/18/question-groups").cookie(access))
 			.andExpect(status().isNotFound())
 			.andExpect(jsonPath("$.code").value("NOT_FOUND"));
+	}
+
+	@Test
+	void readsOnlyTheAuthenticatedMembersQuestionsForTheRequestedEvent() throws Exception {
+		var issued = jwtIssuer.issueCookie(42);
+		var access = new Cookie(issued.getName(), issued.getValue());
+		var item = new MyQuestionRepository.Item(7, "내 질문", 5L, "대표 질문", "ANSWERING", java.time.OffsetDateTime.now());
+		when(myQuestions.findForMember(17, 42))
+			.thenReturn(Optional.of(new MyQuestionRepository.EventQuestions(true, List.of(item))));
+		mvc.perform(get("/api/me/questions").param("eventId", "17").param("userId", "99").cookie(access))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$[0].questionId").value(7)).andExpect(jsonPath("$[0].text").value("내 질문"))
+			.andExpect(jsonPath("$[0].groupId").value(5)).andExpect(jsonPath("$[0].groupStatus").value("ANSWERING"))
+			.andExpect(jsonPath("$[0].representativeText").value("대표 질문"))
+			.andExpect(jsonPath("$[0].askedAt").exists()).andExpect(jsonPath("$[0].userId").doesNotExist());
+	}
+
+	@Test
+	void authenticatesBeforeValidatingTheRequiredEventId() throws Exception {
+		var issued = jwtIssuer.issueCookie(42);
+		var access = new Cookie(issued.getName(), issued.getValue());
+		mvc.perform(get("/api/me/questions")).andExpect(status().isUnauthorized());
+		mvc.perform(head("/api/me/questions").param("eventId", "17")).andExpect(status().isUnauthorized());
+		mvc.perform(get("/api/me/questions").cookie(access)).andExpect(status().isBadRequest());
+		mvc.perform(get("/api/me/questions").param("eventId", "invalid").cookie(access))
+			.andExpect(status().isBadRequest());
+		verifyNoInteractions(myQuestions);
 	}
 
 	private LoginAttempt startLogin() throws Exception {

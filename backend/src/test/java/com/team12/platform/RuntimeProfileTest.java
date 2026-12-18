@@ -44,6 +44,8 @@ class RuntimeProfileTest {
 			assertThat(app.containsBean("chatSessionRegistry")).isEqualTo("chat".equals(role));
 			assertThat(app.containsBean("chatSessionExpiryExecutor")).isEqualTo("chat".equals(role));
 			assertThat(app.getBeansOfType(QuestionClassificationBatchService.class)).isEmpty();
+			assertThat(app.containsBean("myQuestionRepository")).isEqualTo("api".equals(role));
+			assertThat(app.containsBean("myQuestionService")).isEqualTo("api".equals(role));
 			assertThat(app.getBeansOfType(QuestionGroupRepository.class)).hasSize("api".equals(role) ? 1 : 0);
 			assertThat(app.getBeansOfType(QuestionGroupService.class)).hasSize("api".equals(role) ? 1 : 0);
 			assertNoLocalAiModels(app);
@@ -103,6 +105,8 @@ class RuntimeProfileTest {
 		assertThat(app.containsBean("chatWebSocketConfiguration")).isFalse();
 		assertThat(app.containsBean("chatSessionRegistry")).isFalse();
 		assertThat(app.containsBean("chatSessionExpiryExecutor")).isFalse();
+		assertThat(app.containsBean("myQuestionRepository")).isFalse();
+		assertThat(app.containsBean("myQuestionService")).isFalse();
 		assertThat(app.getBeansOfType(QuestionGroupRepository.class)).isEmpty();
 		assertThat(app.getBeansOfType(QuestionGroupService.class)).isEmpty();
 	}
