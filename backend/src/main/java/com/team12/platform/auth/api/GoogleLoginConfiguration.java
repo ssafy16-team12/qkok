@@ -57,6 +57,7 @@ import tools.jackson.databind.json.JsonMapper;
 @EnableWebSecurity
 class GoogleLoginConfiguration {
 	private static final String LOGIN_FAILURE_PATH = "/?login=failed";
+	private static final String QUESTION_GROUPS_PATH = "/api/events/{id}/question-groups";
 	private static final PathPatternRequestMatcher.Builder ROUTES = PathPatternRequestMatcher.withDefaults();
 
 	@Bean
@@ -107,7 +108,10 @@ class GoogleLoginConfiguration {
 		csrf.setCookieCustomizer(cookie -> cookie.path("/").secure(true).httpOnly(true).sameSite("Lax"));
 		return http
 			.securityMatcher(new OrRequestMatcher(ROUTES.matcher(HttpMethod.GET, "/api/me"),
-				ROUTES.matcher(HttpMethod.GET, "/api/csrf"), ROUTES.matcher(HttpMethod.POST, "/api/events")))
+				ROUTES.matcher(HttpMethod.GET, "/api/csrf"),
+				ROUTES.matcher(HttpMethod.POST, "/api/events"),
+				ROUTES.matcher(HttpMethod.GET, QUESTION_GROUPS_PATH),
+				ROUTES.matcher(HttpMethod.HEAD, QUESTION_GROUPS_PATH)))
 			.authorizeHttpRequests(routes -> routes.anyRequest().authenticated())
 			.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 			.requestCache(AbstractHttpConfigurer::disable)

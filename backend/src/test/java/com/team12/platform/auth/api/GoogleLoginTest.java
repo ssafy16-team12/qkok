@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.head;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -26,6 +27,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.Date;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -73,6 +75,10 @@ import com.team12.platform.auth.repository.AuthUserRepository.UserAccount;
 import com.team12.platform.auth.service.AuthAccountService;
 import com.team12.platform.common.security.CsrfCookie;
 import com.team12.platform.common.security.JwtCookieAuthenticator;
+import com.team12.platform.common.security.ServiceJwtIssuer;
+import com.team12.platform.question.repository.QuestionGroupRepository;
+import com.team12.platform.question.repository.QuestionGroupRepository.EventQuestionGroups;
+import com.team12.platform.question.repository.QuestionGroupRepository.QuestionGroup;
 import com.team12.platform.room.repository.RoomRepository;
 
 import jakarta.servlet.Filter;
@@ -95,11 +101,17 @@ class GoogleLoginTest {
 	@Autowired
 	private WebApplicationContext context;
 
+	@Autowired
+	private ServiceJwtIssuer jwtIssuer;
+
 	@LocalServerPort
 	private int port;
 
 	@MockitoBean
 	private AuthAccountService accounts;
+
+	@MockitoBean
+	private QuestionGroupRepository questionGroups;
 
 	@MockitoBean
 	private RoomRepository rooms;
@@ -256,6 +268,66 @@ class GoogleLoginTest {
 			.andExpect(status().isUnauthorized())
 			.andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
 		verifyNoInteractions(accounts);
+	}
+
+	@Test
+	void readsQuestionGroupsWithTheVerifiedUserAndRequestedStatuses() throws Exception {
+		var issued = jwtIssuer.issueCookie(42);
+		var access = new Cookie(issued.getName(), issued.getValue());
+		when(questionGroups.findForHost(17, 42, List.of("OPEN", "ANSWERING")))
+			.thenReturn(Optional.of(new EventQuestionGroups(true,
+				List.of(new QuestionGroup(123, "언제 시작하나요?", 2, "OPEN", 3)))));
+		when(questionGroups.findForHost(17, 42, List.of("OPEN", "ANSWERED")))
+			.thenReturn(Optional.of(new EventQuestionGroups(true,
+				List.of(new QuestionGroup(124, "답변한 질문", 1, "ANSWERED", 1)))));
+
+		mvc.perform(get("/api/events/17/question-groups").param("userId", "99").cookie(access))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$[0].groupId").value(123))
+			.andExpect(jsonPath("$[0].representativeText").value("언제 시작하나요?"))
+			.andExpect(jsonPath("$[0].askerCount").value(2))
+			.andExpect(jsonPath("$[0].status").value("OPEN"))
+			.andExpect(jsonPath("$[0].questionCount").value(3));
+		mvc.perform(get("/api/events/17/question-groups").param("status", "OPEN,ANSWERED").cookie(access))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$[0].groupId").value(124));
+		mvc.perform(head("/api/events/17/question-groups").cookie(access))
+			.andExpect(status().isOk());
+	}
+
+	@Test
+	void rejectsMissingAuthenticationAndInvalidQuestionGroupFiltersBeforeReadingGroups() throws Exception {
+		var issued = jwtIssuer.issueCookie(42);
+		var access = new Cookie(issued.getName(), issued.getValue());
+
+		mvc.perform(get("/api/events/17/question-groups").param("status", "UNKNOWN"))
+			.andExpect(status().isUnauthorized())
+			.andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
+		mvc.perform(head("/api/events/17/question-groups"))
+			.andExpect(status().isUnauthorized());
+		mvc.perform(get("/api/events/17/question-groups").param("status", "UNKNOWN").cookie(access))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
+		mvc.perform(get("/api/events/17/question-groups").param("status", "OPEN,").cookie(access))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
+		verifyNoInteractions(questionGroups);
+	}
+
+	@Test
+	void distinguishesForbiddenQuestionGroupsFromAMissingEvent() throws Exception {
+		var issued = jwtIssuer.issueCookie(42);
+		var access = new Cookie(issued.getName(), issued.getValue());
+		when(questionGroups.findForHost(17, 42, List.of("OPEN", "ANSWERING")))
+			.thenReturn(Optional.of(new EventQuestionGroups(false, List.of())));
+		when(questionGroups.findForHost(18, 42, List.of("OPEN", "ANSWERING"))).thenReturn(Optional.empty());
+
+		mvc.perform(get("/api/events/17/question-groups").cookie(access))
+			.andExpect(status().isForbidden())
+			.andExpect(jsonPath("$.code").value("FORBIDDEN"));
+		mvc.perform(get("/api/events/18/question-groups").cookie(access))
+			.andExpect(status().isNotFound())
+			.andExpect(jsonPath("$.code").value("NOT_FOUND"));
 	}
 
 	private LoginAttempt startLogin() throws Exception {

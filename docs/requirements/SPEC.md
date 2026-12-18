@@ -764,7 +764,7 @@ CREATE INDEX idx_notifications_event ON notifications (event_id);
 **질문 (호스트 화면)**
 | 메서드 · 경로 | 권한 | 요청 | 응답 / 비고 |
 | --- | --- | --- | --- |
-| GET /api/events/{id}/question-groups | 호스트 | `?status=OPEN,ANSWERING` | `[{groupId, representativeText, askerCount, status, questionCount}]`. 질문자 많은 순. 완료 군집은 상태로 조회 가능 |
+| GET /api/events/{id}/question-groups | 해당 행사 호스트 | `?status=OPEN,ANSWERING` (생략 시 `OPEN,ANSWERING`). 쉼표로 구분한 `OPEN`, `ANSWERING`, `ANSWERED`, `EXCLUDED`를 받는다. 빈 값·잘못된 상태는 400 | `[{groupId, representativeText, askerCount, status, questionCount}]`. 질문자 수 내림차순, 동률이면 묶음 ID 오름차순. 질문 건수에는 제외된 질문을 세지 않는다. 일치하는 묶음이 없으면 빈 배열을 반환한다. |
 | **[추후 구현 QA-06]** GET /api/question-groups/{id}/questions | 호스트 | — | 원본 질문 목록 `[{questionId, text, nickname, similarity, source, joinedAt}]` |
 | GET /api/events/{id}/questions/ungrouped | 호스트 | — | 묶이지 않은 질문(`PENDING_EMBED`, `FAILED`) |
 | GET /api/events/{id}/questions/unverified | 호스트 | — | LLM 실패 후보(`UNVERIFIED`), LLM 장애 시 `CANDIDATE` 포함 |
