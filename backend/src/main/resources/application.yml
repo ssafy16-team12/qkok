@@ -16,6 +16,11 @@ qkok:
   auth:
     jwt:
       revocation-enabled: ${QKOK_AUTH_JWT_REVOCATION_ENABLED:false}
+  ai:
+    gms:
+      enabled: ${GMS_ENABLED:false}
+      base-url: https://gms.ssafy.io/gmsapi/api.openai.com/v1
+      api-key: ${GMS_KEY:}
 server:
   address: ${SERVER_ADDRESS:127.0.0.1}
   port: ${SERVER_PORT:8080}
@@ -24,9 +29,3 @@ management:
     web:
       exposure:
         include: health
-qkok:
-  ai:
-    gms:
-      enabled: ${GMS_ENABLED:false}
-      base-url: https://gms.ssafy.io/gmsapi/api.openai.com/v1
-      api-key: ${GMS_KEY:}

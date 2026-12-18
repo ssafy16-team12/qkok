@@ -15,13 +15,25 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.security.oauth2.jwt.BadJwtException;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+
+import com.team12.platform.chat.ws.TestJwt;
 
 @ActiveProfiles("chat")
 @EnabledIfEnvironmentVariable(named = "TEAM12_RUN_INFRA_TESTS", matches = "true")
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE)
 class JwtRevocationRedisTest {
+	private static final TestJwt JWT = TestJwt.create();
+
 	@Autowired
 	private StringRedisTemplate redis;
+
+	@DynamicPropertySource
+	static void chatSettings(DynamicPropertyRegistry registry) {
+		JWT.properties().forEach((name, value) -> registry.add(name, () -> value));
+		registry.add("qkok.chat.allowed-origins", () -> "https://qkok.example");
+	}
 
 	@Test
 	void keepsOnlyTheRevokedTokenBlockedUntilItsOriginalExpiry() {
