@@ -14,11 +14,14 @@ import org.springframework.ai.embedding.EmbeddingModel;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.context.ConfigurableApplicationContext;
 
+import com.team12.platform.chat.lua.ChatAcceptanceService;
 import com.team12.platform.chat.ws.TestJwt;
 import com.team12.platform.common.exception.ApiExceptionHandler;
 import com.team12.platform.question.classifier.QuestionClassificationBatchService;
 import com.team12.platform.question.repository.QuestionGroupRepository;
 import com.team12.platform.question.service.QuestionGroupService;
+import com.team12.platform.room.repository.RoomQueryRepository;
+import com.team12.platform.room.service.RoomQueryService;
 
 class RuntimeProfileTest {
 
@@ -35,6 +38,8 @@ class RuntimeProfileTest {
 			assertThat(app.getBeansOfType(Flyway.class)).isEmpty();
 			assertThat(app.containsBean("springSecurityFilterChain")).isFalse();
 			assertThat(app.getBeansOfType(ApiExceptionHandler.class)).hasSize("api".equals(role) ? 1 : 0);
+			assertChatAcceptance(app, "chat".equals(role));
+			assertRoomQuery(app, true);
 			assertThat(app.containsBean("chatWebSocketConfiguration")).isEqualTo("chat".equals(role));
 			assertThat(app.containsBean("chatSessionRegistry")).isEqualTo("chat".equals(role));
 			assertThat(app.containsBean("chatSessionExpiryExecutor")).isEqualTo("chat".equals(role));
@@ -93,6 +98,8 @@ class RuntimeProfileTest {
 		assertThat(app.getEnvironment().getProperty("local.server.port")).isNull();
 		assertThat(app.getBeansOfType(Flyway.class)).isEmpty();
 		assertThat(app.getBeansOfType(ApiExceptionHandler.class)).isEmpty();
+		assertChatAcceptance(app, false);
+		assertRoomQuery(app, false);
 		assertThat(app.containsBean("chatWebSocketConfiguration")).isFalse();
 		assertThat(app.containsBean("chatSessionRegistry")).isFalse();
 		assertThat(app.containsBean("chatSessionExpiryExecutor")).isFalse();
@@ -103,5 +110,15 @@ class RuntimeProfileTest {
 	private void assertNoLocalAiModels(ConfigurableApplicationContext app) {
 		assertThat(app.getBeansOfType(ChatModel.class)).doesNotContainKey("localChatModel");
 		assertThat(app.getBeansOfType(EmbeddingModel.class)).doesNotContainKey("localEmbeddingModel");
+	}
+
+	private void assertChatAcceptance(ConfigurableApplicationContext app, boolean registered) {
+		assertThat(app.containsBean("acceptChatScript")).isEqualTo(registered);
+		assertThat(app.getBeansOfType(ChatAcceptanceService.class)).hasSize(registered ? 1 : 0);
+	}
+
+	private void assertRoomQuery(ConfigurableApplicationContext app, boolean registered) {
+		assertThat(app.getBeansOfType(RoomQueryService.class)).hasSize(registered ? 1 : 0);
+		assertThat(app.getBeansOfType(RoomQueryRepository.class)).hasSize(registered ? 1 : 0);
 	}
 }
