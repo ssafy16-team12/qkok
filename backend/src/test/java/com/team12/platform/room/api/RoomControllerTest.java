@@ -29,17 +29,24 @@ import com.team12.platform.room.service.InvalidRoomTitleException;
 import com.team12.platform.room.service.RoomCreationService;
 import com.team12.platform.room.service.RoomCreationService.CreatedRoom;
 import com.team12.platform.room.service.RoomLookupService;
+import com.team12.platform.room.service.RoomParticipationException;
+import com.team12.platform.room.service.RoomParticipationException.Reason;
+import com.team12.platform.room.service.RoomParticipationService;
+import com.team12.platform.room.service.RoomParticipationService.Role;
+import com.team12.platform.room.service.RoomParticipationService.RoomVisit;
 
 class RoomControllerTest {
 	private RoomCreationService rooms;
 	private RoomLookupService roomLookup;
+	private RoomParticipationService participation;
 	private MockMvc mvc;
 
 	@BeforeEach
 	void setUp() {
 		rooms = mock(RoomCreationService.class);
 		roomLookup = mock(RoomLookupService.class);
-		mvc = MockMvcBuilders.standaloneSetup(new RoomController(rooms, roomLookup))
+		participation = mock(RoomParticipationService.class);
+		mvc = MockMvcBuilders.standaloneSetup(new RoomController(rooms, roomLookup, participation))
 			.setControllerAdvice(new ApiExceptionHandler())
 			.build();
 	}
@@ -128,6 +135,69 @@ class RoomControllerTest {
 			.andExpect(jsonPath("$.message").value("title 필드는 1자 이상 200자 이하여야 합니다."));
 	}
 
+	@Test
+	void joinsWithTheAuthenticatedUserAndReturnsOnlyRoomStatusAndRole() throws Exception {
+		when(participation.join(7L, 42L)).thenReturn(new RoomVisit(7L, "큐콕 행사", "LIVE", Role.PARTICIPANT));
+
+		mvc.perform(post("/api/events/{id}/join", 7).principal(() -> "42").header("X-User-Id", "8"))
+			.andExpect(status().isOk())
+			.andExpect(content().json("""
+				{"id":7,"title":"큐콕 행사","status":"LIVE","myRole":"PARTICIPANT"}
+				""", JsonCompareMode.STRICT));
+
+		verify(participation).join(7L, 42L);
+	}
+
+	@Test
+	void restoresAnExistingHostsRoleForAnEndedRoom() throws Exception {
+		when(participation.findJoinedRoom(7L, 42L)).thenReturn(new RoomVisit(7L, "큐콕 행사", "ENDED", Role.HOST));
+
+		mvc.perform(get("/api/events/{id}", 7).principal(() -> "42"))
+			.andExpect(status().isOk())
+			.andExpect(content().json("""
+				{"id":7,"title":"큐콕 행사","status":"ENDED","myRole":"HOST"}
+				""", JsonCompareMode.STRICT));
+	}
+
+	@Test
+	void rejectsUnauthenticatedJoinAndDetailsRequests() throws Exception {
+		mvc.perform(post("/api/events/{id}/join", 7).header("X-User-Id", "42"))
+			.andExpect(status().isUnauthorized())
+			.andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
+		mvc.perform(get("/api/events/{id}", 7).principal(() -> "-42"))
+			.andExpect(status().isUnauthorized())
+			.andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
+
+		verifyNoInteractions(participation);
+	}
+
+	@Test
+	void returnsNotJoinedWhenUserCannotReadRoomDetails() throws Exception {
+		when(participation.findJoinedRoom(7L, 42L)).thenThrow(new RoomParticipationException(Reason.NOT_JOINED));
+
+		mvc.perform(get("/api/events/{id}", 7).principal(() -> "42"))
+			.andExpect(status().isForbidden())
+			.andExpect(jsonPath("$.code").value("NOT_JOINED"));
+	}
+
+	@Test
+	void rejectsNewParticipationInAnEndedRoom() throws Exception {
+		when(participation.join(7L, 42L)).thenThrow(new RoomParticipationException(Reason.ROOM_ENDED));
+
+		mvc.perform(post("/api/events/{id}/join", 7).principal(() -> "42"))
+			.andExpect(status().isConflict())
+			.andExpect(jsonPath("$.code").value("INVALID_STATE"));
+	}
+
+	@Test
+	void returnsNotFoundWhenTheRoomDoesNotExist() throws Exception {
+		when(participation.join(7L, 42L)).thenThrow(new RoomParticipationException(Reason.ROOM_NOT_FOUND));
+
+		mvc.perform(post("/api/events/{id}/join", 7).principal(() -> "42"))
+			.andExpect(status().isNotFound())
+			.andExpect(jsonPath("$.code").value("NOT_FOUND"));
+	}
+
 	@ParameterizedTest
 	@ValueSource(strings = {"api", "chat", "persister"})
 	void registersTheControllerOnlyForApi(String role) {
@@ -135,6 +205,7 @@ class RoomControllerTest {
 			.withPropertyValues("spring.profiles.active=" + role)
 			.withBean(RoomCreationService.class, () -> rooms)
 			.withBean(RoomLookupService.class, () -> roomLookup)
+			.withBean(RoomParticipationService.class, () -> participation)
 			.withUserConfiguration(RoomController.class)
 			.run(context -> assertThat(context.getBeansOfType(RoomController.class))
 				.hasSize("api".equals(role) ? 1 : 0));

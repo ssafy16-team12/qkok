@@ -733,11 +733,11 @@ V2에 넣지 않은 설계다. 해당 기능 작업에서 담당 파트가 새 �
 | --- | --- | --- | --- |
 | POST /api/events | 로그인 | `{title}` | `201 Created`, `{id, joinCode}`; `joinUrl`은 [추후 구현 ROOM-09]. `SCHEDULED` 상태의 행사와 호스트의 입장 기록을 같은 PostgreSQL 트랜잭션에서 생성한다. Redis 분류 그룹의 초기화 책임과 실행 시점은 QA-12와 연동해 확정한다. [ROOM-01 상세 설계](../design/room-01-event-creation.md) |
 | GET /api/events/by-code/{joinCode} | 누구나 | — | `{id, title, status}` (입장 화면용) |
-| GET /api/events/{id} | 참여자 | — | `{id, title, status, myRole, activeGiveaways[]}` [추천 조회 경로]. 이 응답을 입장·재방문에서 제공할 수 있음(ROOM-06) |
+| GET /api/events/{id} | 기존 참여자 | — | `200 OK`, `{id, title, status, myRole}`. 새로고침 뒤 상태·역할을 복원한다. 미입장 사용자는 `403 NOT_JOINED`. 활성 경품 응답은 ROOM-06 후속 연동에서 추가한다. |
 | **[추후 구현 ROOM-07]** PATCH /api/events/{id} | 호스트 | `{title}` | |
 | POST /api/events/{id}/start | 호스트 | — | `SCHEDULED → LIVE`. 멱등 |
 | POST /api/events/{id}/end | 호스트 | — | Redis 신규 채팅 접수를 차단하고 경계를 기록. DB `LIVE → ENDED` 및 준비·진행 경품 종료. 확정 당첨·배정·알림은 보존하며 `CLOSED` 랜덤은 계속 추첨. 16.11의 정리 순서 적용, 멱등 |
-| POST /api/events/{id}/join | 로그인 | — | 이미 참여자면 상태와 관계없이 200. 새 참여자는 `SCHEDULED`, `LIVE`만 가능. `ENDED` 신규 입장은 409 `INVALID_STATE`. 입장 흐름에서 행사 상태·본인 역할·활성 경품 정보를 제공 |
+| POST /api/events/{id}/join | 로그인 | — | `200 OK`, `{id, title, status, myRole}`. 새 참여자는 `SCHEDULED`·`LIVE`에 입장할 수 있으며 `ENDED`에서는 `409 INVALID_STATE`. 기존 참여자는 모든 상태에서 재방문할 수 있다. |
 | **[추후 구현 CHAT-04·CHAT-14]** GET /api/events/{id}/messages | 해당 행사 호스트·참여자 | 과거로: `?before={seq}&limit=50` / 앞으로: `?afterSeq={seq}&limit=100` | 둘 다 `seq` 오름차순 `{items:[{seq, userId, nickname, text, acceptedAt}], nextBefore, nextAfter}`. 아무 커서도 없으면 최신 50건. 재접속 때 `afterSeq`로 끝까지 이어 받는다 |
 
 **질문 (호스트 화면)**
@@ -857,7 +857,8 @@ V2에 넣지 않은 설계다. 해당 기능 작업에서 담당 파트가 새 �
 
 | 규칙 | 구현 기준 |
 | --- | --- |
-| 입장 기록을 채팅보다 먼저 커밋 | 참여자 INSERT를 첫 채팅 집중 구간과 분리 |
+| 입장 기록을 채팅보다 먼저 커밋 | 입장 트랜잭션에서 행사의 상태를 공유 행 잠금(`FOR SHARE`) 아래 확인하고 참여자를 저장한다. 같은 행사의 입장을 병행할 수 있으며 행사 종료와 신규 입장의 순서는 행 잠금으로 보호한다. |
+| 입장·재방문 멱등성과 역할 | 참여자 PK `(chat_room_id, user_id)`로 중복을 막고 기존 `joined_at`을 유지한다. 행사 호스트 ID와 본인 ID를 비교해 `HOST` 또는 `PARTICIPANT`를 반환한다. |
 | 구독 승인 기준을 같은 방의 접수 순서에서 정함 | 배치가 늦게 도착해도 승인 이전 접수 건은 이 구독자 화면에 표시하지 않음. 다시 입장할 경우 새 경계 적용 |
 | 화면의 채팅은 seq 기준 정렬·중복 제거 | 실시간 전파와 내 `CHAT_ACCEPTED`가 겹쳐도 한 번 표시 |
 | 내가 보낸 채팅 | `CHAT_ACCEPTED`를 받으면 입장 기준을 지키면서 즉시 표시 |
