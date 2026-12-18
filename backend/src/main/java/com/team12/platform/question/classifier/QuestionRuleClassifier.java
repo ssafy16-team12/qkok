@@ -39,7 +39,7 @@ public final class QuestionRuleClassifier {
 		return Decision.DROP;
 	}
 
-	private static String removeUrls(String text) {
+	static String removeUrls(String text) {
 		Matcher urls = URL.matcher(text);
 		if (!urls.find()) {
 			return text;
