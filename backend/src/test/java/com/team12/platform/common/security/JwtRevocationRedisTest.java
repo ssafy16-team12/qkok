@@ -1,0 +1,47 @@
+package com.team12.platform.common.security;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.UUID;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.security.oauth2.jwt.BadJwtException;
+import org.springframework.test.context.ActiveProfiles;
+
+@ActiveProfiles("chat")
+@EnabledIfEnvironmentVariable(named = "TEAM12_RUN_INFRA_TESTS", matches = "true")
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE)
+class JwtRevocationRedisTest {
+	@Autowired
+	private StringRedisTemplate redis;
+
+	@Test
+	void keepsOnlyTheRevokedTokenBlockedUntilItsOriginalExpiry() {
+		var store = new JwtRevocations(redis, Clock.systemUTC());
+		var otherServer = new JwtRevocations(redis, Clock.systemUTC());
+		Instant expiresAt = Instant.now().truncatedTo(ChronoUnit.SECONDS).plusSeconds(60);
+		String tokenId = UUID.randomUUID().toString();
+		var revoked = new JwtPrincipal(42L, tokenId, expiresAt);
+		var otherLogin = new JwtPrincipal(42L, UUID.randomUUID().toString(), expiresAt);
+		String key = "auth:jwt:revoked:" + tokenId;
+
+		try {
+			store.requireActive(revoked);
+			store.revoke(revoked);
+			assertThatThrownBy(() -> otherServer.requireActive(revoked)).isInstanceOf(BadJwtException.class);
+			otherServer.revoke(revoked);
+			otherServer.requireActive(otherLogin);
+			assertThat(redis.getExpire(key)).isBetween(50L, 60L);
+		} finally {
+			redis.delete(key);
+		}
+	}
+}
