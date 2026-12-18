@@ -3,13 +3,16 @@ package com.team12.platform.question.classifier;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import com.team12.platform.question.classifier.AiBatchProcessor.ItemResult.Failure;
 import com.team12.platform.question.classifier.AiBatchProcessor.ItemResult.Success;
@@ -98,5 +101,25 @@ class AiBatchProcessorTest {
 		assertThatThrownBy(() -> processor.process(List.of(1, 2), batch -> {
 			throw new IllegalStateException("테스트 오류");
 		})).isInstanceOf(IllegalStateException.class);
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = {true, false})
+	void treatsLateResponsesAsTransientEvenIfTheBatchStillHasTime(boolean inputError) {
+		var remaining = new AtomicReference<>(Duration.ofSeconds(25));
+		List<List<Integer>> calls = new ArrayList<>();
+
+		var results = processor.process(List.of(1, 2), remaining::get, Duration.ofSeconds(20), (items, timeout) -> {
+			calls.add(items);
+			assertThat(timeout).isEqualTo(Duration.ofSeconds(20));
+			remaining.set(Duration.ofSeconds(4));
+			if (inputError) {
+				throw new AiCallException(Reason.INPUT_ERROR);
+			}
+			return items;
+		});
+
+		assertThat(results).containsExactly(new Failure<>(Reason.TRANSIENT), new Failure<>(Reason.TRANSIENT));
+		assertThat(calls).containsExactly(List.of(1, 2));
 	}
 }

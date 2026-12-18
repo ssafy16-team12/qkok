@@ -12,6 +12,7 @@ import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.context.ConfigurableApplicationContext;
 
 import com.team12.platform.common.exception.ApiExceptionHandler;
+import com.team12.platform.question.classifier.QuestionClassificationBatchService;
 
 class RuntimeProfileTest {
 	@ParameterizedTest
@@ -25,6 +26,7 @@ class RuntimeProfileTest {
 			assertThat(app.getBeansOfType(Flyway.class)).isEmpty();
 			assertThat(app.containsBean("springSecurityFilterChain")).isFalse();
 			assertThat(app.getBeansOfType(ApiExceptionHandler.class)).hasSize("api".equals(role) ? 1 : 0);
+			assertThat(app.getBeansOfType(QuestionClassificationBatchService.class)).isEmpty();
 			assertNoLocalAiModels(app);
 		}
 	}
@@ -35,6 +37,7 @@ class RuntimeProfileTest {
 			assertWorkerIsolation(app);
 			assertThat(app.getBeansOfType(ChatModel.class)).containsOnlyKeys("localChatModel");
 			assertThat(app.getBeansOfType(EmbeddingModel.class)).containsOnlyKeys("localEmbeddingModel");
+			assertThat(app.getBeansOfType(QuestionClassificationBatchService.class)).hasSize(1);
 		}
 	}
 
@@ -51,6 +54,7 @@ class RuntimeProfileTest {
 		try (var app = startWorker("persister", "push", "local")) {
 			assertWorkerIsolation(app);
 			assertNoLocalAiModels(app);
+			assertThat(app.getBeansOfType(QuestionClassificationBatchService.class)).isEmpty();
 		}
 	}
 
