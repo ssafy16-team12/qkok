@@ -292,7 +292,7 @@ ERD 이후 결정 중 아직 적용하지 않은 테이블·컬럼은 6.5에 담
 | group_id | BIGINT NULL FK | |
 | status | VARCHAR(20) | `AUTO`, `HOST_EDITED`, `EXCLUDED` |
 | confidence | REAL NULL | CHECK 0~1 |
-- 분류 단계·임베딩·작업 선점 컬럼은 6.5(B 파트)에서 추가한다.
+- 분류 단계 및 작업 선점 컬럼은 QA-16의 Flyway V3에서 추가한다(6.5). 임베딩 관련 컬럼은 QA-14·QA-01에서 추가한다.
 
 **giveaways** (경품)
 | 컬럼 | 타입 | 비고 |
@@ -583,7 +583,7 @@ CREATE INDEX idx_notifications_event ON notifications (event_id);
 - 대표는 최초 질문이다.
 - `EXCLUDED`는 ERD에서 가져온 상태다. 전이 규칙은 B 파트가 질문 기능에서 정한다.
 
-**questions.stage** (6.5 적용 후. V2의 `questions.status`는 `AUTO`, `HOST_EDITED`, `EXCLUDED`)
+**questions.stage** (Flyway V3. V2의 `questions.status`는 `AUTO`, `HOST_EDITED`, `EXCLUDED`)
 | 지금 | 동작 | 다음 |
 | --- | --- | --- |
 | (규칙 판별) | 확실한 질문 | `PENDING_EMBED` (`source = RULE`) |
@@ -604,9 +604,23 @@ CREATE INDEX idx_notifications_event ON notifications (event_id);
 | `PENDING` | 발송 성공 / 구독 없음 | `SENT` / `SKIPPED` |
 | `PENDING` | 발송 3회 실패 | `FAILED` |
 
-### 6.5 후속 마이그레이션 예정
+### 6.5 V2 이후 마이그레이션
 
-V2에 넣지 않은 설계다. 해당 기능 작업에서 담당 파트가 새 마이그레이션으로 추가하고, 이 표와 6.1을 함께 갱신한다. 컬럼 정의는 12/4 SPEC 설계를 출발점으로 한다.
+**QA-16 적용 구조.** V3는 질문 행에 분류 단계와 작업권·재시도 정보를 저장합니다. 기존 질문의 분류 단계는 미지정 상태로 두고, 이후 QA-12가 분류 단계가 있는 행을 등록합니다.
+
+| 필드 | 의미 |
+| --- | --- |
+| `stage` | `CANDIDATE`부터 `GROUPED`까지의 처리 단계 또는 실패·제외 결과입니다. |
+| `claim_token` · `lease_until` | 선점마다 발급하는 UUID와 DB 기준 만료 시각입니다. 두 값은 동시에 기록하고 동시에 비웁니다. |
+| `content_version` | 사람이 질문을 변경하기 전에 시작된 AI 결과를 거르기 위한 내용 버전입니다. |
+| `attempts` · `next_attempt_at` · `last_error_code` | 처리 단계별 시도 횟수, 다음 시도 가능 시각, 마지막 실패 이유입니다. |
+| `retry_batch_limit` | 전체 마감 때문에 미처 호출하지 못한 질문이 다음에 속할 수 있는 최대 묶음 크기입니다. |
+
+별도 행사 임대 테이블을 두는 설계에서, 질문 행의 토큰과 기존 행사 잠금을 함께 사용하는 설계로 변경했습니다. 행사 생성 시 작업권 행을 초기화하는 의존성이 줄고, 동일 행사·처리 단계의 현재 선점 확인과 새 선점을 같은 잠금에서 처리합니다.
+
+**후속 마이그레이션 예정**
+
+아래 항목은 후속 기능 작업에서 담당 파트가 새 마이그레이션으로 추가하고, 이 표와 6.1을 함께 갱신한다. 컬럼 정의는 12/4 SPEC 설계를 출발점으로 한다.
 
 | 대상 | 내용 | 필요한 기능 | 담당 |
 | --- | --- | --- | --- |
@@ -615,10 +629,9 @@ V2에 넣지 않은 설계다. 해당 기능 작업에서 담당 파트가 새 �
 | `giveaways.replaces_giveaway_id`, `lineage_id` | BIGINT. 장애 뒤 대체 경품과 같은 계열 중복 당첨 방지 | OPS-02 | A·C |
 | `chat_rooms.end_stream_id` | VARCHAR(40). 행사 종료 시 접수를 막은 Stream 위치 (16.11) | CHAT-10, ROOM-04 | A·B |
 | `chat_rooms.embedding_profile` | VARCHAR(50). 행사 중 임베딩 모델·설정 고정 | QA-14 | B |
-| `questions` 분류 컬럼 | `stage`(`CANDIDATE`, `PENDING_EMBED`, `GROUPED`, `REJECTED`, `UNVERIFIED`, `FAILED`), `source`(`RULE`, `LLM`), `attempts`, `next_attempt_at`, `lease_until`, `claim_token`, `last_error_code`, `content_version`, `embedding` VECTOR(d ≤ 2,000), `embedding_profile`, `embedding_version`, `match_similarity`, `match_detail` JSONB, `joined_at`. V2의 `status`·`confidence`와의 관계를 함께 정한다 | QA-01·07·08·12~18 | B |
+| `questions` 후속 컬럼 | `embedding` VECTOR(d ≤ 2,000), `embedding_profile`, `embedding_version`, `match_similarity`, `match_detail` JSONB, `joined_at`, `source` (`RULE`, `LLM`). | QA-01·07·08·12~14 | B |
 | `question_groups` 추가 컬럼 | `representative_question_id`(대표 질문 고정, `questions` 순환 FK는 DEFERRABLE), `created_at` | QA-01·02 | B |
 | **answer_sessions** (테이블) | `id`, `group_id`, `started_at`, `ended_at`. 그룹당 진행 중 회차 1개 | QA-09·10, NOTI-06 | B |
-| **classifier_room_lease** (테이블) | `chat_room_id`, `stage`, `owner`, `generation`, `lease_until`. 넘겨받을 때마다 세대 번호 증가 | QA-16 | B |
 | `notifications` 추가 컬럼 | `answer_session_id`(답변 알림 UK `(user_id, answer_session_id, type)`), `payload` JSONB, `due_at`, `push_status`(`PENDING`, `SENT`, `FAILED`, `SKIPPED`), `push_attempts`, `push_claim_token`, `push_lease_until` | NOTI-03·06·09 | A·B |
 | **push_subscriptions** (테이블) | `id`, `user_id`, `endpoint` UK, `p256dh`, `auth`, `created_at`, `last_success_at` (ADR-013) | NOTI-01·02·11 | A |
 | `coupons.voided_winner_id`, `void_reason` | 호스트 무효 처리 시 기존 배정 추적 | GIFT-12 [추후 구현] | C |
@@ -688,7 +701,7 @@ V2에 넣지 않은 설계다. 해당 기능 작업에서 담당 파트가 새 �
 | --- | --- |
 | 형식 | JSON (UTF-8). 시각은 ISO-8601 UTC (`2026-12-24T10:00:00.123Z`). ID는 숫자 |
 | 인증 | Google OAuth 후 JWT 발급·검증 및 만료 거절 [확정]. 별도 재발급과 Kakao [추후 구현]. 토큰 수명·저장·전달·폐기와 OAuth 상태 저장은 설계 검토. Rotation은 재발급 구현에서 검토 |
-| CSRF | [미정] JWT 전달 방식에 맞게 정한다. 기존 세션 쿠키용 설계(`CookieCsrfTokenRepository`, `XSRF-TOKEN`, `X-XSRF-TOKEN`, `GET /api/csrf` 및 STOMP `CONNECT` 적용)는 쿠키 기반 방식 검토 시 참고 |
+| CSRF | 로그인 쿠키를 쓰는 REST 변경 요청은 인증 후 CSRF를 검증한다. 로그인 후 `GET /api/csrf`의 토큰을 `X-XSRF-TOKEN` 헤더로 제출한다. 인증 실패는 401, CSRF 실패는 403이다. STOMP CONNECT는 같은 쿠키·헤더 계약과 WebSocket Origin 검사에 연동한다. |
 | 라우팅 | Nginx 경로 규칙: `/ws` → 채팅 컨테이너. `/api/**`, `/oauth2/**`, `/login/oauth2/**`와 그 밖(웹 화면 정적 파일) → API 컨테이너. 웹 화면(SPA)은 API 컨테이너가 정적 파일로 함께 서빙한다 [추천] |
 | 시각 | Redis 내부의 `acceptedAt`은 epoch 마이크로초 문자열이고, API·STOMP로 나갈 때는 ISO-8601로 바꾼다 |
 | 권한 | 15장 표. 권한이 없으면 403 |
@@ -725,19 +738,20 @@ V2에 넣지 않은 설계다. 해당 기능 작업에서 담당 파트가 새 �
 | --- | --- | --- | --- |
 | GET /oauth2/authorization/{google\|kakao} | 누구나 | — | Spring Security OAuth2. Google [MVP], Kakao [추후 구현]. 최초 계정의 공급자 기본 닉네임이 없으면 기본 닉네임을 부여 |
 | GET /api/me | 로그인 | — | `{id, nickname, provider}` [추천 조회 경로]. 로그인 상태 복원에 필요한 응답을 재사용할 수 있음(AUTH-02) |
+| GET /api/csrf | 로그인 | — | `{headerName, token}`을 반환하고 호스트 전용 CSRF 쿠키를 발급한다. 응답은 캐시하지 않는다. |
 | **[추후 구현 AUTH-09]** PATCH /api/me | 로그인 | `{nickname}` (2~20자) | `{id, nickname}` |
-| POST /api/logout | 로그인 | — | 로그아웃. 토큰 무효화·갱신 수단 폐기 등 세부 구현 [미정] |
+| POST /api/logout | 로그인 | — | [연동 예정] 현재 JWT의 `jti`를 원래 만료 시각까지 폐기하고 로그인 쿠키와 현재 기기 알림 구독을 정리한다. 같은 JWT로 연 채팅 연결을 종료한다. |
 
 **행사**
 | 메서드 · 경로 | 권한 | 요청 | 응답 / 비고 |
 | --- | --- | --- | --- |
 | POST /api/events | 로그인 | `{title}` | `201 Created`, `{id, joinCode}`; `joinUrl`은 [추후 구현 ROOM-09]. `SCHEDULED` 상태의 행사와 호스트의 입장 기록을 같은 PostgreSQL 트랜잭션에서 생성한다. Redis 분류 그룹의 초기화 책임과 실행 시점은 QA-12와 연동해 확정한다. [ROOM-01 상세 설계](../design/room-01-event-creation.md) |
 | GET /api/events/by-code/{joinCode} | 누구나 | — | `{id, title, status}` (입장 화면용) |
-| GET /api/events/{id} | 참여자 | — | `{id, title, status, myRole, activeGiveaways[]}` [추천 조회 경로]. 이 응답을 입장·재방문에서 제공할 수 있음(ROOM-06) |
+| GET /api/events/{id} | 기존 참여자 | — | `200 OK`, `{id, title, status, myRole}`. `ENDED` 행사도 입장 기록이 있는 사용자만 이 경로에서 조회할 수 있다. 미입장 사용자는 `403 NOT_JOINED`. 활성 경품 응답은 ROOM-06 후속 연동에서 추가한다. |
 | **[추후 구현 ROOM-07]** PATCH /api/events/{id} | 호스트 | `{title}` | |
-| POST /api/events/{id}/start | 호스트 | — | `SCHEDULED → LIVE`. 멱등 |
+| POST /api/events/{id}/start | 호스트 | — | `200 OK`, `{id, status, startedAt}`. `SCHEDULED`에서 `LIVE`로 바꿀 때만 서버의 시작 시각을 기록한다. 이미 `LIVE`이면 기존 시작 시각을 반환하고 `ENDED`이면 `409 INVALID_STATE`를 반환한다. |
 | POST /api/events/{id}/end | 호스트 | — | Redis 신규 채팅 접수를 차단하고 경계를 기록. DB `LIVE → ENDED` 및 준비·진행 경품 종료. 확정 당첨·배정·알림은 보존하며 `CLOSED` 랜덤은 계속 추첨. 16.11의 정리 순서 적용, 멱등 |
-| POST /api/events/{id}/join | 로그인 | — | 이미 참여자면 상태와 관계없이 200. 새 참여자는 `SCHEDULED`, `LIVE`만 가능. `ENDED` 신규 입장은 409 `INVALID_STATE`. 입장 흐름에서 행사 상태·본인 역할·활성 경품 정보를 제공 |
+| POST /api/events/{id}/join | 로그인 | — | `200 OK`, `{id, title, status, myRole}`. `SCHEDULED`·`LIVE` 행사에 입장한다. 반복 요청은 최초 입장 시각을 유지한다. `ENDED` 행사는 입장 기록에 관계없이 `409 INVALID_STATE`를 반환한다. |
 | **[추후 구현 CHAT-04·CHAT-14]** GET /api/events/{id}/messages | 해당 행사 호스트·참여자 | 과거로: `?before={seq}&limit=50` / 앞으로: `?afterSeq={seq}&limit=100` | 둘 다 `seq` 오름차순 `{items:[{seq, userId, nickname, text, acceptedAt}], nextBefore, nextAfter}`. 아무 커서도 없으면 최신 50건. 재접속 때 `afterSeq`로 끝까지 이어 받는다 |
 
 **질문 (호스트 화면)**
@@ -781,7 +795,6 @@ V2에 넣지 않은 설계다. 해당 기능 작업에서 담당 파트가 새 �
 **당첨자 (참여자)**
 | 메서드 · 경로 | 권한 | 요청 | 응답 / 비고 |
 | --- | --- | --- | --- |
-| GET /api/csrf | 누구나 | — | JWT를 쿠키로 전달하는 등 8.1에서 필요하다고 판단할 경우에 한해 원문 `XSRF-TOKEN` 발급 경로를 검토 [미정] |
 | GET /api/me/wins | 로그인 | `?eventId=` (없으면 전체) | `[{winnerId, eventTitle, prizeName, winRank, status, couponExpiresAt}]` |
 | GET /api/me/wins/{winnerId}/coupon | 당첨자 본인 | — | `{imageUrl, expiresAt}`. S3 서명 URL은 60초 만료 [추천]. 미배정 또는 타인 원본은 반환하지 않는다. `COUPON_PENDING`이면 409라는 조건은 추후 구현 범위 |
 | POST /api/me/wins/{winnerId}/claim | 당첨자 본인 | — | `ASSIGNED → CLAIMED`, `claimed_at`. 멱등 |
@@ -848,7 +861,7 @@ V2에 넣지 않은 설계다. 해당 기능 작업에서 담당 파트가 새 �
 ```text
 ① 참여 코드 입력 → GET /api/events/by-code/{joinCode}
 ② Google 로그인 → JWT로 인증
-③ POST /api/events/{id}/join → 참여자 행 커밋, 기존 행사 상태와 역할 복원
+③ 준비·진행 중 행사 → POST /api/events/{id}/join → 참여자 행 커밋, 행사 상태와 역할 확인
 ④ WebSocket 연결 /ws → 방 구독 승인과 내 접수 응답 채널 구독
 ⑤ 방 구독 승인의 기준 순번 이후로 접수된 채팅부터 화면에 표시
 ⑥ 앱 알림 목록을 열면 본인 알림 조회; 경품 상태는 기존 화면에서 확인
@@ -857,7 +870,9 @@ V2에 넣지 않은 설계다. 해당 기능 작업에서 담당 파트가 새 �
 
 | 규칙 | 구현 기준 |
 | --- | --- |
-| 입장 기록을 채팅보다 먼저 커밋 | 참여자 INSERT를 첫 채팅 집중 구간과 분리 |
+| 입장 기록을 채팅보다 먼저 커밋 | 입장 트랜잭션에서 행사의 상태를 공유 행 잠금(`FOR SHARE`) 아래 확인하고 참여자를 저장한다. 같은 행사의 입장을 병행할 수 있으며 행사 종료와 신규 입장의 순서는 행 잠금으로 보호한다. |
+| 입장 멱등성과 역할 | 참여자 PK `(chat_room_id, user_id)`로 중복을 막고 기존 `joined_at`을 유지한다. 행사 호스트 ID와 본인 ID를 비교해 `HOST` 또는 `PARTICIPANT`를 반환한다. |
+| 종료 행사 조회 | 참여 코드로 확인한 상태가 `ENDED`이거나 입장 요청에 `409 INVALID_STATE`가 반환되면 로그인한 사용자의 `GET /api/events/{id}`로 행사 상태와 역할을 확인한다. 입장 기록이 있으면 종료 행사 정보를 표시하고, `403 NOT_JOINED`이면 접근을 막는다. 종료 행사 조회에서는 WebSocket으로 채팅을 구독하지 않는다. |
 | 구독 승인 기준을 같은 방의 접수 순서에서 정함 | 배치가 늦게 도착해도 승인 이전 접수 건은 이 구독자 화면에 표시하지 않음. 다시 입장할 경우 새 경계 적용 |
 | 화면의 채팅은 seq 기준 정렬·중복 제거 | 실시간 전파와 내 `CHAT_ACCEPTED`가 겹쳐도 한 번 표시 |
 | 내가 보낸 채팅 | `CHAT_ACCEPTED`를 받으면 입장 기준을 지키면서 즉시 표시 |
@@ -1020,7 +1035,7 @@ PENDING_EMBED ─[3단계 임베딩 묶음 → 방 잠금 안에서 그룹 편�
 - **외부 AI 전송:** 본문만, 개인정보 마스킹. 업체별 데이터 보관·학습 사용 설정 확인 [미정]. 로그에는 본문 대신 ID·오류 코드.
 - **웹 푸시:** VAPID 비공개 키는 비밀 저장소에 보관. 푸시 내용에 쿠폰·개인정보 없음.
 - **공개 현황판:** 행사 참여자만, 당첨자 마스킹.
-- **인증:** JWT 및 토큰 유효성·만료 검증 [확정]. 별도 재발급 제공은 [추후 구현]. 수명·저장 위치·보관·전달·Rotation(재발급 구현 시), 로그아웃 시 이미 발급된 토큰의 폐기, API·WebSocket 배치와 검증 방식은 구현 검토.
+- **인증:** JWT의 유효성·만료를 검증한다. API와 Chat의 공통 검증기는 폐기 검사가 활성화되면 Redis에서 JWT의 `jti`를 확인하고, 이미 폐기됐거나 폐기 상태를 확인할 수 없는 요청을 거절한다. 검사 기본값은 비활성이다. 로그아웃 요청과 열린 채팅 연결 종료를 연동하고 폐기 기록의 내구성을 확인한 뒤 두 역할에서 함께 활성화한다. 별도 재발급은 [추후 구현]이다. [JWT 상세 설계](../design/auth-04-jwt-validation.md#로그아웃과-탈취-대응)
 - **도배 방지:** 사용자별 채팅 속도 제한.
 
 ---
@@ -1445,44 +1460,12 @@ every 10s: XAUTOCLAIM room:{r}:chat classifier <workerId> 30000 0-0  (loop the c
 ```
 - 규칙 판별에서 호스트 채팅은 버린다(15장 호스트 정보 캐시).
 
-**2단계 LLM 판별, 3단계 임베딩: 가져오기 → 호출 → 반영**
-```sql
--- claim (short transaction)
-INSERT INTO classifier_room_lease (chat_room_id, stage) VALUES (:r, :stage)
-ON CONFLICT DO NOTHING;                                    -- safety net; normally created with the event
-UPDATE classifier_room_lease
-   SET owner = :me, generation = generation + 1, lease_until = now() + interval '30 seconds'
- WHERE chat_room_id = :r AND stage = :stage AND (lease_until < now() OR owner = :me)
-RETURNING generation;                                      -- 0 rows: someone else owns the room
-UPDATE questions SET attempts = attempts + 1, claim_token = :token,
-                     lease_until = now() + interval '30 seconds'
-  WHERE id IN (SELECT q.id FROM questions q
-                WHERE q.chat_room_id = :r
-                 AND q.next_attempt_at <= now()
-                 AND (q.lease_until IS NULL OR q.lease_until < now())
-                 AND (   (:stage = 'LLM'   AND q.stage = 'CANDIDATE')
-                       OR (:stage = 'EMBED' AND q.stage = 'PENDING_EMBED'))
-               ORDER BY q.id LIMIT :batch FOR UPDATE OF q SKIP LOCKED)
-RETURNING id, stage, content_version;
-```
-```text
-call LLM / embedding API outside any transaction (masked text, numbered inputs; validate count, ids, dims)
-```
-```sql
--- apply (short transaction)
-SELECT pg_advisory_xact_lock(:r::bigint);
-SELECT generation FROM classifier_room_lease WHERE chat_room_id = :r AND stage = :stage FOR UPDATE;
--- generation changed → abort without writing (a newer owner took over)
--- per row, re-check stage + claim against a possible manual review; skip the row if any fails:
---   claim_token = :token AND content_version = :version AND stage = :claimedStage
--- LLM result:   stage = 'PENDING_EMBED' (Y) / 'REJECTED' (N), source = 'LLM'
--- EMBED result: PENDING_EMBED → embedding, embedding_version = :version, then group placement (below)
--- every success: attempts = 0, claim_token = NULL, lease_until = NULL, last_error_code = NULL
--- on any stage change: attempts = 0, next_attempt_at = now(), claim_token = NULL, lease_until = NULL
-```
-- 실패: `next_attempt_at = now() + 2^attempts초(최대 60초)`, `last_error_code`, `claim_token = NULL`. LLM 3회 실패 → `UNVERIFIED`, 새 질문 임베딩 5회 실패 → `FAILED`(6.4).
-- 입력 오류(400)는 묶음을 반으로 나눠 다시 보내 원인 행만 실패 처리한다.
-- 외부 호출 제한 시간: LLM 20초, 임베딩 10초. 모두 작업 임대(30초)보다 짧다.
+**2단계 LLM 판별, 3단계 임베딩: 선점 → 호출 → 반영**
+
+1. **선점.** 짧은 트랜잭션에서 행사 ID의 PostgreSQL advisory lock을 잡습니다. 같은 행사·단계에 유효한 작업권이 있으면 그 묶음은 건너뜁니다. 처리 가능한 질문을 ID 순서로 고르고, 같은 묶음에 새 UUID와 30초 만료 시각을 기록하며 시도 횟수를 올립니다. 이전 작업권이 만료되고 시도 한도를 다 썼다면 단계에 맞는 실패 상태로 전환합니다.
+2. **호출.** 잠금과 트랜잭션을 끝낸 뒤 AI를 호출합니다. 최초 호출과 모든 분할 호출은 **선점 시작부터 25초**의 전체 한도를 공유합니다. 개별 호출은 LLM 20초 또는 임베딩 10초와 남은 시간 중 짧은 제한을 적용합니다. 작업권 만료까지 남긴 5초는 결과 저장에 사용합니다.
+3. **반영.** 짧은 행사 잠금 안에서 질문 ID, 작업 토큰, 내용 버전, 처리 단계, DB 기준 만료 시각이 모두 일치하는 항목만 갱신합니다. 저장이 허용된 작업권을 같은 트랜잭션에서 해제하고 결과와 다음 단계를 반영합니다. 선점이 만료되거나 새 토큰을 발급받은 질문, 버전 또는 단계가 달라진 질문의 결과는 건너뜁니다.
+4. **실패와 마감.** 일시 오류·응답 형식 오류는 `2^attempts초(최대 60초)` 뒤 재시도합니다. LLM 3회 실패는 `UNVERIFIED`, 임베딩 5회 실패는 `FAILED`로 전환합니다. 분리 가능한 400 오류에만 묶음을 절반씩 나눕니다. 마감이 오면 확인된 항목은 유효한 작업권 아래 반영하고, 호출을 시작하지 못한 하위 묶음은 더 작은 묶음으로 넘깁니다. 해당 항목의 이번 선점 횟수는 되돌립니다. 실제 호출이 타임아웃된 항목에는 일시 오류를 적용합니다.
 
 **AI 기본 프로필 (구현 시작용 초기값, [가정] — 다음 "AI 사용" 회의와 7장 평가로 확정)**
 | 항목 | 초기값 |

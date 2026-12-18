@@ -81,6 +81,14 @@ REST 인증 실패에는 `401 UNAUTHENTICATED`를, 신원이 확인된 뒤 역�
 
 [행사 생성·입장 API](../requirements/SPEC.md#82-rest-엔드포인트-api-컨테이너) · [채팅 구독 조건](../requirements/SPEC.md#83-websocket-stomp-채팅-컨테이너-추천) · [상세 SPEC 15장](../requirements/SPEC.md#15-권한)
 
+## REST 및 STOMP CSRF 계약
+
+로그인한 브라우저는 GET /api/csrf를 호출해 headerName과 token을 받습니다. 서버는 같은 값을 __Host-qkok-csrf 쿠키에 기록합니다. 쿠키 속성은 Secure, HttpOnly, SameSite=Lax, Path=/이며 Domain은 지정하지 않습니다. 화면은 응답 본문의 token을 X-XSRF-TOKEN 헤더로 제출합니다.
+
+REST는 로그인 쿠키를 먼저 검증한 뒤 변경 요청에 CSRF 쿠키와 헤더를 비교합니다. 인증이 실패하면 401 UNAUTHENTICATED를, CSRF 값이 없거나 일치하지 않으면 403 FORBIDDEN을 반환합니다. 보호 대상에 행사 생성 POST /api/events를 연결합니다. 추가 변경 경로는 보호 요청 목록에 함께 추가합니다.
+
+Chat 연동에서는 허용된 Origin과 JWT를 확인하는 업그레이드에서 CSRF 쿠키 값도 서버 세션에 기록합니다. STOMP CONNECT에서 X-XSRF-TOKEN 헤더 하나를 제출하고, 업그레이드에서 기록한 값과 일치해야 CONNECT를 승인합니다. 실제 Chat 진입점 연동에는 CHAT-69의 WebSocket 구성이 선행합니다.
+
 ## 로그아웃과 탈취 대응
 
 **로그아웃 성공 시점부터 해당 JWT로 보호된 API와 새 채팅 연결에 접근할 수 없고, 같은 JWT로 열어 둔 채팅 연결도 송수신이 차단되고 종료되어야 합니다.** 폐기 범위는 로그아웃 요청에 사용한 JWT의 식별자(`jti`)입니다. 같은 JWT를 쓴 여러 탭과 여러 Chat 서버의 연결에 모두 적용되며, 별도 JWT를 발급받은 다른 기기의 로그인은 유지합니다.
