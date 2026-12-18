@@ -1029,7 +1029,7 @@ PENDING_EMBED ─[3단계 임베딩 최대 5건 → 방 잠금 안에서 그룹 
 | --- | --- | --- |
 | 채팅 컨테이너 1대 장애 | 그 노드 연결 단절 | 다른 노드는 전파를 계속한다. Nginx가 새 연결을 분산하며 다시 입장한 사용자는 새 구독 승인 이후 채팅을 받는다. 서버의 커서 복구는 16.10, 이전 메시지 보충은 추후 구현 |
 | Persister 정지 | 저장·판정 지연, Stream 누적 | Chat Server는 Stream 읽기와 배치 전파를 계속한다. Persister 컨테이너 자동 재시작, 커서부터 재개. Stream 지연 알람 |
-| 분류기 정지 | 질문 묶음 지연 | 채팅·저장 영향 없음. PEL `XAUTOCLAIM`으로 재처리 |
+| 분류기 정지 | 질문 묶음 지연 | 채팅·저장 영향 없음. PEL에서 30초 이상 대기한 항목을 넘겨받아 재처리(16.8) |
 | LLM·임베딩 API 장애 | 판별·묶음 지연 | 재시도, 회로 차단. 규칙으로 확실한 질문은 계속 표시. 후보 탭 |
 | XREAD 또는 Chat Server 전파 지연 | 해당 노드에서 배치 송신 지연 | 다른 노드는 자체 읽기 커서로 독립 전파. 서버 복구·역압은 16.10, 사용자 이력 백필은 추후 구현 |
 | 화면 상태 Pub/Sub 메시지 유실(채택 시) | 화면 상태 갱신 지연·누락 | 기존 화면을 다시 열거나 연결할 때 현재 상태 조회. 채팅과 개인 Web Push는 독립 경로 |
@@ -1447,25 +1447,12 @@ UPDATE question_groups g
 
 ### 16.8 질문 분류기 (워커)
 
-**1단계: 규칙 판별 (Stream 컨슈머 그룹)**
-```text
-XREADGROUP GROUP classifier <workerId> COUNT 200 BLOCK 1000 STREAMS room:{r}:chat >
-for each record:
-  chat = SELECT id FROM chat_messages WHERE chat_room_id = :r AND chat_seq = :seq
-  if chat not stored yet: leave it pending (no ACK), retry later
-  decision = rules(normalize(text))           -- 9.7 rule table: DROP / QUESTION / AMBIGUOUS
-BEGIN
-  SELECT pg_advisory_xact_lock(:r::bigint)
-  INSERT INTO questions (chat_room_id, chat_message_id, user_id, stage, source)
-  SELECT m.chat_room_id, m.id, m.user_id, :stage, 'RULE'
-     FROM chat_messages m WHERE m.id = :chatId
-  ON CONFLICT (chat_message_id) DO NOTHING
-COMMIT
-XACK room:{r}:chat classifier <ids>
-every 10s: XAUTOCLAIM room:{r}:chat classifier <workerId> 30000 0-0  (loop the cursor to the end)
-           entries delivered more than 20 times → log + XACK (quarantine)
-```
-- 규칙 판별에서 호스트 채팅은 버린다(15장 호스트 정보 캐시).
+**1단계: 저장된 채팅 등록 (Stream 컨슈머 그룹)**
+
+- `classifier` 프로필의 워커가 현재 Redis에 있는 `room:{roomId}:chat` Stream을 1초마다 찾는다. 최초 소비 시 그룹 `classifier`를 `0-0`부터 시작해 이미 접수된 항목도 읽는다. 삭제된 Stream은 그룹 초기화 시 다시 만들지 않는다.
+- `XREADGROUP`은 방당 최대 200건을 가져온다. 채팅 순번으로 PostgreSQL의 커밋된 행을 조회하고 그 행의 작성자와 내용으로 규칙을 적용한다. 규칙 판별 결과가 이미 저장됐거나 저장을 끝냈거나 저장된 채팅이 제외 대상이면 `XACK`한다. 질문 삽입은 `chat_message_id` 고유 제약으로 중복을 막는다.
+- 채팅이 미저장 상태이거나 DB 트랜잭션이 실패하면 Redis 처리 대기 목록(PEL)에 남긴다. 같은 워커가 가져온 항목은 250ms 간격으로 저장을 다시 확인하므로, 정상적인 저장 지연에 장애 복구 대기 시간이 추가되지 않는다. 다른 워커가 멈췄을 때는 10초마다 30초 이상 처리되지 않은 항목의 작업권을 넘겨받는다. 두 재전달 경로는 `XPENDING IDLE`과 `XCLAIM`을 사용하고, 처리 대기 목록을 200건씩 이어서 조회한다.
+- 채팅 순번을 해석할 수 없는 항목은 Stream ID를 기록하고 `XACK`한다. 정상 순번의 미저장 항목은 전달 횟수로 폐기하지 않는다. 20회 이후에도 저장되지 않으면 경고를 남기고 재시도한다. 저장 지연이 길어져도 나중에 커밋된 질문을 처리할 수 있다.
 
 **2단계 LLM 판별, 3단계 임베딩: 선점 → 호출 → 반영**
 
@@ -1620,7 +1607,7 @@ then (worker, every 10s):
 | LLM·임베딩 외부 호출 최대 묶음 | 각 5건 | 16.8 |
 | `classifier.llmMaxAttempts`, `classifier.embedMaxAttempts` | 3회, 5회 | 16.8 |
 | `classifier.workLease` | 30초 | 16.8 |
-| `classifier.pelClaimIdle`, `classifier.pelMaxDeliveries` | 30초, 20회 | 16.8 |
+| 분류기 PEL 재확인·인계 및 지연 경고 | 담당 워커 250ms, 다른 워커 인계 30초, 지연 경고 20회 초과 | 16.8 |
 | `classifier.τ`, `τ_rep`, `δ` | 초기값 0.80, 0.70, 0.03 → 평가로 확정 | 16.8 |
 | `classifier.llmTimeout`, `classifier.embedTimeout` | 20초, 10초 | 16.8 |
 | `push.sendTimeout`, `push.lease` | 10초, 30초 | 16.9 |
