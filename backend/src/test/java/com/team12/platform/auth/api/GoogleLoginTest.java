@@ -2,6 +2,8 @@ package com.team12.platform.auth.api;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -53,6 +55,7 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.web.context.WebApplicationContext;
 import org.springframework.web.util.UriComponentsBuilder;
 import org.springframework.web.util.UriUtils;
@@ -70,11 +73,13 @@ import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import com.team12.platform.auth.repository.AuthUserRepository.UserAccount;
 import com.team12.platform.auth.service.AuthAccountService;
+import com.team12.platform.common.security.CsrfCookie;
 import com.team12.platform.common.security.JwtCookieAuthenticator;
 import com.team12.platform.common.security.ServiceJwtIssuer;
 import com.team12.platform.question.repository.QuestionGroupRepository;
 import com.team12.platform.question.repository.QuestionGroupRepository.EventQuestionGroups;
 import com.team12.platform.question.repository.QuestionGroupRepository.QuestionGroup;
+import com.team12.platform.room.repository.RoomRepository;
 
 import jakarta.servlet.Filter;
 import jakarta.servlet.http.Cookie;
@@ -107,6 +112,12 @@ class GoogleLoginTest {
 
 	@MockitoBean
 	private QuestionGroupRepository questionGroups;
+
+	@MockitoBean
+	private RoomRepository rooms;
+
+	@MockitoBean
+	private PlatformTransactionManager transactionManager;
 
 	private MockMvc mvc;
 
@@ -173,10 +184,59 @@ class GoogleLoginTest {
 		}
 		mvc.perform(post("/api/events").cookie(cookie).contentType(MediaType.APPLICATION_JSON)
 			.content("{\"title\":\"행사\"}"))
-			.andExpect(status().isUnauthorized());
+			.andExpect(status().isForbidden())
+			.andExpect(jsonPath("$.code").value("FORBIDDEN"));
 		mvc.perform(get(callback()).param("code", "google-code").param("state", attempt.state()))
 			.andExpect(redirectedUrl("/?login=failed"))
 			.andExpect(header().doesNotExist(HttpHeaders.SET_COOKIE));
+	}
+
+	@Test
+	void authenticatesBeforeCsrfAndTitleValidation() throws Exception {
+		mvc.perform(post("/api/events").contentType(MediaType.APPLICATION_JSON).content("{\"title\":\"\"}"))
+			.andExpect(status().isUnauthorized())
+			.andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
+		mvc.perform(get("/api/csrf")).andExpect(status().isUnauthorized());
+		verifyNoInteractions(rooms);
+	}
+
+	@Test
+	void requiresTheIssuedCsrfTokenInTheHeaderBeforeCreatingAnEvent() throws Exception {
+		Instant now = Instant.now();
+		String jwt = sign(APP_KEY, new JWTClaimsSet.Builder().issuer(APP_URL).audience("qkok").subject("42")
+			.jwtID("csrf-test").issueTime(Date.from(now)).expirationTime(Date.from(now.plusSeconds(60))).build());
+		var access = new Cookie(JwtCookieAuthenticator.COOKIE_NAME, jwt);
+		var response = mvc.perform(get("/api/csrf").cookie(access))
+			.andExpect(status().isOk())
+			.andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
+			.andExpect(jsonPath("$.headerName").value(CsrfCookie.HEADER))
+			.andReturn().getResponse();
+		MockCookie csrf = MockCookie.parse(response.getHeader(HttpHeaders.SET_COOKIE));
+		assertThat(csrf.getName()).isEqualTo(CsrfCookie.NAME);
+		assertThat(csrf.getPath()).isEqualTo("/");
+		assertThat(csrf.getDomain()).isNull();
+		assertThat(csrf.getSecure()).isTrue();
+		assertThat(csrf.isHttpOnly()).isTrue();
+		assertThat(JsonMapper.builder().build().readTree(response.getContentAsString()).get("token").asString())
+			.isEqualTo(csrf.getValue());
+
+		mvc.perform(post("/api/events").cookie(access, csrf).param("_csrf", csrf.getValue())
+			.contentType(MediaType.APPLICATION_JSON).content("{\"title\":\"행사\"}"))
+			.andExpect(status().isForbidden());
+		mvc.perform(post("/api/events").cookie(access, csrf).header(CsrfCookie.HEADER, "different")
+			.contentType(MediaType.APPLICATION_JSON).content("{\"title\":\"행사\"}"))
+			.andExpect(status().isForbidden());
+		mvc.perform(post("/api/events").cookie(access, csrf).header(CsrfCookie.HEADER, csrf.getValue(), csrf.getValue())
+			.contentType(MediaType.APPLICATION_JSON).content("{\"title\":\"행사\"}"))
+			.andExpect(status().isForbidden());
+		mvc.perform(post("/api/events").cookie(access, csrf).header(CsrfCookie.HEADER, csrf.getValue())
+			.contentType(MediaType.APPLICATION_JSON).content("{\"title\":\"" + "가".repeat(201) + "\"}"))
+			.andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
+		verifyNoInteractions(rooms);
+		when(rooms.insertRoom(eq(42L), eq("행사"), anyString())).thenReturn(Optional.of(17L));
+		mvc.perform(post("/api/events").cookie(access, csrf).header(CsrfCookie.HEADER, csrf.getValue())
+			.contentType(MediaType.APPLICATION_JSON).content("{\"title\":\"  행사  \"}"))
+			.andExpect(status().isCreated()).andExpect(jsonPath("$.id").value(17));
 	}
 
 	@Test

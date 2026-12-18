@@ -2,6 +2,7 @@ package com.team12.platform.auth.api;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.Collections;
 
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -27,14 +28,20 @@ import org.springframework.security.oauth2.client.web.OAuth2AuthorizedClientRepo
 import org.springframework.security.oauth2.core.oidc.user.OidcUser;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
-import org.springframework.security.web.authentication.AnonymousAuthenticationFilter;
+import org.springframework.security.web.access.AccessDeniedHandler;
 import org.springframework.security.web.authentication.AuthenticationSuccessHandler;
 import org.springframework.security.web.context.NullSecurityContextRepository;
+import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
+import org.springframework.security.web.csrf.CsrfFilter;
+import org.springframework.security.web.csrf.CsrfToken;
+import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 import org.springframework.security.web.util.matcher.OrRequestMatcher;
 
 import com.team12.platform.auth.service.AuthAccountService;
 import com.team12.platform.common.exception.ApiErrorResponse;
+import com.team12.platform.common.exception.ApiException;
+import com.team12.platform.common.security.CsrfCookie;
 import com.team12.platform.common.security.JwtCookieAuthenticator;
 import com.team12.platform.common.security.ServiceJwtIssuer;
 
@@ -91,24 +98,46 @@ class GoogleLoginConfiguration {
 	@Bean
 	SecurityFilterChain authenticatedRest(HttpSecurity http, JwtCookieAuthenticator authenticator,
 		JsonMapper jsonMapper) throws Exception {
-		AuthenticationEntryPoint unauthorized = (request, response, exception) -> {
-			var error = AuthErrors.unauthenticated();
-			response.setStatus(error.status().value());
-			response.setContentType(MediaType.APPLICATION_JSON_VALUE);
-			response.setCharacterEncoding(StandardCharsets.UTF_8.name());
-			jsonMapper.writeValue(response.getWriter(), new ApiErrorResponse(error.code(), error.getMessage()));
-		};
+		AuthenticationEntryPoint unauthorized = (request, response, exception) -> writeError(response, jsonMapper,
+			AuthErrors.unauthenticated());
+		AccessDeniedHandler denied = (request, response, exception) -> writeError(response, jsonMapper,
+			AuthErrors.forbidden());
+		var csrf = new CookieCsrfTokenRepository();
+		csrf.setCookieName(CsrfCookie.NAME);
+		csrf.setHeaderName(CsrfCookie.HEADER);
+		csrf.setCookieCustomizer(cookie -> cookie.path("/").secure(true).httpOnly(true).sameSite("Lax"));
 		return http
 			.securityMatcher(new OrRequestMatcher(ROUTES.matcher(HttpMethod.GET, "/api/me"),
+				ROUTES.matcher(HttpMethod.GET, "/api/csrf"),
+				ROUTES.matcher(HttpMethod.POST, "/api/events"),
 				ROUTES.matcher(HttpMethod.GET, QUESTION_GROUPS_PATH),
 				ROUTES.matcher(HttpMethod.HEAD, QUESTION_GROUPS_PATH)))
 			.authorizeHttpRequests(routes -> routes.anyRequest().authenticated())
 			.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 			.requestCache(AbstractHttpConfigurer::disable)
-			.exceptionHandling(errors -> errors.authenticationEntryPoint(unauthorized))
+			.exceptionHandling(errors -> errors.authenticationEntryPoint(unauthorized).accessDeniedHandler(denied))
+			.csrf(protection -> protection.csrfTokenRepository(csrf)
+				.csrfTokenRequestHandler(new HeaderOnlyCsrfTokenHandler()))
 			.addFilterBefore(new JwtCookieAuthenticationFilter(authenticator, unauthorized),
-				AnonymousAuthenticationFilter.class)
+				CsrfFilter.class)
 			.build();
+	}
+
+	private static void writeError(HttpServletResponse response, JsonMapper jsonMapper, ApiException error)
+		throws IOException {
+		response.setStatus(error.status().value());
+		response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+		response.setCharacterEncoding(StandardCharsets.UTF_8.name());
+		jsonMapper.writeValue(response.getWriter(), new ApiErrorResponse(error.code(), error.getMessage()));
+	}
+
+	private static final class HeaderOnlyCsrfTokenHandler extends CsrfTokenRequestAttributeHandler {
+		@Override
+		@Nullable
+		public String resolveCsrfTokenValue(HttpServletRequest request, CsrfToken token) {
+			var values = Collections.list(request.getHeaders(token.getHeaderName()));
+			return values.size() == 1 ? values.getFirst() : null;
+		}
 	}
 
 	private AuthenticationSuccessHandler loginSuccess(AuthAccountService accounts, ServiceJwtIssuer issuer) {
