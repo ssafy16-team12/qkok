@@ -26,6 +26,7 @@ dependencies {
     implementation platform('org.springframework.ai:spring-ai-bom:2.0.3')
     implementation platform('software.amazon.awssdk:bom:2.59.10')
     implementation 'org.springframework.ai:spring-ai-model'
+    implementation 'org.springframework.ai:spring-ai-openai'
     implementation 'org.springframework.boot:spring-boot-starter-actuator'
     implementation 'org.springframework.boot:spring-boot-starter-data-redis'
     implementation 'org.springframework.boot:spring-boot-starter-flyway'
