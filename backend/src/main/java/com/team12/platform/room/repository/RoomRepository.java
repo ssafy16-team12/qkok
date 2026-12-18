@@ -1,5 +1,6 @@
 package com.team12.platform.room.repository;
 
+import java.time.OffsetDateTime;
 import java.util.Optional;
 
 import org.springframework.context.annotation.Profile;
@@ -29,6 +30,30 @@ public class RoomRepository {
 			.param("joinCode", joinCode)
 			.query(RoomSummary.class)
 			.optional();
+	}
+
+	public Optional<RoomStartState> lockForStart(long roomId) {
+		return jdbc.sql("""
+			SELECT id, host_id, status, started_at
+			FROM chat_rooms
+			WHERE id = :roomId
+			FOR NO KEY UPDATE
+			""")
+			.param("roomId", roomId)
+			.query(RoomStartState.class)
+			.optional();
+	}
+
+	public OffsetDateTime markStarted(long roomId) {
+		return jdbc.sql("""
+			UPDATE chat_rooms
+			SET status = 'LIVE', started_at = clock_timestamp()
+			WHERE id = :roomId AND status = 'SCHEDULED'
+			RETURNING started_at
+			""")
+			.param("roomId", roomId)
+			.query(OffsetDateTime.class)
+			.single();
 	}
 
 	public Optional<Long> insertRoom(long hostId, String title, String joinCode) {
@@ -96,5 +121,8 @@ public class RoomRepository {
 	}
 
 	public record RoomSummary(long id, String title, String status) {
+	}
+
+	public record RoomStartState(long id, long hostId, String status, OffsetDateTime startedAt) {
 	}
 }
