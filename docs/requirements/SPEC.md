@@ -822,14 +822,19 @@ CREATE INDEX idx_notifications_event ON notifications (event_id);
 ### 8.3 WebSocket (STOMP, 채팅 컨테이너) [추천]
 
 **연결**
-- 엔드포인트 `wss://{host}/ws`(순수 WebSocket, SockJS 없음). JWT로 신원을 확인하고 Principal(`userId`)을 부여한다. 비인증 연결을 허용하지 않는다. 핸드셰이크·STOMP `CONNECT` 중 검증 위치와 JWT 운반, 갱신·만료 후 재인증 및 CSRF 상세는 [미정]이며 8.1을 참고한다.
+- 엔드포인트 `wss://{host}/ws`(순수 WebSocket, SockJS 없음). JWT로 신원을 확인하고 Principal(`userId`)을 부여한다. 비인증 연결을 허용하지 않는다.
+- JWT는 **WebSocket 업그레이드 요청의 로그인 쿠키**로만 받는다(AUTH-04). STOMP 헤더나 쿼리의 JWT는 인증에 쓰지 않는다. 검증된 사용자를 연결의 Principal로 고정하며 연결이 끝날 때까지 바뀌지 않는다.
+- 업그레이드 요청의 `Origin`이 배포 설정(`qkok.chat.allowed-origins`)과 정확히 같을 때만 연결한다. `Origin`이 없어도 거절한다(브라우저 전용 연결). 설정이 비었거나 `*`면 Chat 서버가 시작하지 않는다.
+- 연결 실패 응답: 쿠키 없음, 중복, 위조, 만료는 HTTP 401, 출처 불일치나 `Origin` 없음은 HTTP 403, 본문 없음. 브라우저 JS는 이 둘을 구분할 수 없으므로(onclose 1006) 클라이언트는 연결 실패 시 `GET /api/me`로 로그인 상태를 확인한다.
+- 연결 뒤 JWT 만료: 서버가 5초마다 열린 연결을 검사해 만료된 연결을 WebSocket 종료 코드 `4401`(이유 `SESSION_EXPIRED`)로 끊는다. 검사 전까지는 송수신이 가능하다. 클라이언트는 4401을 받으면 `/api/me`로 확인하고 다시 로그인한 뒤 재연결한다.
+- STOMP `CONNECT`의 CSRF 검증은 [미정]이며 AUTH-07에서 정한다(8.1). 로그아웃 시 JWT 폐기와 열린 연결 종료는 AUTH-06에서 정한다.
 - STOMP 하트비트 10초/10초. Nginx의 연결 유휴 타임아웃은 60초 이상을 원문 기준으로 검토 [추천].
 - `SUBSCRIBE /topic/events/{id}`는 그 행사에 입장(`chat_room_participants`)한 사용자만 허용 (인바운드 채널 인터셉터에서 확인).
 
 **보내기 (클라이언트 → 서버)**
 | 목적지 | 본문 | 처리 |
 | --- | --- | --- |
-| `/app/events/{id}/chat` | `{"clientMsgId": "UUID", "text": "1~500자"}` | 채팅 Lua 실행 → 같은 노드가 `/user/queue/events`로 바로 응답 |
+| `/app/events/{id}/chat` | `{"clientMsgId": "UUID", "text": "1~500자(유니코드 코드포인트 기준)"}` | 채팅 Lua 실행 → 같은 노드가 `/user/queue/events`로 바로 응답 |
 
 **받기: 방 전체 `/topic/events/{id}`**
 | `type` | 본문 | 보내는 곳 |
@@ -1179,17 +1184,19 @@ local n = redis.call('INCR', KEYS[2])
 if n == 1 then redis.call('EXPIRE', KEYS[2], ARGV[6]) end
 if n > tonumber(ARGV[5]) then return {'RATE_LIMITED', tostring(redis.call('TTL', KEYS[2])), ''} end
 
-local seq = redis.call('INCR', KEYS[3])
+redis.call('INCR', KEYS[3])
+local seq = redis.call('GET', KEYS[3])                     -- integer as string, no %.14g conversion
 local t = redis.call('TIME')
 local acceptedAt = t[1] .. string.format('%06d', tonumber(t[2]))   -- epoch microseconds as string
 redis.call('XADD', KEYS[4], '*', 'seq', seq, 'userId', ARGV[1], 'nickname', ARGV[2],
            'text', ARGV[3], 'clientMsgId', ARGV[4], 'acceptedAt', acceptedAt)
 redis.call('SET', KEYS[1], seq .. ':' .. acceptedAt, 'EX', ARGV[7])
-return {'OK', tostring(seq), acceptedAt}
+return {'OK', seq, acceptedAt}
 ```
-- 채팅 노드는 Lua 호출 전에 메모리의 `joinedRooms`, 글자 수(1~500), 방이 **아직 시작 전(`SCHEDULED`)이 아닌지**만 확인한다. 종료 여부는 Lua의 `ended` 검사가 정한다 (그래야 종료 직후 재전송도 원래 결과를 받는다).
+- 채팅 노드는 Lua 호출 전에 메모리의 `joinedRooms`, 글자 수(1~500 코드포인트, 빈 문자열과 NUL 문자 포함 본문 거절, 공백만 있는 본문은 원문 그대로 허용. NUL은 PostgreSQL 텍스트 컬럼에 저장할 수 없어 Persister를 멈추게 한다), `clientMsgId`의 UUID 형식, 방이 **아직 시작 전(`SCHEDULED`)이 아닌지**만 확인한다. `clientMsgId`는 소문자로 정규화해 Lua에 넘긴다(같은 메시지가 대소문자 차이로 다른 키가 되지 않게). 종료 여부는 Lua의 `ended` 검사가 정한다 (그래야 종료 직후 재전송도 원래 결과를 받는다).
 - 결과에 따라 `/user/queue/events`로 `CHAT_ACCEPTED`(OK, DUP) 또는 `CHAT_REJECTED`(`RATE_LIMITED` + `retryAfterSeconds`, `ENDED` → `EVENT_NOT_LIVE`)를 같은 노드가 바로 보낸다. `acceptedAt`은 ISO-8601로 바꿔 보낸다.
-- Redis 오류·타임아웃(예: 500ms)이면 `CHAT_REJECTED(TEMPORARILY_UNAVAILABLE)`. 클라이언트는 같은 `clientMsgId`로 재시도한다.
+- Redis 연결 실패와 타임아웃(예: 500ms)이면 `CHAT_REJECTED(TEMPORARILY_UNAVAILABLE)`. 클라이언트는 같은 `clientMsgId`로 재시도하고, 서버는 직접 재실행하지 않는다(타임아웃이어도 Lua가 이미 실행됐을 수 있다). 그 밖의 Redis 명령 오류(예: WRONGTYPE)와 Lua 반환 형식 위반은 재시도로 낫지 않으므로 서버 내부에서 일시 장애로 분류하지 않고 경보 대상 오류로 남긴다. 이때 클라이언트가 받을 응답은 [미정]이다.
+- seq는 `INCR` 뒤 `GET`으로 문자열을 받아 Stream, dedup, 반환에 같은 값을 쓴다. Lua 숫자를 문자열로 이을 때 생기는 지수 표기를 피하고, 반환 원소가 모두 문자열이 되게 한다(정수로 반환하면 Java에는 `Long`으로 도착한다).
 
 ### 16.2 Persister 한 묶음 (방마다, 워커)
 
@@ -1598,7 +1605,7 @@ then (worker, every 10s):
 
 | 이름 | 값 | 쓰는 곳 |
 | --- | --- | --- |
-| `chat.maxLength` | 500자 | 채팅 길이 |
+| `chat.maxLength` | 500자 | 채팅 길이 (유니코드 코드포인트 기준. DB `VARCHAR(500)`과 같은 단위) |
 | `chat.rateLimit` | 5건 / 5초 | 16.1 |
 | `chat.dedupTtl` | 600초 | 16.1 |
 | `chat.clientRetryWindow` | 60초 | 9.0 |
