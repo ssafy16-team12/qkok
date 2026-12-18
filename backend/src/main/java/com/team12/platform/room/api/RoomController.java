@@ -80,7 +80,7 @@ public class RoomController {
 			case NOT_JOINED -> ResponseEntity.status(HttpStatus.FORBIDDEN)
 				.body(new ApiErrorResponse("NOT_JOINED", "행사에 먼저 입장해 주세요."));
 			case ROOM_ENDED -> ResponseEntity.status(HttpStatus.CONFLICT)
-				.body(new ApiErrorResponse("INVALID_STATE", "종료된 행사에는 새로 입장할 수 없습니다."));
+				.body(new ApiErrorResponse("INVALID_STATE", "종료된 행사에는 입장할 수 없습니다."));
 		};
 	}
 

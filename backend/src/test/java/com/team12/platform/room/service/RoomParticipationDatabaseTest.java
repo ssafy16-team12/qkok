@@ -2,6 +2,10 @@ package com.team12.platform.room.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.sql.SQLException;
 import java.time.OffsetDateTime;
@@ -27,10 +31,13 @@ import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import com.team12.platform.common.exception.ApiExceptionHandler;
+import com.team12.platform.room.api.RoomController;
 import com.team12.platform.room.service.RoomParticipationException.Reason;
 import com.team12.platform.room.service.RoomParticipationService.Role;
 import com.team12.platform.room.service.RoomParticipationService.RoomVisit;
@@ -52,6 +59,12 @@ class RoomParticipationDatabaseTest {
 
 	@Autowired
 	private PlatformTransactionManager transactions;
+
+	@Autowired
+	private RoomController controller;
+
+	@Autowired
+	private ApiExceptionHandler apiErrors;
 
 	private long host;
 	private long attendee;
@@ -100,20 +113,38 @@ class RoomParticipationDatabaseTest {
 	}
 
 	@Test
-	void restoresBothRolesAndKeepsTheFirstJoinTimeOnRevisit() {
+	void rejectsJoinAndAllowsOnlyExistingParticipantsToReadAnEndedRoom() throws Exception {
 		var hostJoinedAt = firstJoinedAt(host);
-		participation.join(room, attendee);
+		var joined = participation.join(room, attendee);
 		var attendeeJoinedAt = firstJoinedAt(attendee);
+		assertThat(participation.join(room, attendee)).isEqualTo(joined);
+		assertThat(firstJoinedAt(attendee)).isEqualTo(attendeeJoinedAt);
 		updateStatus("ENDED");
 
-		assertThat(participation.join(room, host)).isEqualTo(new RoomVisit(room, "큐콕 행사", "ENDED", Role.HOST));
-		assertThat(participation.join(room, attendee))
-			.isEqualTo(new RoomVisit(room, "큐콕 행사", "ENDED", Role.PARTICIPANT));
-		assertThat(participation.findJoinedRoom(room, attendee).status()).isEqualTo("ENDED");
+		var mvc = MockMvcBuilders.standaloneSetup(controller).setControllerAdvice(apiErrors).build();
+		for (long member : new long[] {host, attendee}) {
+			mvc.perform(post("/api/events/{id}/join", room).principal(() -> Long.toString(member)))
+				.andExpect(status().isConflict())
+				.andExpect(jsonPath("$.code").value("INVALID_STATE"));
+		}
+		mvc.perform(get("/api/events/{id}", room).principal(() -> Long.toString(host)))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.status").value("ENDED"))
+			.andExpect(jsonPath("$.myRole").value("HOST"));
+		mvc.perform(get("/api/events/{id}", room).principal(() -> Long.toString(attendee)))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.status").value("ENDED"))
+			.andExpect(jsonPath("$.myRole").value("PARTICIPANT"));
+		long visitor = insertUser();
+		mvc.perform(get("/api/events/{id}", room).principal(() -> Long.toString(visitor)))
+			.andExpect(status().isForbidden())
+			.andExpect(jsonPath("$.code").value("NOT_JOINED"));
+
 		assertThat(firstJoinedAt(host)).isEqualTo(hostJoinedAt);
 		assertThat(firstJoinedAt(attendee)).isEqualTo(attendeeJoinedAt);
 		assertThat(participantCount(host)).isEqualTo(1);
 		assertThat(participantCount(attendee)).isEqualTo(1);
+		assertThat(participantCount(visitor)).isZero();
 	}
 
 	@Test

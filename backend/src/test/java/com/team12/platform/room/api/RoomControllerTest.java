@@ -181,12 +181,13 @@ class RoomControllerTest {
 	}
 
 	@Test
-	void rejectsNewParticipationInAnEndedRoom() throws Exception {
+	void rejectsParticipationInAnEndedRoom() throws Exception {
 		when(participation.join(7L, 42L)).thenThrow(new RoomParticipationException(Reason.ROOM_ENDED));
 
 		mvc.perform(post("/api/events/{id}/join", 7).principal(() -> "42"))
 			.andExpect(status().isConflict())
-			.andExpect(jsonPath("$.code").value("INVALID_STATE"));
+			.andExpect(jsonPath("$.code").value("INVALID_STATE"))
+			.andExpect(jsonPath("$.message").value("종료된 행사에는 입장할 수 없습니다."));
 	}
 
 	@Test

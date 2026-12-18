@@ -23,12 +23,9 @@ public class RoomParticipationService {
 		var room = rooms.lockForParticipation(roomId)
 			.orElseThrow(() -> new RoomParticipationException(Reason.ROOM_NOT_FOUND));
 		if ("ENDED".equals(room.status())) {
-			if (!rooms.hasParticipant(roomId, userId)) {
-				throw new RoomParticipationException(Reason.ROOM_ENDED);
-			}
-		} else {
-			rooms.insertParticipantIfAbsent(roomId, userId);
+			throw new RoomParticipationException(Reason.ROOM_ENDED);
 		}
+		rooms.insertParticipantIfAbsent(roomId, userId);
 		return visit(room, userId);
 	}
 
