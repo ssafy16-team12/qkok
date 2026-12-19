@@ -625,6 +625,12 @@ CREATE INDEX idx_notifications_event ON notifications (event_id);
 - `question_groups.representative_question_id`는 새 묶음을 생성할 때 최초 편입 질문을 참조한다. 묶음이 이미 존재하는 V2 데이터에는 기존 대표 문구를 유지한다.
 - V4는 QA-16의 V3 적용을 전제로 한다.
 
+**Flyway V5 · 쿠폰 이미지 삭제 예정 (GIFT-46)**
+
+- `coupon_image_deletions`: `image_key` VARCHAR(255) PK, `attempts` INT, `next_attempt_at`, `created_at`. 지워야 할 S3 키를 보존해 객체 삭제가 실패해도 다시 시도한다.
+- 쿠폰 행 삭제, 보관 기한에 따른 `VOID`·이미지 비우기와 **같은 트랜잭션**에서 키를 넣고, 객체 삭제에 성공한 뒤에만 지운다.
+- 업로드할 키는 업로드 전에 `next_attempt_at = now() + 1시간`으로 넣고, 쿠폰 INSERT와 같은 트랜잭션에서 뺀다. 이미 빠져 있으면(정리 작업이 먼저 지운 경우) 등록을 롤백한다. 그래서 중복 코드·업로드 실패·트랜잭션 실패로 남은 객체도 같은 경로로 지워진다.
+
 **후속 마이그레이션 예정**
 
 아래 항목은 후속 기능 작업에서 담당 파트가 새 마이그레이션으로 추가하고, 이 표와 6.1을 함께 갱신한다. 컬럼 정의는 12/4 SPEC 설계를 출발점으로 한다.
@@ -799,10 +805,10 @@ CREATE INDEX idx_notifications_event ON notifications (event_id);
 **기프티콘**
 | 메서드 · 경로 | 권한 | 요청 | 응답 / 비고 |
 | --- | --- | --- | --- |
-| POST /api/giveaways/{id}/coupons | 호스트 | `multipart/form-data`: 같은 이름을 반복하는 `files`(PNG/JPEG, 각 5MB 이하 [가정])와 `codes`. n번째 파일과 n번째 코드가 짝이고, 한 요청에 1~20장 [가정]. `expiresAt?`(ISO-8601, 현재보다 뒤) | `201 {created:[{couponId}], duplicates:[{fileName}]}`. 이미 등록됐거나 요청 안에서 겹치는 코드는 `duplicates`로 돌려주고, 모두 중복이면 `409 DUPLICATE_COUPON`. 이미지 형식은 파일 서명으로 판별해 아니면 `415`, 5MB 초과는 `413 FILE_TOO_LARGE`, 개수·코드·만료일 오류는 `400 VALIDATION_FAILED`. 이미지와 코드 필수, 코드는 SHA-256 및 UNIQUE. S3 업로드 후 경품 행 잠금 아래 상태를 재확인하고 INSERT하며, DB에 남지 않은 객체는 지운다. 호스트가 아니면 `403 FORBIDDEN`, 진행 중 선착순이면 `409 INVALID_STATE`. 등록 요청에서 대기 당첨자 배정(`win_rank` 순, 큰 작업은 분할)은 [추후 구현 GIFT-06·07] |
-| GET /api/giveaways/{id}/coupons | 호스트 | — | `{availableCount, coupons:[{couponId, status, assignedTo, expiresAt}]}`. `availableCount`는 미배정이고 만료되지 않은 쿠폰 수, `assignedTo`는 3.3 규칙으로 마스킹한 당첨자 닉네임(미배정이면 null). `thumbnailUrl`은 [추후 구현 GIFT-16] |
+| POST /api/giveaways/{id}/coupons | 호스트 | `multipart/form-data`: 같은 이름을 반복하는 `files`(PNG/JPEG, 각 5MB 이하 [가정])와 `codes`. n번째 파일과 n번째 코드가 짝이고, 한 요청에 1~20장 [가정]. `expiresAt?`(ISO-8601, 현재보다 뒤) | `201 {created:[{couponId}], duplicates:[{fileName}]}`. 이미 등록됐거나 요청 안에서 겹치는 코드는 `duplicates`로 돌려주고, 모두 중복이면 `409 DUPLICATE_COUPON`. PNG·JPEG가 아니거나 열 수 없는 이미지는 `415`, 5MB 초과는 `413 FILE_TOO_LARGE`, 개수·코드·만료일 오류는 `400 VALIDATION_FAILED`. 이미지와 코드 필수, 코드는 SHA-256 및 UNIQUE. 이미지는 서명 확인 뒤 실제 디코딩까지 확인한다(가로·세로 10,000px, 4천만 화소 이하). 키를 삭제 예정(6.5 V5)에 넣고 S3에 올린 뒤, 경품 행 잠금 아래 상태를 재확인하고 INSERT하면서 키를 삭제 예정에서 뺀다. DB에 남지 않은 객체는 삭제 예정을 거쳐 지운다. 호스트가 아니면 `403 FORBIDDEN`, 진행 중 선착순이면 `409 INVALID_STATE`. 등록 요청에서 대기 당첨자 배정(`win_rank` 순, 큰 작업은 분할)은 [추후 구현 GIFT-06·07] |
+| GET /api/giveaways/{id}/coupons | 호스트 | — | `{availableCount, coupons:[{couponId, status, assignedTo, expiresAt}]}`. 목록과 재고 수는 한 SQL로 같은 시점에 읽는다. `availableCount`는 미배정이고 만료되지 않은 쿠폰 수, `assignedTo`는 3.3 규칙으로 마스킹한 당첨자 닉네임(미배정이면 null). `thumbnailUrl`은 [추후 구현 GIFT-16] |
 | **[추후 구현 GIFT-11]** PATCH /api/coupons/{id} | 호스트 | `multipart`: `file?`, `expiresAt?` | `AVAILABLE`일 때만. 아니면 409 |
-| DELETE /api/coupons/{id} | 호스트 | — | `204`. 경품 행 → 쿠폰 행 순서로 잠그고 `AVAILABLE`을 확인해 행을 지운 뒤 커밋 후 S3 객체를 정리. 배정된 쿠폰과 진행 중 선착순의 쿠폰은 `409 INVALID_STATE`. 없으면 `404`, 호스트가 아니면 `403` |
+| DELETE /api/coupons/{id} | 호스트 | — | `204`. 경품 행 → 쿠폰 행 순서로 잠그고 `AVAILABLE`을 확인해 행을 지우며, 같은 트랜잭션에서 이미지 키를 삭제 예정에 넣는다. 커밋 뒤 바로 객체를 지워 보고, 실패하면 Worker가 다시 시도한다. 배정된 쿠폰과 진행 중 선착순의 쿠폰은 `409 INVALID_STATE`. 없으면 `404`, 호스트가 아니면 `403` |
 | **[추후 구현 GIFT-12]** POST /api/coupons/{id}/void | 호스트 | `{reason}` | `AVAILABLE/ASSIGNED → VOID`. 당첨자가 있었으면 `COUPON_PENDING`으로 돌리고 즉시 재배정 시도. `CLAIMED`면 409 |
 | **[추후 구현 GIFT-07]** POST /api/giveaways/{id}/coupons/reassign | 호스트 | — | 대기 당첨자 재배정 (16.5). 멱등. `{assigned, stillPending}` |
 
@@ -1637,7 +1643,8 @@ then (worker, every 10s):
 | `push.maxAttempts` | 3회 | 16.9 |
 | `board.cacheTtl` | 1초 (원문 참고. 적용과 값은 구현자 판단) | 9.10 |
 | `qkok.coupon-storage.presign-ttl`, `spring.servlet.multipart.max-file-size`·`max-request-size`, 요청당 쿠폰 수 | 60초, 5MB·101MB, 20장 | 8.2 |
-| `qkok.coupon-retention.interval` | 1시간 (미배정 경품 50개·쿠폰 200장씩) | 18장 |
+| `qkok.coupon-retention.interval` | 1시간 (미배정 경품 50개·쿠폰 200장·객체 삭제 500개씩) | 18장 |
+| 쿠폰 이미지 삭제 재시도, 업로드 유예 | 1분부터 두 배씩 최대 1일, 업로드 키는 1시간 뒤부터 정리 | 6.5 V5 |
 | `ws.heartbeat` | 10초/10초 | 8.3 |
 | `client.reconnect` | 0.5초 × 2ⁿ, 최대 30초, ±50% | 9.0 |
 
@@ -1659,7 +1666,7 @@ then (worker, every 10s):
 | 평가 데이터 | 마스킹 뒤 보관, 팀 내부만 | — |
 
 - 위 보관 기간과 삭제·보존 조건은 [확정]이다. 구체적인 삭제 작업의 실행 주기·배치 크기·스케줄러·실패 재처리는 구현자가 판단한다. 원문의 SQL·실행 간격은 구현 참고안이며, 개인정보 처리방침의 기간 일치는 원문대로 확인한다.
-- **쿠폰 이미지 정리 구현 (OPS-08):** `persister` Worker가 쿠폰 저장소가 켜진 환경에서 1시간마다(`COUPON_RETENTION_INTERVAL`) 실행한다. 미배정 쿠폰은 경품 행 → 쿠폰 행 순서로 잠그고(`SKIP LOCKED`), 배정 쿠폰은 쿠폰 행만 잠근다. 같은 트랜잭션에서 S3 객체를 먼저 지운 뒤 행을 바꿔, 실패하면 키가 남아 다음 주기에 다시 지운다. 한 번에 경품 50개·쿠폰 200장까지 처리하고 나머지는 다음 주기에 이어 간다. 행사 종료 뒤 추첨을 기다리는 랜덤 경품(`RANDOM`·`CLOSED`)의 미배정 쿠폰은 추첨 재고이므로 추첨이 끝날 때까지 정리하지 않는다.
+- **쿠폰 이미지 정리 구현 (OPS-08):** `persister` Worker가 쿠폰 저장소가 켜진 환경에서 1시간마다(`COUPON_RETENTION_INTERVAL`) 실행한다. ① 미배정 쿠폰은 경품 행 → 쿠폰 행 순서로 잠가(`SKIP LOCKED`) `VOID`로 바꾸고, ② 배정 쿠폰은 쿠폰 행만 잠가 `image_key`를 비운다. 두 경우 모두 같은 트랜잭션에서 키를 삭제 예정(6.5 V5)에 넣는다. ③ 시도할 때가 된 삭제 예정 키를 하나씩 지우고, 실패한 키는 1분부터 두 배씩 최대 하루까지 늦춰 다시 시도한다. 세 단계와 경품별 처리는 실패를 따로 다뤄, 한 객체나 경품의 오류가 다른 정리를 막지 않는다. 한 번에 경품 50개·쿠폰 200장·객체 500개까지 처리하고 나머지는 다음 주기에 이어 간다. 행사 종료 뒤 추첨을 기다리는 랜덤 경품(`RANDOM`·`CLOSED`)의 미배정 쿠폰은 추첨 재고이므로 추첨이 끝날 때까지 정리하지 않는다.
 
 **알림 삭제** (매일은 원문 참고안): `DELETE FROM notifications WHERE created_at < now() - interval '90 days'` (종류와 관계없이 생성 후 90일).
 
