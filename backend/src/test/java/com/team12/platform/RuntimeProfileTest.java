@@ -45,6 +45,7 @@ class RuntimeProfileTest {
 			assertThat(app.getEnvironment().getActiveProfiles()).containsExactly(role, "local");
 			assertThat(app.getEnvironment().getProperty("local.server.port")).isNotBlank();
 			assertThat(app.getBeansOfType(Flyway.class)).isEmpty();
+			assertThat(app.containsBean("questionRecoveryRunner")).isFalse();
 			assertThat(app.containsBean("springSecurityFilterChain")).isFalse();
 			assertThat(app.getBeansOfType(ApiExceptionHandler.class)).hasSize("api".equals(role) ? 1 : 0);
 			assertThat(app.getBeansOfType(ChatBatchPersister.class)).isEmpty();
@@ -119,6 +120,7 @@ class RuntimeProfileTest {
 		assertThat(profiles).contains("persister", "push").doesNotContain("api", "chat");
 		assertThat(app.getEnvironment().getProperty("local.server.port")).isNull();
 		assertThat(app.getBeansOfType(Flyway.class)).isEmpty();
+		assertThat(app.containsBean("questionRecoveryRunner")).isFalse();
 		assertThat(app.getBeansOfType(ApiExceptionHandler.class)).isEmpty();
 		assertThat(app.getBeansOfType(ChatBatchPersister.class)).hasSize(1);
 		assertThat(app.getBeansOfType(ChatPersistWorker.class)).hasSize(1);
