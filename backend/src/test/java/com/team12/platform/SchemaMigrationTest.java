@@ -45,7 +45,8 @@ class SchemaMigrationTest {
 		assertThat(flyway.info().applied())
 			.anyMatch(migration -> migration.getScript().equals("V2__create_core_schema.sql"))
 			.anyMatch(migration -> migration.getScript().equals("V3__add_question_classification_claims.sql"))
-			.anyMatch(migration -> migration.getScript().equals("V7__add_answer_notifications.sql"));
+			.anyMatch(migration -> migration.getScript().equals("V7__add_answer_notifications.sql"))
+			.anyMatch(migration -> migration.getScript().equals("V8__finish_active_answers.sql"));
 
 		var tables = database.queryForList("""
 			SELECT table_name FROM information_schema.tables

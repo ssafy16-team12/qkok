@@ -71,7 +71,7 @@
 | 8.2 | 채팅 | Redis 도배 방지, 각 Chat Server의 독립 XREAD·전체 배치 전파, 방 구독 승인 이후 채팅 표시 | [MVP]. 지난 이력·클라이언트 자동 재접속·누락 채팅 보충은 [추후 구현]. 전파 및 서버 커서 설계는 16.10 |
 | 8.3 | 질문 추출 | 채팅에서 질문 자동 식별, 작성자 유지, 호스트 판별 실패·미분류 상태 표시 | [MVP]. 편입 전 후보 수동 판정은 [추후 구현] (8.2·16.6) |
 | 8.4 | 질문 그룹화 | 의미 기반 묶기, 최초 질문을 대표로 표시, 질문자 수, 완료 군집에 동일·유사한 새 질문은 신규 군집으로 생성 | [확정] |
-| 8.5 | 답변 관리 | 그룹별 답변 시작·완료와 구두 답변 상태 표시 | [MVP]. 선택적 텍스트 답변과 묶음 원문 펼치기는 [추후 구현] |
+| 8.5 | 답변 관리 | 그룹별 답변 시작·수동 및 자동 완료와 구두 답변 상태 표시 | [MVP]. 선택적 텍스트 답변과 묶음 원문 펼치기는 [추후 구현] |
 | 8.6 | 답변 알림 | 답변 시작 시점의 질문자에게 Web Push, 묶음·질문자별 중복 방지, 앱 내 본인 알림 내역·대상 연결 | [MVP]. 답변 중 늦게 편입된 질문자 추가 알림과 읽음 처리 [추후 구현] |
 | 8.7 | 경품 | 이름·정원, 선착순·랜덤, 재고 상한, 기존 화면의 경품 카드와 당첨 결과 | [MVP]. 개별 경품 취소·마감 묶음 개인 결과·호스트 랜덤 수동 추첨은 [추후 구현] |
 | 8.8 | 쿠폰 | 이미지와 직접 입력 코드 등록·중복 검증, 등록 화면 재고 확인, 허용 상태의 배정 전 삭제, 당첨·배정·알림의 원자적 처리, 본인 쿠폰 열기 | [MVP]. 배정 전 편집·지급 대기·재배정·무효·수동 지급·신고·썸네일은 [추후 구현] |
@@ -108,7 +108,7 @@
 - 같은 질문은 임베딩 유사도로 묶는다. 기준은 **"하나의 답변으로 해결할 수 있는 질문끼리"**다. 잘못 묶지 않는 쪽(정밀도) 우선, 애매하면 새 그룹.
 - **실시간 군집 갱신의 뜻:** 새 질문이 들어올 때마다 기존 그룹에 넣거나 새 그룹을 만든다. 이미 만든 그룹을 주기적으로 다시 합치거나 나누지는 않는다(호스트가 보는 목록이 흔들리지 않게). 호스트의 군집 수동 병합·분리·이동·수정·제외·복원과, 이미 군집에 편입된 질문의 수동 문구 수정·제외·복원은 제외한다.
 - **대표 질문:** 최초 질문의 문구를 그대로 대표로 보여 준다. 묶음의 원본 질문 펼치기는 [추후 구현].
-- 호스트가 "답변하기(답변 시작)"를 누르면 시작 시점 그룹의 질문자에게 **답변 시작 알림**. 답변 완료는 상태에 반영하고 별도 알림은 보내지 않는다.
+- 호스트가 "답변하기(답변 시작)"를 누르면 시작 시점 그룹의 질문자에게 **답변 시작 알림**. 호스트가 직접 완료하거나 같은 행사에서 다음 답변을 시작하거나 행사를 종료하면 현재 답변이 완료된다. 완료 알림은 보내지 않는다.
 - 알림 발송은 **Web Push만** 지원한다. 대상은 답변 시작·경품 당첨·기프티콘 지급 3종이다. Push 구독 여부와 독립적으로 앱의 본인 알림 목록을 제공한다. 답변 중 늦게 편입된 질문자는 현재 답변 상태를 내 질문에서 보며, 해당 시점의 별도 알림은 [추후 구현].
 - **휴대폰 알림의 조건:** 웹 푸시는 Android·PC 브라우저에서는 바로 받지만, **iOS는 16.4 이상에서 홈 화면에 추가한 웹 앱만** 받는다. 아이폰 참여자에게는 홈 화면 추가 안내가 필요하고, 발표·시연에서도 이 조건을 밝힌다.
 - 참여자는 **자기 질문**과 그 질문이 어느 그룹에 묶였는지, 답변 상태를 볼 수 있다.
@@ -533,7 +533,7 @@ CREATE INDEX idx_notifications_event ON notifications (event_id);
 | 지금 | 동작 | 다음 | 누가 |
 | --- | --- | --- | --- |
 | `SCHEDULED` | 시작 | `LIVE` | 호스트 |
-| `LIVE` | 종료 | `ENDED` | 호스트 |
+| `LIVE` | 종료와 진행 중인 답변 자동 완료 | `ENDED` | 호스트 |
 - 채팅은 `LIVE`에서만 받는다. 새 입장은 `SCHEDULED`, `LIVE`에서만 가능하고, 이미 입장한 사람은 `ENDED` 뒤에도 다시 들어와 볼 수 있다.
 - `ENDED` 뒤에 할 수 있는 일은 15장 "행사 종료 뒤" 표를 따른다 (마감된 랜덤 추첨·확정 쿠폰 조회·수령 확인은 계속 가능. 재배정·호스트 무효는 추후 구현).
 
@@ -580,8 +580,8 @@ CREATE INDEX idx_notifications_event ON notifications (event_id);
 | --- | --- | --- |
 | (생성) | 새 질문이 어느 그룹에도 맞지 않음 | `OPEN` |
 | `OPEN` | LIVE 행사에서 호스트가 답변 시작 | `ANSWERING` |
-| `ANSWERING` | 호스트가 답변 완료 | `ANSWERED` |
-- 완료한 묶음은 다시 열지 않는다. 답변 중인 묶음은 호스트가 완료할 때까지 그 상태를 유지한다. 다른 묶음의 답변 시작이나 행사 종료로 자동 완료되지 않는다.
+| `ANSWERING` | 호스트의 수동 완료, 같은 행사의 다른 묶음 답변 시작 또는 행사 종료 | `ANSWERED` |
+- 행사당 답변 중인 묶음은 최대 하나다. 같은 묶음의 시작 재요청은 상태를 바꾸지 않는다. 완료한 묶음은 다시 열지 않는다.
 - 군집의 수동 제외·복원과 군집에 이미 편입된 질문의 수동 편집·제외·복원은 구현 범위에서 제외한다.
 - 대표는 최초 질문이다.
 - `EXCLUDED`는 ERD에서 가져온 상태다. 전이 규칙은 B 파트가 질문 기능에서 정한다.
@@ -632,6 +632,10 @@ CREATE INDEX idx_notifications_event ON notifications (event_id);
 
 - 기존 `question_groups`에 답변 상태와 시각을 기록한다. `notifications`에 알림 내용·발송 예정 시각·발송 상태를 추가한다. 기존 알림은 새 컬럼을 비워 두어 재발송을 피한다.
 - `ANSWER_STARTED`에 묶음·질문자별 고유 인덱스를 추가한다. [답변 처리 설계와 검증](../design/qa-99-answers.md)을 참조한다.
+**Flyway V8 · 답변 자동 완료**
+
+- `question_groups(chat_room_id) WHERE status = 'ANSWERING'` 부분 고유 인덱스로 행사당 진행 중인 답변을 한 건으로 제한한다.
+- `chat_rooms.status`가 `ENDED`로 바뀌면 `finish_answer_on_room_end` 트리거가 같은 트랜잭션에서 해당 행사의 진행 중인 답변을 완료한다. 다른 행사와 대기·완료된 묶음은 변경하지 않는다.
 
 **후속 마이그레이션 예정**
 
@@ -764,7 +768,7 @@ CREATE INDEX idx_notifications_event ON notifications (event_id);
 | GET /api/events/{id} | 기존 참여자 | — | `200 OK`, `{id, title, status, myRole}`. `ENDED` 행사도 입장 기록이 있는 사용자만 이 경로에서 조회할 수 있다. 미입장 사용자는 `403 NOT_JOINED`. 활성 경품 응답은 ROOM-06 후속 연동에서 추가한다. |
 | **[추후 구현 ROOM-07]** PATCH /api/events/{id} | 호스트 | `{title}` | |
 | POST /api/events/{id}/start | 호스트 | — | `200 OK`, `{id, status, startedAt}`. `SCHEDULED`에서 `LIVE`로 바꿀 때만 서버의 시작 시각을 기록한다. 이미 `LIVE`이면 기존 시작 시각을 반환하고 `ENDED`이면 `409 INVALID_STATE`를 반환한다. |
-| POST /api/events/{id}/end | 호스트 | — | Redis 신규 채팅 접수를 차단하고 경계를 기록. DB `LIVE → ENDED` 및 준비·진행 경품 종료. 확정 당첨·배정·알림은 보존하며 `CLOSED` 랜덤은 계속 추첨. 16.11의 정리 순서 적용, 멱등 |
+| POST /api/events/{id}/end | 호스트 | — | Redis 신규 채팅 접수를 차단하고 경계를 기록. DB `LIVE → ENDED`와 함께 진행 중인 답변을 완료하고 준비·진행 경품을 종료한다. 확정 당첨·배정·알림은 보존하며 `CLOSED` 랜덤은 계속 추첨. 16.11의 정리 순서 적용, 멱등 |
 | POST /api/events/{id}/join | 로그인 | — | `200 OK`, `{id, title, status, myRole}`. `SCHEDULED`·`LIVE` 행사에 입장한다. 반복 요청은 최초 입장 시각을 유지한다. `ENDED` 행사는 입장 기록에 관계없이 `409 INVALID_STATE`를 반환한다. |
 | **[추후 구현 CHAT-04·CHAT-14]** GET /api/events/{id}/messages | 해당 행사 호스트·참여자 | 과거로: `?before={seq}&limit=50` / 앞으로: `?afterSeq={seq}&limit=100` | 둘 다 `seq` 오름차순 `{items:[{seq, userId, nickname, text, acceptedAt}], nextBefore, nextAfter}`. 아무 커서도 없으면 최신 50건. 재접속 때 `afterSeq`로 끝까지 이어 받는다 |
 
@@ -776,8 +780,8 @@ CREATE INDEX idx_notifications_event ON notifications (event_id);
 | GET /api/events/{id}/questions/ungrouped | 호스트 | — | 묶이지 않은 질문(`PENDING_EMBED`, `FAILED`) |
 | GET /api/events/{id}/questions/unverified | 호스트 | — | LLM 실패 후보(`UNVERIFIED`), LLM 장애 시 `CANDIDATE` 포함 |
 | **[추후 구현 QA-20]** POST /api/questions/{id}/verify | 호스트 | `{isQuestion: true\|false}` | `UNVERIFIED → PENDING_EMBED / REJECTED`. 판별 실패 대응 원문 보존, 적용 범위 [범위 확인] |
-| POST /api/question-groups/{id}/answer-start | 호스트 | 본문 없음 | LIVE 행사에서 답변을 시작하고 질문자별 알림을 기록한다. 답변 중이면 최초 시작 시각을 반환한다. 완료된 묶음은 409다. |
-| POST /api/question-groups/{id}/answer-end | 호스트 | 본문 없음 | 답변 중인 묶음을 완료한다. 이미 완료됐다면 최초 완료 결과를 반환한다. 종료된 행사에서도 완료할 수 있다. |
+| POST /api/question-groups/{id}/answer-start | 호스트 | 본문 없음 | LIVE 행사에서 다른 묶음의 답변을 시작하면 이전 답변을 자동 완료하고 새 묶음의 시작 알림을 기록한다. 답변 중이면 최초 시작 시각을 반환한다. 완료된 묶음은 409다. |
+| POST /api/question-groups/{id}/answer-end | 호스트 | 본문 없음 | 해당 묶음을 수동 완료한다. 자동 또는 수동으로 이미 완료했다면 행사 종료 후에도 최초 완료 결과를 반환한다. |
 
 두 요청의 성공 응답은 `200 {groupId, status, startedAt, endedAt}`이다. 진행 중에는 `ANSWERING`과 종료 시각 `null`, 완료 시에는 `ANSWERED`와 실제 종료 시각을 반환한다. JWT·CSRF를 검증한다. 타인에게 403, 없는 묶음에 404, 허용되지 않는 전이에 409를 반환한다. 완료 알림은 없고 텍스트 답변은 추후 QA-19에서 지원한다.
 
@@ -1002,7 +1006,7 @@ PENDING_EMBED ─[3단계 임베딩 최대 5건 → 벡터 저장 → 방 잠금
 ### 9.8 답변과 알림 [확정]
 - 호스트가 답변을 시작하면 행사 잠금 안에서 묶음을 `ANSWERING`으로 바꾸고 유효 질문자마다 시작 알림을 기록한다. 커밋된 알림이 Web Push 대상이다.
 - 답변 중에도 유사도 기준을 충족하면 같은 묶음에 편입하며 내 질문에서 진행 상태를 볼 수 있다. 늦게 편입된 질문자에 대한 추가 Push는 [추후 구현 QA-04]에서 편입과 같은 트랜잭션에 기록하고 묶음·질문자별 중복을 막는다.
-- 답변 완료 시 상태와 완료 시각을 저장한다. 완료 알림은 없다. 새 질문은 완료 묶음에 편입하지 않는다. 다른 대기·답변 중 묶음에도 맞지 않으면 새 묶음을 만든다(16.8).
+- 수동 완료, 다음 답변 시작 또는 행사 종료 시 상태와 완료 시각을 저장한다. 완료 알림은 없다. 새 질문은 완료 묶음에 편입하지 않는다. 다른 대기·답변 중 묶음에도 맞지 않으면 새 묶음을 만든다(16.8).
 
 ### 9.9 개인 알림 전달과 웹 푸시 [확정, ADR-013 및 12/7]
 ```
@@ -1175,7 +1179,7 @@ PENDING_EMBED ─[3단계 임베딩 최대 5건 → 벡터 저장 → 방 잠금
 | 현황판, 지난 채팅, 내 질문·내 당첨·알림 조회 | 채팅 보내기, 새 입장 |
 | 쿠폰 원본 열기·수령 확인은 유지. 종료 후 허용하는 쿠폰 관리 작업은 3.2와 권한 계약을 따름. 수정·호스트 무효·지급 대기·재배정·신고는 추후 구현 | 경품 생성·시작·마감. 종료 때 준비 중 `SCHEDULED`와 진행 중 `OPEN` 경품은 자동 종료. 마감된 랜덤은 Worker가 계속 수행 |
 | 이미 마감된(`CLOSED`) 랜덤 경품의 추첨 (자동 추첨 스캐너가 계속 시도, 호스트 `/draw` 재시도도 허용) | |
-| 질문 그룹 조회, 답변 완료 처리 | 답변 시작 |
+| 질문 그룹 조회, 이미 완료된 답변의 완료 결과 재조회 | 답변 시작 |
 
 ---
 
@@ -1433,10 +1437,11 @@ COMMIT;
 
 **답변 시작과 완료**
 
-1. 행사 잠금 뒤 행사 행을 공유 잠금, 묶음 행을 갱신 잠금으로 읽어 소속과 호스트 권한을 확인한다.
-2. 답변 시작은 `LIVE`에서만 허용한다. `OPEN`이면 `ANSWERING`으로 바꾸고 시작 시각을 기록한다. 이미 답변 중이면 저장한 시각을 반환하고 알림을 다시 만들지 않는다.
-3. 같은 행사에서 원문·작성자가 일치하는 유효 질문의 작성자별로 `ANSWER_STARTED` 한 건을 저장한다. 삭제·제외된 질문은 빼고, 편입된 기존 질문도 포함한다. 묶음 ID, 8.3의 알림 내용과 발송 예정 시각을 기록하고 발송 상태는 `PENDING`으로 둔다. 실패하면 상태와 시각도 롤백한다.
-4. 답변 중인 묶음만 `ANSWERED`로 바꾸고 완료 시각을 저장한다. 완료 재요청은 기존 시각을 반환한다. 완료된 묶음의 시작 요청과 시작 전 완료 요청은 409다.
+1. 행사 잠금 뒤 행사 행의 공유 잠금을 먼저 획득한 다음 묶음 행을 갱신 잠금으로 읽어 소속과 호스트 권한을 확인한다.
+2. 답변 시작은 `LIVE`에서만 허용한다. 요청한 묶음이 이미 답변 중이면 최초 시작 결과만 반환한다. `OPEN`이면 같은 행사의 기존 `ANSWERING`을 먼저 `ANSWERED`로 변경하고 요청한 묶음을 `ANSWERING`으로 바꾼다. 이전 완료와 새 시작은 같은 DB 시각을 쓴다. 권한이나 상태 검증에 실패하면 이전 묶음도 유지한다.
+3. 같은 행사에서 원문·작성자가 일치하는 유효 질문의 작성자별로 `ANSWER_STARTED` 한 건을 저장한다. 삭제·제외된 질문은 빼고, 편입된 기존 질문도 포함한다. 묶음 ID, 8.3의 알림 내용과 발송 예정 시각을 기록하고 발송 상태는 `PENDING`으로 둔다. 실패하면 이전 묶음 완료와 새 묶음 시작, 알림 기록을 모두 롤백한다.
+4. 수동 완료는 요청한 묶음에만 적용한다. 자동·수동 완료 뒤 재요청하면 최초 완료 시각을 반환한다. 완료한 묶음의 시작 요청과 시작 전 완료 요청은 409다.
+5. 행사 종료 시 16.11에 따라 진행 중인 답변을 완료한다. 질문 편입도 행사 잠금 뒤 행사 행에 공유 잠금을 획득하고 최신 묶음 상태를 읽는다. 종료가 먼저 커밋되면 완료 묶음은 편입 후보에서 빠진다.
 
 **판별 실패 후보 운영 처리**
 후보 조회는 MVP에 포함한다. 호스트가 질문 여부를 직접 판정하는 기능은 [추후 구현 QA-20]이며 세부 권한은 미정이다.
@@ -1588,8 +1593,9 @@ every 10s (worker), per live room:
 on POST /events/{id}/end (API) — every step is safe to re-run; the endpoint is idempotent:
   1. Redis Lua (one script): SET room:{r}:ended 1, then return last-generated-id of room:{r}:chat
      → from now on the chat Lua rejects every new chat, so the returned id is the final boundary
-  2. DB: UPDATE chat_rooms SET status = 'ENDED', ended_at = now(), end_stream_id = :boundary
+  2. DB: UPDATE chat_rooms SET status = 'ENDED', ended_at = clock_timestamp(), end_stream_id = :boundary
           WHERE id = :r AND status = 'LIVE'          (already ENDED → keep the stored boundary)
+     the DB trigger completes the room’s current answer in the same transaction (16.6)
      cancel only SCHEDULED / OPEN giveaways of the room; preserve committed winners, assignments and notifications
      leave CLOSED random giveaways for the scanner (wait until the cutoff was persisted)
   3. provide EVENT_ENDED to the room (state transport: 7.3)
@@ -1670,7 +1676,7 @@ DELETE FROM questions WHERE chat_room_id = :r;
 DELETE FROM question_groups WHERE chat_room_id = :r;
 DELETE FROM chat_messages WHERE chat_room_id = :r;
 ```
-- 알림은 행사 종료 시각과 별개로 **생성 시각 기준**으로 지운다. 보관 중인 답변 시작 알림이 있으면 행사 데이터 삭제를 늦춘다. 종료 직전 채팅이 나중에 답변 중 그룹에 편입돼 시작 알림이 생기는 기존 예는 추후 구현 QA-04의 경우다.
+- 알림은 행사 종료 시각과 별개로 **생성 시각 기준**으로 지운다. 보관 중인 답변 시작 알림이 있으면 행사 데이터 삭제를 늦춘다. 행사 종료로 완료된 묶음에는 뒤늦게 분류된 질문을 추가하지 않는다.
 - 경품·당첨자·참여자·행사 행은 지우지 않는다 (현황판).
 
 ---
@@ -1754,6 +1760,7 @@ DELETE FROM chat_messages WHERE chat_room_id = :r;
 | 4 | Persister가 커밋 직후·방 상태 전달 전에 죽음 | 당첨·알림은 DB에 남고, 별도 푸시 발송기가 커밋된 알림을 처리. 재접속 시 내역으로 확인 |
 | 5 | 랜덤 마감 직후 Persister가 멈춤 | 추첨이 기다렸다가 저장 완료 뒤 진행, 30초 넘으면 알람 |
 | 6 | 답변 시작과 같은 그룹에 새 질문 편입 경합 | 묶음·질문자 알림 중복 없음. 시작 트랜잭션 시점에 포함된 질문자는 Push 대상. 늦게 편입되면 MVP 내 질문 화면에 ANSWERING 표시, 추가 Push는 [추후 구현 QA-04] |
+| 6a | 다음 묶음 시작, 수동 완료 및 행사 종료 경합 | 행사당 진행 답변 최대 한 건. 종료된 행사에는 진행 답변이 없고 중복 완료 시 최초 시각 보존. 새 알림 기록 실패 시 이전 답변 유지 |
 | 7 | 원문 진행자 병합·분리와 워커 편입 동시 | 제외(12/7 군집 수동 병합·분리 제외) |
 | 8 | 원문 채팅 삭제와 1단계 질문 INSERT 동시 | 제외(12/7 채팅 삭제 제외) |
 | 9 | 분류 작업 임대 만료 뒤 이전 작업자가 늦게 반영 | 세대·토큰 불일치로 반영 거절 |

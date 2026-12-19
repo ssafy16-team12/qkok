@@ -26,23 +26,32 @@ public class AnswerRepository {
 		// 분류 워커와 같은 순서로 행사 잠금을 잡은 뒤 묶음의 소속과 상태를 다시 읽는다.
 		jdbc.sql("SELECT pg_advisory_xact_lock(:roomId)")
 			.param("roomId", room.get()).query((row, index) -> true).single();
+		// 종료 트리거와 같은 순서로 행사 행을 먼저 잠근다. 대기했다면 다음 쿼리에서 최신 묶음을 읽는다.
+		jdbc.sql("SELECT id FROM chat_rooms WHERE id = :roomId FOR SHARE")
+			.param("roomId", room.get()).query(Long.class).optional();
 		return jdbc.sql("""
-			SELECT r.host_id, r.status AS room_status, g.status AS group_status,
+			SELECT r.id AS room_id, r.host_id, r.status AS room_status, g.status AS group_status,
 				g.answer_started_at AS started_at, g.answered_at AS ended_at
 			FROM question_groups g JOIN chat_rooms r ON r.id = g.chat_room_id
 			WHERE g.id = :id AND r.id = :roomId
-			FOR SHARE OF r FOR UPDATE OF g
+			FOR UPDATE OF g
 			""")
 			.param("id", groupId).param("roomId", room.get())
 			.query(Group.class).optional();
 	}
 
-	public Answer start(long groupId) {
+	public Answer start(long roomId, long groupId) {
+		// 잠금 대기가 끝난 시각을 한 번만 읽어 이전 답변 완료와 다음 답변 시작에 함께 쓴다.
+		var now = jdbc.sql("SELECT clock_timestamp()").query(OffsetDateTime.class).single();
+		jdbc.sql("""
+			UPDATE question_groups SET status = 'ANSWERED', answered_at = :now
+			WHERE chat_room_id = :roomId AND status = 'ANSWERING'
+			""").param("now", now).param("roomId", roomId).update();
 		return jdbc.sql("""
-			UPDATE question_groups SET status = 'ANSWERING', answer_started_at = clock_timestamp()
-			WHERE id = :groupId AND status = 'OPEN'
+			UPDATE question_groups SET status = 'ANSWERING', answer_started_at = :now
+			WHERE id = :groupId AND chat_room_id = :roomId AND status = 'OPEN'
 			RETURNING status, answer_started_at AS started_at, answered_at AS ended_at
-			""").param("groupId", groupId).query(Answer.class).single();
+			""").param("now", now).param("roomId", roomId).param("groupId", groupId).query(Answer.class).single();
 	}
 
 	public Answer end(long groupId) {
@@ -71,7 +80,8 @@ public class AnswerRepository {
 			""").param("groupId", groupId).update();
 	}
 
-	public record Group(long hostId, String roomStatus, String groupStatus, @Nullable OffsetDateTime startedAt,
+	public record Group(long roomId, long hostId, String roomStatus, String groupStatus,
+		@Nullable OffsetDateTime startedAt,
 		@Nullable OffsetDateTime endedAt) {
 	}
 

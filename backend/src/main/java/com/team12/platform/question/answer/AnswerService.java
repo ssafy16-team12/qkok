@@ -28,7 +28,7 @@ public class AnswerService {
 		return switch (group.groupStatus()) {
 			case "ANSWERING" -> currentAnswer(group);
 			case "OPEN" -> {
-				var answer = repository.start(groupId);
+				var answer = repository.start(group.roomId(), groupId);
 				repository.notifyAskers(groupId);
 				yield answer;
 			}
