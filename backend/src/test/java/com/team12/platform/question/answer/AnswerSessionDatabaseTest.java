@@ -35,6 +35,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import com.team12.platform.common.exception.ApiException;
 import com.team12.platform.question.repository.AnswerSessionRepository.Session;
+import com.team12.platform.question.service.MyQuestionService;
+import com.team12.platform.question.service.QuestionGroupService;
 
 @ActiveProfiles("api")
 @EnabledIfEnvironmentVariable(named = "TEAM12_RUN_INFRA_TESTS", matches = "true")
@@ -50,6 +52,12 @@ class AnswerSessionDatabaseTest {
 
 	@Autowired
 	private PlatformTransactionManager transactions;
+
+	@Autowired
+	private MyQuestionService myQuestions;
+
+	@Autowired
+	private QuestionGroupService groups;
 
 	private long host;
 	private long room;
@@ -161,6 +169,29 @@ class AnswerSessionDatabaseTest {
 			VALUES (?, ?, 'ANSWER_STARTED', ?, ?)
 			""", asker, room, group, active.id())).isInstanceOf(DataIntegrityViolationException.class);
 		assertThat(recipients(active)).hasSize(1);
+	}
+
+	@Test
+	void hostAndLateAskerReadTheSameAnswerState() {
+		var active = answers.start(group, host);
+		long late = user();
+		jdbc.update("INSERT INTO chat_room_participants (chat_room_id, user_id) VALUES (?, ?)", room, late);
+		ask(room, late, "AUTO");
+
+		assertThat(myQuestions.list(room, late)).singleElement().satisfies(item -> {
+			assertThat(item.groupId()).isEqualTo(group);
+			assertThat(item.groupStatus()).isEqualTo("ANSWERING");
+		});
+		assertThat(groups.listForHost(room, host, List.of("ANSWERING"))).singleElement().satisfies(item -> {
+			assertThat(item.groupId()).isEqualTo(group);
+			assertThat(item.questionCount()).isEqualTo(2);
+		});
+
+		answers.end(group, host);
+		assertThat(myQuestions.list(room, late).getFirst().groupStatus()).isEqualTo("ANSWERED");
+		assertThat(groups.listForHost(room, host, List.of("ANSWERING"))).isEmpty();
+		assertThat(groups.listForHost(room, host, List.of("ANSWERED"))).hasSize(1);
+		assertThat(recipients(active)).containsExactly(asker);
 	}
 
 	@Test
