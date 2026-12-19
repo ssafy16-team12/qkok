@@ -31,6 +31,10 @@ class JwtHandshakeGuard implements HandshakeInterceptor {
 		}
 		try {
 			attributes.put(PRINCIPAL_ATTRIBUTE, authenticator.authenticate(servletRequest.getServletRequest()));
+			if (!StompCsrfGuard.capture(servletRequest.getServletRequest().getCookies(), attributes)) {
+				response.setStatusCode(HttpStatus.FORBIDDEN);
+				return false;
+			}
 			return true;
 		} catch (BadJwtException e) {
 			response.setStatusCode(HttpStatus.UNAUTHORIZED);
