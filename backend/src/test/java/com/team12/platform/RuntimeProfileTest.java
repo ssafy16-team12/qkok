@@ -19,7 +19,9 @@ import com.team12.platform.chat.ws.TestJwt;
 import com.team12.platform.common.exception.ApiExceptionHandler;
 import com.team12.platform.question.classifier.QuestionClassificationBatchService;
 import com.team12.platform.question.repository.QuestionGroupRepository;
+import com.team12.platform.question.repository.UnassignedQuestionRepository;
 import com.team12.platform.question.service.QuestionGroupService;
+import com.team12.platform.question.service.UnassignedQuestionService;
 import com.team12.platform.room.repository.RoomQueryRepository;
 import com.team12.platform.room.service.RoomQueryService;
 
@@ -46,6 +48,8 @@ class RuntimeProfileTest {
 			assertThat(app.getBeansOfType(QuestionClassificationBatchService.class)).isEmpty();
 			assertThat(app.containsBean("questionModelTaskScheduler")).isFalse();
 			assertThat(app.getBeansOfType(QuestionGroupRepository.class)).hasSize("api".equals(role) ? 1 : 0);
+			assertThat(app.getBeansOfType(UnassignedQuestionRepository.class)).hasSize("api".equals(role) ? 1 : 0);
+			assertThat(app.getBeansOfType(UnassignedQuestionService.class)).hasSize("api".equals(role) ? 1 : 0);
 			assertThat(app.getBeansOfType(QuestionGroupService.class)).hasSize("api".equals(role) ? 1 : 0);
 			assertNoLocalAiModels(app);
 		}
@@ -107,6 +111,8 @@ class RuntimeProfileTest {
 		assertThat(app.containsBean("chatSessionRegistry")).isFalse();
 		assertThat(app.containsBean("chatSessionExpiryExecutor")).isFalse();
 		assertThat(app.getBeansOfType(QuestionGroupRepository.class)).isEmpty();
+		assertThat(app.getBeansOfType(UnassignedQuestionRepository.class)).isEmpty();
+		assertThat(app.getBeansOfType(UnassignedQuestionService.class)).isEmpty();
 		assertThat(app.getBeansOfType(QuestionGroupService.class)).isEmpty();
 	}
 

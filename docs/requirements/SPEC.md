@@ -772,7 +772,9 @@ CREATE INDEX idx_notifications_event ON notifications (event_id);
 | POST /api/question-groups/{id}/answer-start | 호스트 | — | 회차 생성 + 질문자 전원 알림(16.6). 이미 `ANSWERING`이면 멱등 |
 | POST /api/question-groups/{id}/answer-end | 호스트 | MVP 별도 본문 없음. `{textAnswer?}` [추후 구현 QA-19] | 회차 종료, `ANSWERED`. 완료 알림 없음. 텍스트 저장은 추후 |
 
-군집과 이미 편입된 질문의 수동 수정·제외·복원 경로는 제외한다. 실패 후보와 미분류 상태는 호스트 질문 목록의 읽기 전용 영역으로 제공한다. 위 조회 경로는 응답 설계안이다. `UNVERIFIED` 수동 판정은 [추후 구현 QA-20].
+군집과 이미 편입된 질문의 수동 수정·제외·복원 경로는 제외한다. 실패 후보와 미분류 상태는 호스트 질문 목록의 읽기 전용 영역으로 제공한다. 두 경로는 `[{questionId, text, stage, askedAt}]`를 반환한다. 채팅 수신 시각 내림차순, 동률이면 질문 ID 내림차순이다. 삭제된 채팅과 제외·편입된 질문은 숨긴다. 결과가 없으면 빈 배열, 호스트가 아니면 403, 없는 행사는 404를 반환한다.
+
+`unverified`는 판별이 끝내 실패한 `UNVERIFIED`와 외부 호출 일시 오류·응답 형식 오류(`TRANSIENT`, `RESPONSE_FORMAT`)가 기록된 재시도 단계의 `CANDIDATE`를 구분한다. 개별 질문의 실패 기록을 기준으로 하며, 첫 판별 대기나 워커 작업권 만료만으로 후보를 공개하지 않는다. `ungrouped`는 질문으로 확정된 뒤의 임베딩 대기와 실패만 보여 준다. `UNVERIFIED` 수동 판정은 [추후 구현 QA-20].
 
 **질문 (참여자)**
 | 메서드 · 경로 | 권한 | 요청 | 응답 / 비고 |
