@@ -1,5 +1,6 @@
 package com.team12.platform.giveaway.repository;
 
+import java.time.OffsetDateTime;
 import java.util.Optional;
 
 import org.springframework.context.annotation.Profile;
@@ -20,12 +21,14 @@ public class CouponAwardRepository {
 
 	/**
 	 * 지금 배정할 수 있는 재고: 미배정이고 만료되지 않은 쿠폰 수.
+	 * 만료는 트랜잭션 시작 시각({@code now()})이 아니라 실제 확인 시각({@code clock_timestamp()})으로 판단한다.
+	 * 잠금을 기다리거나 앞선 당첨자를 처리하는 사이 만료된 쿠폰을 재고로 세지 않기 위해서다.
 	 */
 	public int countAvailable(long giveawayId) {
 		return jdbc.sql("""
 			SELECT count(*) FROM coupons
 			WHERE giveaway_id = :giveawayId AND status = 'AVAILABLE' AND winner_id IS NULL
-				AND (expires_at IS NULL OR expires_at > now())
+				AND (expires_at IS NULL OR expires_at > clock_timestamp())
 			""")
 			.param("giveawayId", giveawayId)
 			.query(Integer.class)
@@ -47,29 +50,39 @@ public class CouponAwardRepository {
 
 	/**
 	 * 배정할 쿠폰 한 장을 등록 순서대로 잠근다. 경품 행 잠금이 직렬화하므로 {@code SKIP LOCKED}는 쓰지 않는다.
+	 * 만료는 배정 시각({@code awardAt})으로 판단한다.
 	 */
-	public Optional<Long> lockNextCoupon(long giveawayId) {
+	public Optional<Long> lockNextCoupon(long giveawayId, OffsetDateTime awardAt) {
 		return jdbc.sql("""
 			SELECT id FROM coupons
 			WHERE giveaway_id = :giveawayId AND status = 'AVAILABLE' AND winner_id IS NULL
-				AND (expires_at IS NULL OR expires_at > now())
+				AND (expires_at IS NULL OR expires_at > :awardAt)
 			ORDER BY id
 			LIMIT 1
 			FOR UPDATE
 			""")
 			.param("giveawayId", giveawayId)
+			.param("awardAt", awardAt)
 			.query(Long.class)
 			.optional();
 	}
 
-	public int assignCoupon(long couponId, long giveawayId, long winnerId) {
+	/**
+	 * 배정 시각. 트랜잭션 시작 시각이 아닌 실제 현재 시각이다.
+	 */
+	public OffsetDateTime currentTime() {
+		return jdbc.sql("SELECT clock_timestamp()").query(OffsetDateTime.class).single();
+	}
+
+	public int assignCoupon(long couponId, long giveawayId, long winnerId, OffsetDateTime awardAt) {
 		return jdbc.sql("""
-			UPDATE coupons SET status = 'ASSIGNED', winner_id = :winnerId, assigned_at = now()
+			UPDATE coupons SET status = 'ASSIGNED', winner_id = :winnerId, assigned_at = :awardAt
 			WHERE id = :couponId AND giveaway_id = :giveawayId AND status = 'AVAILABLE' AND winner_id IS NULL
 			""")
 			.param("couponId", couponId)
 			.param("giveawayId", giveawayId)
 			.param("winnerId", winnerId)
+			.param("awardAt", awardAt)
 			.update();
 	}
 

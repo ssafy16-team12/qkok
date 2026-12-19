@@ -29,9 +29,11 @@ public class CouponAwardService {
 	@Transactional(propagation = Propagation.MANDATORY)
 	public long award(long roomId, long giveawayId, long userId, int rank) {
 		long winnerId = awards.insertWinner(giveawayId, userId, rank);
-		long couponId = awards.lockNextCoupon(giveawayId)
-			.orElseThrow(() -> new IllegalStateException("당첨자에게 배정할 쿠폰이 없습니다."));
-		if (awards.assignCoupon(couponId, giveawayId, winnerId) != 1) {
+		// 잠금 대기나 앞선 당첨자 처리 중에 만료된 쿠폰을 주지 않도록 실제 배정 시각으로 확인한다.
+		var awardAt = awards.currentTime();
+		long couponId = awards.lockNextCoupon(giveawayId, awardAt)
+			.orElseThrow(() -> new IllegalStateException("당첨자에게 배정할 유효한 쿠폰이 없습니다."));
+		if (awards.assignCoupon(couponId, giveawayId, winnerId, awardAt) != 1) {
 			throw new IllegalStateException("쿠폰 배정이 다른 작업과 겹쳤습니다.");
 		}
 		awards.insertNotification(userId, roomId, "WON", winnerId);

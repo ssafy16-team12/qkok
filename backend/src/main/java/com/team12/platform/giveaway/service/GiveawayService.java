@@ -73,8 +73,8 @@ public class GiveawayService {
 	}
 
 	/**
-	 * 선착순 즉시 시작(PRIZE-02). 행사 → 경품 순서로 잠그고, 배정할 쿠폰이 있을 때만 Redis 시각을 시작 경계로 기록해
-	 * {@code OPEN}으로 바꾼다. 경품 행을 잠근 뒤 시각을 읽으므로, 이 경품을 먼저 판정한 Persister 묶음의 채팅은 모두 경계
+	 * 선착순 즉시 시작(PRIZE-02). 행사 → 경품 순서로 잠그고, 배정할 쿠폰이 있을 때만 Redis 시각과 같은 순간의 채팅 순번을
+	 * 시작 경계로 기록해 {@code OPEN}으로 바꾼다. 경품 행을 잠근 뒤 시각을 읽으므로, 이 경품을 먼저 판정한 Persister 묶음의 채팅은 모두 경계
 	 * 이전이 되고 이후 묶음은 시작이 커밋된 뒤에 판정한다. 이미 시작했으면 저장된 경계를 그대로 돌려준다.
 	 *
 	 * @throws com.team12.platform.common.exception.ApiException 경품 없음 404, 호스트 아님 403, 진행 중이 아닌 행사나
@@ -96,9 +96,9 @@ public class GiveawayService {
 		if (giveaways.countAvailableCoupons(giveawayId) == 0) {
 			throw GiveawayErrors.noAvailableCoupon();
 		}
-		OffsetDateTime opensAt = readBoundary(chatBoundary::now);
-		giveaways.markOpened(giveawayId, opensAt);
-		return new StartedGiveaway(giveawayId, "OPEN", opensAt);
+		var boundary = readBoundary(() -> chatBoundary.readStart(giveaway.chatRoomId()));
+		giveaways.markOpened(giveawayId, boundary.opensAt(), boundary.seq());
+		return new StartedGiveaway(giveawayId, "OPEN", boundary.opensAt());
 	}
 
 	/**

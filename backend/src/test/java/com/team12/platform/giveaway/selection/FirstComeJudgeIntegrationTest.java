@@ -46,6 +46,12 @@ class FirstComeJudgeIntegrationTest {
 	@Autowired
 	private StringRedisTemplate redis;
 
+	@Autowired
+	private CouponAwardService awards;
+
+	@Autowired
+	private org.springframework.transaction.support.TransactionTemplate transactions;
+
 	private final RedisScript<List> accept = RedisScript.of(new ClassPathResource("lua/accept_chat.lua"), List.class);
 	private final List<Long> users = new ArrayList<>();
 	private long hostId;
@@ -157,6 +163,44 @@ class FirstComeJudgeIntegrationTest {
 	}
 
 	@Test
+	void usesTheStartSequenceToSeparateChatsAcceptedInTheSameMicrosecond() {
+		// 시작 시각은 두 채팅보다 앞서지만, 시작 순간의 순번(1)으로 첫 채팅이 시작 전에 접수되었음을 안다.
+		long giveaway = openFirstCome(5, "now() - interval '1 hour'");
+		database.update("UPDATE giveaways SET opens_seq = 1 WHERE id = ?", giveaway);
+		insertCoupons(giveaway, 5);
+		long beforeStart = insertUser();
+		long afterStart = insertUser();
+		accept(beforeStart);
+		accept(afterStart);
+
+		persister.persistNext(roomId);
+
+		assertThat(winners(giveaway)).containsExactly(Map.of("user_id", afterStart, "win_rank", 1));
+	}
+
+	@Test
+	void doesNotAssignACouponThatExpiredAfterTheTransactionStarted() {
+		long giveaway = openFirstCome(1, "now() - interval '1 hour'");
+		database.update("""
+			INSERT INTO coupons (giveaway_id, code, image_key, expires_at)
+			VALUES (?, ?, 'image', clock_timestamp() + interval '1 second')
+			""", giveaway, code());
+		long user = insertUser();
+
+		// 트랜잭션 시작 시각(now())에는 유효했지만 배정 시점에는 만료된 쿠폰을 주지 않고 전체를 롤백한다.
+		org.assertj.core.api.Assertions.assertThatThrownBy(() -> transactions.executeWithoutResult(status -> {
+			database.queryForObject("SELECT now()", java.time.OffsetDateTime.class);
+			sleep(1500);
+			awards.award(roomId, giveaway, user, 1);
+		})).isInstanceOf(IllegalStateException.class);
+
+		assertThat(winners(giveaway)).isEmpty();
+		assertThat(database.queryForObject("SELECT status FROM coupons WHERE giveaway_id = ?", String.class,
+			giveaway)).isEqualTo("AVAILABLE");
+		assertThat(notifications()).isEmpty();
+	}
+
+	@Test
 	void doesNotJudgeBeforeStart() {
 		long scheduled = database.queryForObject("""
 			INSERT INTO giveaways (chat_room_id, type, prize_name, capacity, status)
@@ -213,6 +257,15 @@ class FirstComeJudgeIntegrationTest {
 			""", Long.class, "judge-" + System.nanoTime());
 		users.add(id);
 		return id;
+	}
+
+	private static void sleep(long millis) {
+		try {
+			Thread.sleep(millis);
+		} catch (InterruptedException ex) {
+			Thread.currentThread().interrupt();
+			throw new IllegalStateException(ex);
+		}
 	}
 
 	private static String code() {

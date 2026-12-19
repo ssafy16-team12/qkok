@@ -4,11 +4,8 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
-import java.util.concurrent.TimeUnit;
 
 import org.springframework.context.annotation.Profile;
-import org.springframework.data.redis.connection.RedisConnection;
-import org.springframework.data.redis.core.RedisCallback;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.stereotype.Component;
@@ -41,18 +38,31 @@ public class ChatBoundaryReader {
 		return {seq, lastId}
 		""", List.class);
 
+	/**
+	 * 시각과 현재 순번을 한 번에 읽는다. 채팅 접수 Lua와 같은 Redis에서 원자적으로 실행되므로, 이 순번 이하의 채팅은 모두
+	 * 이 시점 전에, 이 순번보다 큰 채팅은 모두 이 시점 뒤에 접수되었다.
+	 */
+	private static final RedisScript<List> START = RedisScript.of("""
+		local t = redis.call('TIME')
+		local seq = redis.call('GET', KEYS[1]) or '0'
+		return {t[1], t[2], seq}
+		""", List.class);
+
 	private final StringRedisTemplate redis;
 
 	/**
-	 * 선착순 시작 경계(PRIZE-02). 채팅 접수 시각({@code received_at})과 같은 Redis 시계로 읽는다.
+	 * 선착순 시작 경계(PRIZE-02). 채팅 접수 시각({@code received_at})과 같은 Redis 시계와, 같은 순간의 채팅 순번을 읽는다.
+	 * 판정은 순번으로 시작 전후를 나눠 같은 마이크로초에 접수된 채팅도 실제 접수 순서로 구분한다(SPEC 16.3).
 	 */
-	public OffsetDateTime now() {
-		Long micros = redis.execute((RedisCallback<Long>)(RedisConnection connection) -> connection.serverCommands()
-			.time(TimeUnit.MICROSECONDS));
-		if (micros == null) {
-			throw new IllegalStateException("Redis 시각을 읽지 못했습니다.");
+	public StartBoundary readStart(long roomId) {
+		List<?> result = redis.execute(START, List.of(ChatKeys.seq(roomId)));
+		if (result == null || result.size() != 3) {
+			throw new IllegalStateException("선착순 시작 경계를 읽지 못했습니다.");
 		}
-		return Instant.EPOCH.plus(micros, java.time.temporal.ChronoUnit.MICROS).atOffset(ZoneOffset.UTC);
+		long seconds = Long.parseLong(String.valueOf(result.get(0)));
+		long micros = Long.parseLong(String.valueOf(result.get(1)));
+		var opensAt = Instant.ofEpochSecond(seconds, micros * 1_000).atOffset(ZoneOffset.UTC);
+		return new StartBoundary(opensAt, Long.parseLong(String.valueOf(result.get(2))));
 	}
 
 	/**
@@ -67,5 +77,11 @@ public class ChatBoundaryReader {
 	}
 
 	public record Cutoff(long seq, String streamId) {
+	}
+
+	/**
+	 * @param seq 시작 순간의 채팅 순번. 이보다 큰 순번의 채팅만 응모로 판정한다.
+	 */
+	public record StartBoundary(OffsetDateTime opensAt, long seq) {
 	}
 }

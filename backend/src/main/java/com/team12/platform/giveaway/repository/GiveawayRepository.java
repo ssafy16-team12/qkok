@@ -128,20 +128,21 @@ public class GiveawayRepository {
 		return jdbc.sql("""
 			SELECT count(*) FROM coupons
 			WHERE giveaway_id = :giveawayId AND status = 'AVAILABLE' AND winner_id IS NULL
-				AND (expires_at IS NULL OR expires_at > now())
+				AND (expires_at IS NULL OR expires_at > clock_timestamp())
 			""")
 			.param("giveawayId", giveawayId)
 			.query(Integer.class)
 			.single();
 	}
 
-	public void markOpened(long giveawayId, OffsetDateTime opensAt) {
+	public void markOpened(long giveawayId, OffsetDateTime opensAt, long opensSeq) {
 		int updated = jdbc.sql("""
-			UPDATE giveaways SET status = 'OPEN', opens_at = :opensAt
+			UPDATE giveaways SET status = 'OPEN', opens_at = :opensAt, opens_seq = :opensSeq
 			WHERE id = :giveawayId AND type = 'FIRST_COME' AND status = 'SCHEDULED'
 			""")
 			.param("giveawayId", giveawayId)
 			.param("opensAt", opensAt)
+			.param("opensSeq", opensSeq)
 			.update();
 		if (updated != 1) {
 			throw new IllegalStateException("잠근 선착순 경품을 시작하지 못했습니다.");

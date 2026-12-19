@@ -27,7 +27,7 @@ public class FirstComeJudgeRepository {
 	 */
 	public Optional<ActiveFirstCome> lockActive(long roomId) {
 		return jdbc.sql("""
-			SELECT id, capacity, winner_count, opens_at, status
+			SELECT id, capacity, winner_count, opens_at, opens_seq, status
 			FROM giveaways
 			WHERE chat_room_id = :roomId AND type = 'FIRST_COME' AND status IN ('SCHEDULED', 'OPEN')
 			FOR UPDATE
@@ -75,6 +75,7 @@ public class FirstComeJudgeRepository {
 			.update();
 	}
 
-	public record ActiveFirstCome(long id, int capacity, int winnerCount, OffsetDateTime opensAt, String status) {
+	public record ActiveFirstCome(long id, int capacity, int winnerCount, OffsetDateTime opensAt, Long opensSeq,
+		String status) {
 	}
 }

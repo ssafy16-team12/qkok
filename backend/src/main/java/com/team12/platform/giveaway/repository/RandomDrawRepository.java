@@ -19,10 +19,17 @@ import lombok.RequiredArgsConstructor;
 public class RandomDrawRepository {
 	private final JdbcClient jdbc;
 
-	public List<Long> findClosedRandomIds(int limit) {
+	/**
+	 * {@code afterId}보다 큰 ID부터 마감된 랜덤 경품을 읽는다. 앞쪽 경품이 계속 저장 대기여도 뒤쪽 경품을 차례로 보도록
+	 * 호출자가 마지막 ID를 이어서 넘긴다.
+	 */
+	public List<Long> findClosedRandomIds(long afterId, int limit) {
 		return jdbc.sql("""
-			SELECT id FROM giveaways WHERE type = 'RANDOM' AND status = 'CLOSED' ORDER BY id LIMIT :limit
+			SELECT id FROM giveaways
+			WHERE type = 'RANDOM' AND status = 'CLOSED' AND id > :afterId
+			ORDER BY id LIMIT :limit
 			""")
+			.param("afterId", afterId)
 			.param("limit", limit)
 			.query(Long.class)
 			.list();

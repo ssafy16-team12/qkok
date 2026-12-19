@@ -77,13 +77,15 @@ class GiveawayLifecycleDatabaseTest {
 	void startsFirstComeAtTheRedisClockAndKeepsTheBoundaryOnRepeat() {
 		long giveaway = service.prepare(hostId, roomId, "FIRST_COME", "커피", 3).id();
 		insertCoupons(giveaway, 1);
+		accept(participantId);
+		accept(participantId);
 
 		var started = service.start(hostId, giveaway);
 
 		assertThat(started.status()).isEqualTo("OPEN");
 		assertThat(Duration.between(started.opensAt(), OffsetDateTime.now()).abs()).isLessThan(Duration.ofSeconds(5));
-		assertThat(database.queryForMap("SELECT status, opens_at FROM giveaways WHERE id = ?", giveaway))
-			.containsEntry("status", "OPEN");
+		assertThat(database.queryForMap("SELECT status, opens_seq FROM giveaways WHERE id = ?", giveaway))
+			.containsEntry("status", "OPEN").containsEntry("opens_seq", 2L);
 		var again = service.start(hostId, giveaway);
 		assertThat(again.opensAt().toInstant()).isEqualTo(started.opensAt().toInstant());
 	}
