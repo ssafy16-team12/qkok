@@ -1303,7 +1303,8 @@ loop while running and lease "room:{r}:lease:persister" is mine:
   - 임대: `room:{r}:lease:persister`를 `SET NX PX 3000`으로 잡고 1초마다 소유자 확인 후 연장한다. 값은 **획득마다 새로 발급한 토큰**이라, 임대가 만료된 사이 같은 Worker가 다시 획득해도 이전 획득의 늦은 연장·반납이 새 임대를 건드리지 않는다. 연장은 방 탐색·질문 분류와 같은 기본 스케줄러가 아닌 **전용 스케줄러**에서 실행한다. 연장에 실패하거나 커서 UPDATE가 0행이면 그 방 처리를 멈춘다. 새 채팅이 10초 동안 없으면 임대를 반납하고, 새 채팅이 생기면 다시 맡는다.
   - 읽기: 위 의사 코드의 `XREAD ... BLOCK 200` 대신 **BLOCK 없이 읽고, 비어 있으면 200ms 쉰 뒤** 다시 읽는다. 방마다 블로킹 명령이 Redis 연결을 따로 점유하지 않게 하려는 것이며, 저장 지연 상한은 같다.
   - 판정: 새로 저장된 채팅(재전송으로 건너뛴 채팅 제외)을 같은 트랜잭션에서 `PersistedChatHandler` Bean들에 `seq` 순으로 넘긴다. 선착순 판정(PRIZE-07)은 이 처리기로 연결한다.
-  - 오류: 저장할 수 없는 레코드(필드 누락·형식 오류)와 DB 제약 위반(순번 충돌, 없는 사용자)은 그 방 처리를 멈추고 오류 로그를 남긴다. 그 밖의 예외는 묶음을 롤백하고 500ms 뒤 같은 위치부터 다시 시도한다. 일시 오류 분류·지연 증가·경보와 멈춘 방의 복구는 CHAT-11에서 위 규칙대로 보완한다.
+  - 오류 (CHAT-11): 일시 오류는 묶음 전체를 롤백하고 100ms부터 두 배씩 최대 5초까지 늘려 같은 위치부터 다시 시도한다. 일시 오류는 Spring의 일시·연결·트랜잭션 예외와, 원인 `SQLException`의 SQLState `40001`·`40P01`·`55P03`·`57014`·`08xxx`로 판정한다(Spring 기본 변환기는 `55P03`을 분류하지 못한다). 판정 처리기는 `RetryableBatchException`으로 재시도를 요청할 수 있다. 선착순 판정의 쿠폰 만료 경합·배정 경합·당첨 수 조건부 갱신 실패(EVT-41)가 이 예외를 쓴다. 그 밖의 예외(순번 충돌 등 제약 위반, 저장할 수 없는 레코드, 예상하지 못한 오류)는 커서를 옮기지 않고 그 방 처리를 멈추며, 이 Worker는 재시작 전까지 그 방을 다시 맡지 않는다. 데이터 복구는 10.1 런북(OPS-02)을 따른다.
+  - 경보 (CHAT-11): 멈출 때와 재시도가 30초 넘게 이어질 때 `[경보]` 오류 로그를 남긴다. 연속 실패 시간은 방별로 기록해, 연결 오류로 임대를 잃고 다시 맡아도 이어서 세며 저장에 성공하면 초기화한다. 경보 판정은 방 조회 주기마다 따로 해서 Redis 장애로 방을 다시 맡지 못하는 동안에도 경보가 나고, 방 조회 자체가 계속 실패해도 경보한다. 다른 Persister가 저장을 끝내 밀린 채팅이 없어진 방의 실패 기록은 방 조회 때 지운다. Micrometer 지표: `qkok.persister.rooms.halted`(멈춘 방 수), `qkok.persister.batch`(실제로 저장한 묶음의 처리 시간, p99), `qkok.persister.poll.idle`(새 채팅이 없던 조회), `qkok.persister.batch.fenced`(펜싱으로 멈춘 묶음), `qkok.persister.batch.retries`, `qkok.persister.batch.retry.alerts`(재시도 경보), `qkok.persister.rooms.halts`. 수집·알림 연결은 OPS-13.
 
 ### 16.3 선착순 판정 (16.2의 트랜잭션 안)
 
@@ -1702,7 +1703,8 @@ then (worker, every 10s):
 | Chat Server 진행 위치의 Stream 정리 반영 | 진행 위치 확인 기준과 지연·장애 시 정리 정책 [미정] | 16.11 |
 | `lease.ttl`, `lease.renewInterval` | 3초, 1초 | Persister |
 | `qkok.persister.batch-size`, `poll-interval` | 1,000건, 200ms (원문 `persister.blockMs`. BLOCK 대신 빈 읽기 뒤 대기) | 16.2 |
-| `qkok.persister.lease-ttl`, `lease-renew-interval`, `idle-timeout`, `scan-interval`, `retry-delay` | 3초, 1초, 10초, 1초, 500ms | 16.2 |
+| `qkok.persister.lease-ttl`, `lease-renew-interval`, `idle-timeout`, `scan-interval` | 3초, 1초, 10초, 1초 | 16.2 |
+| `qkok.persister.retry-initial-delay`, `retry-max-delay`, `retry-alert-after` | 100ms, 5초, 30초 | 16.2 |
 | `persister.txTimeout` → 대기 → Spring 종료 단계 → Docker 유예 | 5초 < 20초 < 25초 < 30초 (`qkok.persister.transaction-timeout`, `shutdown-wait`) | 종료 순서 |
 | `stream.trimInterval` | 10초 | 16.11 |
 | `random.drawWaitMax` | 30초 | 16.4 |
@@ -1779,7 +1781,7 @@ DELETE FROM chat_messages WHERE chat_room_id = :r;
 | 채팅 Lua 오류율, 지연 p99 | 오류율 1% / 50ms |
 | Stream 처리 지연 (Stream 마지막 ID와 `room_cursor` 차이, 건수) | 5,000건 또는 10초 |
 | Chat Server별 Stream 읽기·배치 송신 지연, 느린 세션과 Redis 읽기 부하 | [미정] 부하·복구 검증 후 설정 |
-| Persister 묶음 처리 시간 p99, 멈춘 방 수 | 500ms / 1개 이상 |
+| Persister 묶음 처리 시간 p99(`qkok.persister.batch`), 멈춘 방 수(`qkok.persister.rooms.halted`) | 500ms / 1개 이상 |
 | 선착순 접수 → 당첨 커밋 p99 | 2초 |
 | 랜덤 추첨 대기 | 30초 초과 |
 | 질문 대기열 크기·가장 오래 기다린 시간 (`CANDIDATE`, `PENDING_EMBED`) | 2분 |
