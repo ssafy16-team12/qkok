@@ -49,6 +49,8 @@ class RuntimeProfileTest {
 			assertThat(app.containsBean("myQuestionRepository")).isEqualTo("api".equals(role));
 			assertThat(app.containsBean("myQuestionService")).isEqualTo("api".equals(role));
 			assertThat(app.containsBean("questionModelTaskScheduler")).isFalse();
+			assertThat(app.containsBean("questionFailureAlerts"))
+				.isEqualTo(app.getEnvironment().matchesProfiles("classifier"));
 			assertThat(app.getBeansOfType(QuestionGroupRepository.class)).hasSize("api".equals(role) ? 1 : 0);
 			assertThat(app.getBeansOfType(UnassignedQuestionRepository.class)).hasSize("api".equals(role) ? 1 : 0);
 			assertThat(app.getBeansOfType(UnassignedQuestionService.class)).hasSize("api".equals(role) ? 1 : 0);
@@ -65,6 +67,8 @@ class RuntimeProfileTest {
 			assertThat(app.getBeansOfType(EmbeddingModel.class)).containsOnlyKeys("localEmbeddingModel");
 			assertThat(app.getBeansOfType(QuestionClassificationBatchService.class)).hasSize(1);
 			assertThat(app.containsBean("questionModelTaskScheduler")).isFalse();
+			assertThat(app.containsBean("questionFailureAlerts"))
+				.isEqualTo(app.getEnvironment().matchesProfiles("classifier"));
 		}
 	}
 
@@ -74,6 +78,8 @@ class RuntimeProfileTest {
 			assertWorkerIsolation(app);
 			assertNoLocalAiModels(app);
 			assertThat(app.containsBean("questionModelTaskScheduler")).isFalse();
+			assertThat(app.containsBean("questionFailureAlerts"))
+				.isEqualTo(app.getEnvironment().matchesProfiles("classifier"));
 		}
 	}
 
