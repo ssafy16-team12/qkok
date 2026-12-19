@@ -1,6 +1,8 @@
 package com.team12.platform.question.classifier;
 
-import java.util.Set;
+import java.util.ArrayList;
+import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -16,6 +18,8 @@ import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 import org.springframework.util.Assert;
 
+import com.team12.platform.question.classifier.QuestionClassificationBatchService.Work;
+
 import lombok.extern.slf4j.Slf4j;
 
 @Configuration(proxyBeanMethods = false)
@@ -28,13 +32,16 @@ class QuestionModelScheduler {
 	private final QuestionClassificationRepository repository;
 	private final GmsQuestionClassificationService classifier;
 	private final ThreadPoolTaskExecutor roomWorkers;
-	private final Set<Long> activeRooms = ConcurrentHashMap.newKeySet();
+	private final QuestionGroupPlacementRepository groups;
+	private final Map<UUID, Long> activeBatches = new ConcurrentHashMap<>();
 	private long lastRoomId;
 
 	QuestionModelScheduler(QuestionClassificationRepository repository, GmsQuestionClassificationService classifier,
+		QuestionGroupPlacementRepository groups,
 		@Qualifier("questionModelWorkers")
 		ThreadPoolTaskExecutor roomWorkers) {
 		this.repository = repository;
+		this.groups = groups;
 		this.classifier = classifier;
 		this.roomWorkers = roomWorkers;
 	}
@@ -49,12 +56,12 @@ class QuestionModelScheduler {
 	@Bean(defaultCandidate = false)
 	static ThreadPoolTaskExecutor questionModelWorkers(
 		@Value("${qkok.classifier.ai.max-concurrent-rooms}")
-		int maxConcurrentRooms) {
-		Assert.isTrue(maxConcurrentRooms > 0, "질문 분류 동시 행사 수는 1 이상이어야 합니다.");
+		int maxConcurrentBatches) {
+		Assert.isTrue(maxConcurrentBatches > 0, "질문 분류 동시 묶음 수는 1 이상이어야 합니다.");
 		var workers = new ThreadPoolTaskExecutor();
-		workers.setCorePoolSize(maxConcurrentRooms);
-		workers.setMaxPoolSize(maxConcurrentRooms);
-		workers.setQueueCapacity(maxConcurrentRooms);
+		workers.setCorePoolSize(maxConcurrentBatches);
+		workers.setMaxPoolSize(maxConcurrentBatches);
+		workers.setQueueCapacity(maxConcurrentBatches);
 		workers.setThreadNamePrefix("question-room-");
 		workers.setStrictEarlyShutdown(true);
 		return workers;
@@ -62,40 +69,48 @@ class QuestionModelScheduler {
 
 	@Scheduled(fixedDelay = 250, scheduler = "questionModelTaskScheduler")
 	void dispatchReadyRooms() {
-		int available = roomWorkers.getMaxPoolSize() - activeRooms.size();
+		var assigned = new ArrayList<>(activeBatches.values());
+		int available = roomWorkers.getMaxPoolSize() - assigned.size();
 		for (int slot = 0; slot < available; slot++) {
-			var running = Set.copyOf(activeRooms);
-			var nextRoom = repository.findNextRunnableRoom(lastRoomId, running);
-			if (nextRoom.isEmpty() && lastRoomId > 0) {
-				lastRoomId = 0;
-				nextRoom = repository.findNextRunnableRoom(lastRoomId, running);
-			}
-			if (nextRoom.isEmpty()) {
+			var next = repository.findNextRunnableRoom(lastRoomId, assigned);
+			if (next.isEmpty()) {
 				return;
 			}
-			lastRoomId = nextRoom.get();
-			submit(lastRoomId);
+			var work = next.get();
+			lastRoomId = work.roomId();
+			// 잠금 경합으로 선점하지 못해도 이번 순회에서는 다른 행사에 기회를 줍니다.
+			assigned.add(lastRoomId);
+			if (work.buffered()) {
+				// 벡터 저장 직후 워커가 멈춘 경우에도 외부 호출 없이 이어서 편입합니다.
+				groups.placeReady(work.roomId());
+			} else {
+				classifier.reserve(work.roomId(), work.stage()).ifPresent(this::submit);
+			}
 		}
 	}
 
-	private void submit(long roomId) {
-		activeRooms.add(roomId);
+	private void submit(Work work) {
+		var batch = work.batch();
+		activeBatches.put(batch.token(), batch.roomId());
 		try {
-			roomWorkers.execute(() -> classify(roomId));
+			roomWorkers.execute(() -> classify(work));
 		} catch (TaskRejectedException exception) {
-			activeRooms.remove(roomId);
-			log.warn("행사 질문 분류 실행을 다음 차례에 다시 시도합니다. roomId={}", roomId);
+			activeBatches.remove(batch.token());
+			repository.releaseUnstarted(batch);
+			log.warn("행사 질문 분류 실행을 다음 차례에 다시 시도합니다. roomId={}", batch.roomId());
 		}
 	}
 
-	private void classify(long roomId) {
+	private void classify(Work work) {
+		var batch = work.batch();
 		try {
-			classifier.processRoom(roomId);
+			classifier.process(work);
+			groups.placeReady(batch.roomId());
 		} catch (RuntimeException exception) {
-			log.warn("행사 질문 분류를 다음 차례에 다시 확인합니다. roomId={} error={}", roomId,
+			log.warn("행사 질문 분류를 다음 차례에 다시 확인합니다. roomId={} error={}", batch.roomId(),
 				exception.getClass().getSimpleName());
 		} finally {
-			activeRooms.remove(roomId);
+			activeBatches.remove(batch.token());
 		}
 	}
 }

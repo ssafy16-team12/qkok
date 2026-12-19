@@ -616,12 +616,12 @@ CREATE INDEX idx_notifications_event ON notifications (event_id);
 | `attempts` · `next_attempt_at` · `last_error_code` | 처리 단계별 시도 횟수, 다음 시도 가능 시각, 마지막 실패 이유입니다. |
 | `retry_batch_limit` | 전체 마감 때문에 미처 호출하지 못한 질문이 다음에 속할 수 있는 최대 묶음 크기입니다. |
 
-별도 행사 임대 테이블을 두는 설계에서, 질문 행의 토큰과 기존 행사 잠금을 함께 사용하는 설계로 변경했습니다. 행사 생성 시 작업권 행을 초기화하는 의존성이 줄고, 동일 행사·처리 단계의 현재 선점 확인과 새 선점을 같은 잠금에서 처리합니다.
+별도 행사 임대 테이블을 두는 설계에서, 질문 행의 토큰과 기존 행사 잠금을 함께 사용하는 설계로 변경했습니다. 행사 생성 시 작업권 행을 초기화하는 의존성이 줄고, 한 행사에서 질문별 작업권을 확인하고 새 묶음을 선점하는 과정만 짧게 직렬화합니다. 외부 호출 중에는 잠금을 해제합니다.
 
 **Flyway V4 · GMS 임베딩과 그룹 편입**
 
 - `chat_rooms.embedding_profile`은 기본값 `oai-te3s-1536-sym-v1`으로 행사별 모델과 전처리를 고정한다.
-- `questions`에 판별 근거 `source`(`RULE` 또는 `LLM`), `embedding` VECTOR(1536), `embedding_profile`, `embedding_version`, `match_similarity`, `joined_at`을 저장한다. 임베딩 버전은 해당 질문의 내용 버전과 비교한다.
+- `questions`에 판별 근거 `source`(`RULE` 또는 `LLM`), `embedding` VECTOR(1536), `embedding_profile`, `embedding_version`, `match_similarity`, `joined_at`을 저장한다. 임베딩 버전은 해당 질문의 내용 버전과 비교한다. `PENDING_EMBED` 중 현재 버전과 프로필에 맞는 벡터가 저장된 질문은 그룹 편입 순서를 기다리며 외부 호출에서 제외한다.
 - `question_groups.representative_question_id`는 새 묶음을 생성할 때 최초 편입 질문을 참조한다. 묶음이 이미 존재하는 V2 데이터에는 기존 대표 문구를 유지한다.
 - V4는 QA-16의 V3 적용을 전제로 한다.
 
@@ -975,10 +975,10 @@ Stream ─XREADGROUP classifier→ [1단계 규칙 판별] ──확실히 질�
                                              ──애매함──────▶ CANDIDATE
                                              ──버림──────▶ (저장 안 함)
 CANDIDATE ─[2단계 LLM 판별, 최대 5건]→ PENDING_EMBED / REJECTED
-PENDING_EMBED ─[3단계 임베딩 최대 5건 → 방 잠금 안에서 그룹 편입]→ GROUPED / FAILED
+PENDING_EMBED ─[3단계 임베딩 최대 5건 → 벡터 저장 → 방 잠금 안에서 그룹 편입]→ GROUPED / FAILED
 ```
 - **규칙:** URL 제거·정규화 후 `?` 포함 → 질문(짧아도), 문장 끝 의문형 어미 → 질문, 의문사·요청 표현·그 밖 5자 이상 → LLM, 기호·자모뿐 → 버림.
-- **외부 호출은 트랜잭션 밖:** 짧게 가져오기(임대·토큰·시도 횟수 커밋) → API 호출 → 짧게 반영(토큰·버전 재확인). 방 단위로 하나씩 처리.
+- **외부 호출은 트랜잭션 밖:** 짧게 가져오기(임대·토큰·시도 횟수 커밋) → API 호출 → 짧게 반영(토큰·버전 재확인). 한 방에서도 서로 다른 질문 묶음을 병렬 호출한다. 그룹 편입은 방별로 한 번에 하나의 트랜잭션에서 처리한다(16.8).
 - **편입 조건 셋 모두 만족 시에만:** 최근접 질문 유사도 ≥ τ, 그룹 대표 질문 유사도 ≥ τ_rep, 1등과 2등 그룹 차이 ≥ δ. 아니면 새 그룹. 기준값은 평가로 정한다.
 - **방 잠금 계약:** 그룹 편입, 질문 최초 저장, 답변 시작·완료 및 지원이 결정될 경우 군집 편입 전 실패 후보의 수동 판정은 같은 `pg_advisory_xact_lock(방 ID)`를 먼저 잡는다. `content_version` 검증으로 수동 판정 전에 시작한 워커 결과를 거절한다(16.6).
 - **실패:** LLM 실패 3회 → "확인 안 됨" 상태로 호스트에게만 보이기 [추천] (자동 편입·알림 없음. 원문 대안: 질문으로 올림). 조회·표시는 MVP다. 개별 판정은 8.2·16.6의 추후 설계를 적용한다. 임베딩 실패 5회 → `FAILED`, 묶이지 않은 질문으로 표시 + 알람.
@@ -1465,12 +1465,13 @@ UPDATE question_groups g
 
 **2단계 LLM 판별, 3단계 임베딩: 선점 → 호출 → 반영**
 
-- GMS를 활성화한 `classifier` 워커는 Redis 소비와 별도로, 스케줄 조회가 끝난 뒤 250ms 간격으로 PostgreSQL에서 처리 가능한 행사를 찾는다. 직전에 배정한 행사 다음 ID부터 순회하고 끝에 도달하면 처음으로 돌아간다. Redis Stream이 정리된 뒤에도 이미 DB에 등록된 질문과 재시도 작업을 이어서 처리한다.
-- 워커 인스턴스는 서로 다른 행사를 `QKOK_CLASSIFIER_AI_MAX_CONCURRENT_ROOMS`(기본 4, 1 이상)개까지 동시에 처리한다. 실행 자리가 비면 다음 행사를 배정한다. 한 인스턴스에서 같은 행사를 동시에 두 번 배정하지 않으며, 여러 인스턴스에서는 같은 행사·단계를 PostgreSQL 작업 선점으로 보호한다. 한 행사 작업은 단계별 최대 5건을 처리한다. 인스턴스 수를 늘릴 때는 GMS 호출 제한과 채팅 접수부터 묶음 반영까지의 p95를 함께 측정한다.
+- GMS를 활성화한 `classifier`는 Redis 소비와 별도로 스케줄 조회가 끝난 뒤 250ms마다 PostgreSQL에서 실행 가능한 작업을 찾는다. Redis Stream이 정리돼도 DB에 등록된 후보·재시도·그룹 편입 대기를 이어서 처리한다.
+- 워커 한 대에서 LLM 판별과 임베딩이 **총 4자리**를 공유한다. 기존 설정 `QKOK_CLASSIFIER_AI_MAX_CONCURRENT_ROOMS`(기본 4, 1 이상)는 워커당 동시 실행 묶음 수를 지정한다. 한 자리에서 한 행사의 같은 단계 질문을 최대 5건 처리한다. 한 행사만 바쁘면 최대 4묶음을 동시에 호출한다. 워커를 여러 대 띄우면 각 워커에 한도가 적용되므로 GMS 호출 제한을 다시 확인한다.
+- 매 배정 시 해당 워커에서 실행 중인 묶음 수가 가장 적은 행사부터 고른다. 동률이면 직전 행사 다음 ID부터 순환한다. 실행 중인 호출은 취소하지 않는다. 선점이나 편입 시 행사 잠금을 즉시 얻지 못하면 그 행사를 건너뛰고 다시 순회한다. 두 행사가 충분한 작업을 가지고 함께 대기하면 기본 2자리씩, 한 행사가 4자리를 쓰던 중 새 행사가 오면 다음 빈자리를 새 행사에 배정한다.
 - [GMS 실측](../design/qa-76-gms-question-models.md#동시-처리-한도)에서 행사 4개에 후보 5건씩을 동시에 등록하고 한도별로 6회 반복했다. 후보 등록 커밋부터 행사별 묶음 반영까지 p95는 한도 1·2·4에서 각각 13.62초·7.47초·3.59초였다. 네 행사를 함께 처리한 경우에만 24개 표본 모두 5초 이내에 끝나 기본값을 4로 정했다. 채팅 접수·저장·후보 등록을 포함한 전체 지연은 별도 검증한다.
-- 같은 행사·단계에서는 앞선 묶음이 끝나야 다음 묶음을 처리할 수 있다. [단일 행사 후보 20건 시험](../design/qa-76-gms-question-models.md#한-행사에-후보-20건이-동시에-들어올-때)에서 기존 GMS 응답 시간을 재현한 결과 두 번째 묶음부터 5초를 넘겼다. 동시 행사 한도와 별도로 한 행사에 집중되는 부하를 검증한다.
+- [단일 행사 후보 20건 시험](../design/qa-76-gms-question-models.md#한-행사에-후보-20건이-동시에-들어올-때)에서 기존 GMS 응답 시간을 재현했을 때, 후보 등록 완료부터 5건 단위 완료까지의 p95는 순차 처리 13.67초, 병렬 처리 4.33초였다. 실제 GMS 동시 호출과 채팅 접수부터의 p95 5초 목표는 별도 검증한다.
 
-1. **선점.** 짧은 트랜잭션에서 행사 ID의 PostgreSQL advisory lock을 잡습니다. 같은 행사·단계에 유효한 작업권이 있으면 그 묶음은 건너뜁니다. 처리 가능한 질문을 ID 순서로 고르고, 같은 묶음에 새 UUID와 30초 만료 시각을 기록하며 시도 횟수를 올립니다. 이전 작업권이 만료되고 시도 한도를 다 썼다면 단계에 맞는 실패 상태로 전환합니다.
+1. **선점.** 짧은 트랜잭션에서 행사 ID의 PostgreSQL advisory lock을 잡습니다. 다른 작업이 선점한 질문과 현재 버전의 임베딩을 저장한 질문을 건너뛰고 실행할 질문을 ID 순서로 고릅니다. 묶음마다 새 UUID와 30초 만료 시각을 기록하고 시도 횟수를 올립니다. 실행기가 작업을 거절하면 해당 토큰의 작업권을 풀고 시도 횟수를 되돌립니다. 만료된 작업이 시도 한도를 다 썼다면 단계에 맞는 실패 상태를 기록합니다.
 2. **호출.** 잠금과 트랜잭션을 끝낸 뒤 AI를 호출합니다. 최초 호출과 모든 분할 호출은 **선점 시작부터 25초**의 전체 한도를 공유합니다. 개별 호출은 LLM 20초 또는 임베딩 10초와 남은 시간 중 짧은 제한을 적용합니다. 작업권 만료까지 남긴 5초는 결과 저장에 사용합니다.
 3. **반영.** 짧은 행사 잠금 안에서 질문 ID, 작업 토큰, 내용 버전, 처리 단계, DB 기준 만료 시각이 모두 일치하는 항목만 갱신합니다. 저장이 허용된 작업권을 같은 트랜잭션에서 해제하고 결과와 다음 단계를 반영합니다. 선점이 만료되거나 새 토큰을 발급받은 질문, 버전 또는 단계가 달라진 질문의 결과는 건너뜁니다.
 4. **실패와 마감.** 일시 오류·응답 형식 오류는 `2^attempts초(최대 60초)` 뒤 재시도합니다. LLM 3회 실패는 `UNVERIFIED`, 임베딩 5회 실패는 `FAILED`로 전환합니다. 분리 가능한 400 오류에만 묶음을 절반씩 나눕니다. 마감이 오면 확인된 항목은 유효한 작업권 아래 반영하고, 호출을 시작하지 못한 하위 묶음은 더 작은 묶음으로 넘깁니다. 해당 항목의 이번 선점 횟수는 되돌립니다. 실제 호출이 타임아웃된 항목에는 일시 오류를 적용합니다.
@@ -1488,9 +1489,11 @@ UPDATE question_groups g
 | 임베딩 요청·검증 | 최대 5건. 0부터 시작하는 입력 위치마다 결과 1개, 유한한 1,536차원 값과 영벡터 여부를 검증 |
 | 로컬·테스트 | `local` 프로필에서 가짜 구현 (규칙만, 해시 기반 고정 벡터). GMS 연동 통합 테스트에는 테스트용 HTTP 서버와 pgvector PostgreSQL 사용 |
 
-**3단계 그룹 편입 (반영 트랜잭션 안에서 한 건씩)**
+**3단계 그룹 편입 (벡터 저장 후 별도 트랜잭션)**
 
-QA-16의 선점 순서(질문 ID)를 사용한다. 저장된 채팅의 최초 등록은 소비자가 정상 순번대로 처리하며, Redis 재전달 시 채팅 순번과 최초 편입 순서의 관계는 소비자 통합 시 검증한다. 묶음의 대표 질문은 최초로 편입된 질문이다.
+- 임베딩 응답은 작업권을 검증한 뒤 벡터·프로필·내용 버전을 저장하고 `PENDING_EMBED`에 둔다. 저장 직후 워커가 중단돼도 스케줄러는 저장한 벡터부터 이어서 처리한다.
+- 행사 잠금 안에서 제외·재시도 대기 중인 행을 뺀 `CANDIDATE`와 `PENDING_EMBED`를 질문 ID 순으로 최대 5건 잠근다. 앞선 질문의 판별이나 벡터가 준비되지 않았으면 거기서 멈춘다. 뒤 질문의 벡터는 다음 편입 때 재사용한다. 질문 ID는 DB 등록 순서이며 Redis 재전달이나 실패 후 재시도에 따라 채팅 순번과 달라질 수 있다.
+- 각 질문의 그룹 선택·생성, `GROUPED` 전환, 질문자 수 갱신을 같은 트랜잭션에 반영한다. 최초 편입 질문을 대표로 유지한다.
 ```sql
 -- best two groups by their closest member
 SELECT q.group_id, max(1 - (q.embedding <=> :e)) AS best
@@ -1514,7 +1517,7 @@ representative has no fresh vector      → create a new group (precision first)
 join best group  if best >= τ  and repSim >= τ_rep  and (second is none or best - second >= δ)
 else             create a new group (representative = this question, representative_text = its text)
 -- ANSWERED groups are outside the eligible set; a repeated question with no eligible match opens a new group
-set stage = GROUPED, group_id, joined_at = now(), embedding_version = content_version, match_similarity
+set stage = GROUPED, group_id, joined_at = now(), match_similarity
 if joined group is ANSWERING → retain ANSWERING in the member's question view
 phase 2 only: same-session ANSWER_STARTED for a late join (ON CONFLICT DO NOTHING)
 recompute asker_count for the affected group in the same transaction

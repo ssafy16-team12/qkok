@@ -24,19 +24,53 @@ class QuestionGroupPlacementRepository {
 	private final JdbcClient jdbc;
 
 	@Transactional(propagation = Propagation.MANDATORY)
-	void place(long roomId, long questionId, long contentVersion, float[] vector) {
-		String embedding = toSqlVector(vector);
+	void saveEmbedding(long questionId, long contentVersion, float[] vector) {
+		jdbc.sql("""
+			UPDATE questions SET embedding = CAST(:embedding AS vector),
+				embedding_profile = :profile, embedding_version = :version
+			WHERE id = :questionId
+			""").param("embedding", toSqlVector(vector)).param("profile", PROFILE)
+			.param("version", contentVersion).param("questionId", questionId).update();
+	}
+
+	// 늦게 끝나는 앞 묶음을 기다리는 동안 벡터는 DB에 남겨 두고 작업 스레드는 반환합니다.
+	@Transactional(propagation = Propagation.REQUIRES_NEW)
+	void placeReady(long roomId) {
+		boolean locked = jdbc.sql("SELECT pg_try_advisory_xact_lock(:roomId)")
+			.param("roomId", roomId).query(Boolean.class).single();
+		if (!locked) {
+			return;
+		}
+		var questions = jdbc.sql("""
+			SELECT id, CASE WHEN stage = 'PENDING_EMBED' AND embedding_version = content_version
+				AND embedding_profile = :profile AND claim_token IS NULL THEN embedding::text END AS ready_vector
+			FROM questions
+			WHERE chat_room_id = :roomId AND stage IN ('CANDIDATE', 'PENDING_EMBED')
+				AND status <> 'EXCLUDED' AND next_attempt_at <= statement_timestamp()
+			ORDER BY id LIMIT :maximum FOR UPDATE
+			""").param("roomId", roomId).param("profile", PROFILE).param("maximum", GmsQuestionModels.MAX_BATCH_SIZE)
+			.query((row, index) -> new PendingQuestion(row.getLong("id"), row.getString("ready_vector"))).list();
+		for (var question : questions) {
+			if (question.embedding() == null) {
+				break;
+			}
+			place(roomId, question.id(), question.embedding());
+		}
+	}
+
+	private record PendingQuestion(long id, String embedding) {
+	}
+
+	private void place(long roomId, long questionId, String embedding) {
 		List<GroupMatch> matches = findMatches(roomId, embedding);
 		GroupMatch match = acceptableMatch(matches);
 		long groupId = match == null ? createGroup(roomId, questionId) : match.id();
 		jdbc.sql("""
-			UPDATE questions SET group_id = :groupId, embedding = CAST(:embedding AS vector),
-				embedding_profile = :profile, embedding_version = :version,
+			UPDATE questions SET group_id = :groupId, stage = 'GROUPED',
 				match_similarity = :similarity, joined_at = clock_timestamp()
 			WHERE id = :questionId
 			""")
-			.param("groupId", groupId).param("embedding", embedding).param("profile", PROFILE)
-			.param("version", contentVersion).param("similarity", match == null ? null : match.score())
+			.param("groupId", groupId).param("similarity", match == null ? null : match.score())
 			.param("questionId", questionId).update();
 		jdbc.sql("""
 			UPDATE question_groups SET asker_count = (

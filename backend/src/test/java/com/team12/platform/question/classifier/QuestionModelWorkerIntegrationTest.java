@@ -30,6 +30,7 @@ import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @ActiveProfiles("classifier")
 @EnabledIfEnvironmentVariable(named = "TEAM12_RUN_INFRA_TESTS", matches = "true")
@@ -45,6 +46,12 @@ class QuestionModelWorkerIntegrationTest {
 
 	@Autowired
 	private StringRedisTemplate redis;
+
+	@Autowired
+	private StoredChatQuestionService storedChat;
+
+	@Autowired
+	private TransactionTemplate transactions;
 
 	@DynamicPropertySource
 	static void properties(DynamicPropertyRegistry registry) {
@@ -165,51 +172,196 @@ class QuestionModelWorkerIntegrationTest {
 	}
 
 	@Test
-	void drainsOneBusyRoomInBatchesWithoutDuplicatingQuestionsOrRunningAnotherStageInParallel() {
-		long room = insertRoom(insertUser());
+	void lockedRoomDoesNotBlockDispatchToAnotherRoom() {
+		long blocked = insertRoom(insertUser());
+		long ready = insertRoom(insertUser());
+		long guest = insertUser();
+		saveChat(blocked, guest, "첫 행사 일정 확인해 주세요");
+		saveChat(ready, guest, "둘째 행사 일정 확인해 주세요");
+		transactions.executeWithoutResult(status -> {
+			jdbc.queryForObject("SELECT pg_advisory_xact_lock(?)", Object.class, blocked);
+			// 다른 연결에서 이미 커밋한 후보를 재현합니다. 행사 잠금은 계속 유지합니다.
+			var separate = new TransactionTemplate(transactions.getTransactionManager());
+			separate.setPropagationBehavior(TransactionTemplate.PROPAGATION_REQUIRES_NEW);
+			separate.executeWithoutResult(inner -> jdbc.update("""
+				INSERT INTO questions (chat_room_id, chat_message_id, user_id, status, stage)
+				SELECT chat_room_id, id, user_id, 'AUTO', 'CANDIDATE'
+				FROM chat_messages WHERE chat_room_id IN (?, ?)
+				""", blocked, ready));
+			await().atMost(WAIT_LIMIT).untilAsserted(() -> {
+				assertThat(stages(ready)).containsExactly("GROUPED");
+				assertThat(stages(blocked)).containsExactly("CANDIDATE");
+			});
+		});
+		await().atMost(WAIT_LIMIT).untilAsserted(() -> assertThat(stages(blocked)).containsExactly("GROUPED"));
+	}
+
+	@Test
+	void sharesFourSlotsEvenlyBetweenTwoBusyRooms() {
+		long first = insertRoom(insertUser());
+		long second = insertRoom(insertUser());
 		long participant = insertUser();
-		var texts = new ArrayList<String>();
 		var release = new CountDownLatch(1);
 		GMS.pauseChatUntil(release);
 		try {
-			for (int sequence = 1; sequence <= 20; sequence++) {
-				String text = "행사 일정 확인해 주세요 " + sequence;
-				texts.add(text);
-				saveAndPublish(room, participant, sequence, text);
+			transactions.executeWithoutResult(status -> {
+				registerBurst(first, participant, "첫 행사");
+				registerBurst(second, participant, "둘째 행사");
+			});
+			await().atMost(WAIT_LIMIT).untilAsserted(() -> {
+				assertThat(GMS.requests()).hasSize(4);
+				assertThat(chatInputs()).filteredOn(text -> text.startsWith("첫 행사")).hasSize(10);
+				assertThat(chatInputs()).filteredOn(text -> text.startsWith("둘째 행사")).hasSize(10);
+			});
+			release.countDown();
+			await().atMost(WAIT_LIMIT).untilAsserted(() -> {
+				assertThat(stages(first)).hasSize(20).containsOnly("GROUPED");
+				assertThat(stages(second)).hasSize(20).containsOnly("GROUPED");
+			});
+			assertThat(chatInputs()).hasSize(40).doesNotHaveDuplicates();
+		} finally {
+			release.countDown();
+		}
+	}
+
+	@Test
+	void parallelBatchesYieldToNewRoomAndPlaceOutOfOrderResultsOnceInQuestionOrder() {
+		long room = insertRoom(insertUser());
+		long other = insertRoom(insertUser());
+		long participant = insertUser();
+		var releaseEarlier = new CountDownLatch(1);
+		var releaseLast = new CountDownLatch(1);
+		var releaseNew = new CountDownLatch(1);
+		String newcomer = "다른 행사 일정 확인해 주세요";
+		String direct = "행사 일정이 어떻게 되나요?";
+		GMS.pauseChatUntil(body -> {
+			String first = GmsTestServer.chatInputs(body).getFirst().path("text").stringValue();
+			if (first.equals(newcomer)) {
+				return releaseNew;
 			}
-			saveAndPublish(room, participant, 21, "행사 일정이 어떻게 되나요?");
+			return first.endsWith(" 16") ? releaseLast : releaseEarlier;
+		});
+		try {
+			var texts = transactions.execute(status -> registerBurst(room, participant, "행사"));
+			await().atMost(WAIT_LIMIT).untilAsserted(() -> {
+				assertThat(GMS.requests()).hasSize(4);
+				assertThat(chatInputs()).containsExactlyInAnyOrderElementsOf(texts);
+				for (var request : GMS.requests()) {
+					assertThat(GmsTestServer.chatInputs(request.body())).hasSize(5);
+				}
+			});
+
+			saveAndPublish(room, participant, 21, direct);
 			publish(streamKey(room));
+			saveAndPublish(other, participant, 1, newcomer);
 			await().atMost(WAIT_LIMIT).untilAsserted(() -> {
 				assertThat(stages(room)).hasSize(21).endsWith("PENDING_EMBED");
 				assertThat(pendingCount(streamKey(room))).isZero();
-				assertThat(GMS.requests()).hasSize(1);
+				assertThat(stages(other)).containsExactly("CANDIDATE");
 			});
 			await().atMost(WAIT_LIMIT).during(Duration.ofMillis(600))
-				.untilAsserted(() -> assertThat(GMS.requests()).hasSize(1));
+				.untilAsserted(() -> assertThat(GMS.requests()).hasSize(4));
 
-			release.countDown();
+			releaseLast.countDown();
+			await().atMost(WAIT_LIMIT).untilAsserted(() -> {
+				assertThat(GMS.requests()).hasSize(5);
+				assertThat(chatInputs().getLast()).isEqualTo(newcomer);
+			});
+			releaseNew.countDown();
+			await().atMost(WAIT_LIMIT).untilAsserted(() -> {
+				assertThat(stages(other)).containsExactly("GROUPED");
+				assertThat(jdbc.queryForObject("""
+					SELECT count(*) FROM questions WHERE chat_room_id = ? AND embedding IS NOT NULL
+						AND stage = 'PENDING_EMBED' AND group_id IS NULL AND claim_token IS NULL
+					""", Integer.class, room)).isEqualTo(6);
+				assertThat(stages(room)).doesNotContain("GROUPED");
+			});
+
+			releaseEarlier.countDown();
 			await().atMost(WAIT_LIMIT)
 				.untilAsserted(() -> assertThat(stages(room)).hasSize(21).containsOnly("GROUPED"));
-			assertThat(chatInputs()).containsExactlyElementsOf(texts);
+			assertThat(jdbc.queryForMap("""
+				SELECT representative_text, asker_count FROM question_groups WHERE chat_room_id = ?
+				""", room)).containsEntry("representative_text", texts.getFirst()).containsEntry("asker_count", 1);
+			texts.add(newcomer);
+			assertThat(chatInputs()).containsExactlyInAnyOrderElementsOf(texts);
+			texts.add(direct);
 			var embedded = new ArrayList<String>();
 			for (var request : GMS.requests()) {
-				var body = request.body();
-				if (body.has("messages")) {
-					assertThat(GmsTestServer.chatInputs(body)).hasSizeBetween(1, 5);
-				} else {
-					var inputs = body.path("input");
+				if (request.body().has("input")) {
+					var inputs = request.body().path("input");
 					assertThat(inputs.size()).isBetween(1, 5);
 					inputs.forEach(input -> embedded.add(input.stringValue()));
 				}
 			}
-			texts.add("행사 일정이 어떻게 되나요?");
 			assertThat(embedded).containsExactlyInAnyOrderElementsOf(texts);
-			assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM question_groups WHERE chat_room_id = ?",
-				Integer.class, room)).isEqualTo(1);
 		} finally {
-			release.countDown();
-			redis.delete(streamKey(room));
+			releaseEarlier.countDown();
+			releaseLast.countDown();
+			releaseNew.countDown();
+			redis.delete(List.of(streamKey(room), streamKey(other)));
 		}
+	}
+
+	@Test
+	void consumesRedisBurstAndRedeliveriesWithoutDuplicatingModelInputs() {
+		long room = insertRoom(insertUser());
+		long participant = insertUser();
+		String stream = streamKey(room);
+		var texts = new ArrayList<String>();
+		try {
+			for (int sequence = 1; sequence <= 50; sequence++) {
+				String text = "추가 일정 안내 부탁드립니다 " + sequence;
+				texts.add(text);
+				saveAndPublish(room, participant, sequence, text);
+				redis.opsForStream().add(stream, Map.of("seq", Integer.toString(sequence)));
+			}
+			await().atMost(Duration.ofSeconds(15)).untilAsserted(() -> {
+				assertThat(stages(room)).hasSize(50).containsOnly("GROUPED");
+				assertThat(pendingCount(stream)).isZero();
+			});
+			assertThat(chatInputs()).containsExactlyInAnyOrderElementsOf(texts);
+			assertThat(jdbc.queryForObject("""
+				SELECT count(DISTINCT group_id) FROM questions WHERE chat_room_id = ?
+				""", Integer.class, room)).isOne();
+		} finally {
+			redis.delete(stream);
+		}
+	}
+
+	@Test
+	void resumesStoredVectorsAfterInterruptionWithoutCallingTheModelAgain() {
+		long room = insertRoom(insertUser());
+		long participant = insertUser();
+		transactions.executeWithoutResult(status -> {
+			saveChat(room, participant, 1, "첫 행사 일정 확인해 주세요");
+			saveChat(room, participant, 2, "다음 행사 일정이 어떻게 되나요?");
+			storedChat.register(room, 1);
+			storedChat.register(room, 2);
+			jdbc.update("""
+				UPDATE questions SET next_attempt_at = clock_timestamp() + INTERVAL '1 hour'
+				WHERE chat_room_id = ? AND stage = 'CANDIDATE'
+				""", room);
+			jdbc.update("""
+				UPDATE questions SET embedding = array_fill(1::real, ARRAY[1536])::vector,
+					embedding_version = content_version, embedding_profile = ?
+				WHERE chat_room_id = ? AND stage = 'PENDING_EMBED'
+				""", GmsQuestionModels.EMBEDDING_PROFILE, room);
+		});
+		await().atMost(WAIT_LIMIT)
+			.untilAsserted(() -> assertThat(stages(room)).containsExactly("CANDIDATE", "GROUPED"));
+		assertThat(GMS.requests()).isEmpty();
+	}
+
+	private List<String> registerBurst(long room, long participant, String prefix) {
+		var texts = new ArrayList<String>();
+		for (int sequence = 1; sequence <= 20; sequence++) {
+			String text = prefix + " 일정 확인해 주세요 " + sequence;
+			texts.add(text);
+			saveChat(room, participant, sequence, text);
+			assertThat(storedChat.register(room, sequence)).isTrue();
+		}
+		return texts;
 	}
 
 	private List<String> chatInputs() {

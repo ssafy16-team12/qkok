@@ -6,8 +6,6 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
@@ -54,7 +52,7 @@ class QuestionClassificationDatabaseTest {
 
 	@DynamicPropertySource
 	static void configureSchema(DynamicPropertyRegistry registry) {
-		registry.add("spring.datasource.hikari.schema", () -> SCHEMA);
+		registry.add("spring.datasource.hikari.connection-init-sql", () -> "SET search_path TO " + SCHEMA + ", public");
 	}
 
 	@BeforeAll
@@ -64,6 +62,7 @@ class QuestionClassificationDatabaseTest {
 		@Autowired
 		DataSource dataSource) {
 		database.execute("CREATE SCHEMA " + SCHEMA);
+		database.execute("CREATE EXTENSION IF NOT EXISTS vector WITH SCHEMA public");
 		new ResourceDatabasePopulator(new ClassPathResource("db/migration/V2__create_core_schema.sql"))
 			.execute(dataSource);
 		long roomId = insertRoom(database);
@@ -72,7 +71,8 @@ class QuestionClassificationDatabaseTest {
 			SELECT chat_room_id, id, user_id, 'HOST_EDITED', 0.5 FROM chat_messages WHERE id = ?
 			RETURNING id
 			""", Long.class, insertChat(database, roomId));
-		new ResourceDatabasePopulator(new ClassPathResource("db/migration/V3__add_question_classification_claims.sql"))
+		new ResourceDatabasePopulator(new ClassPathResource("db/migration/V3__add_question_classification_claims.sql"),
+			new ClassPathResource("db/migration/V4__add_question_group_embeddings.sql"))
 			.execute(dataSource);
 	}
 
@@ -93,10 +93,10 @@ class QuestionClassificationDatabaseTest {
 	}
 
 	@Test
-	void allowsOnlyOneActiveBatchPerRoomAndStageAcrossWorkers() throws Exception {
+	void workersClaimDisjointQuestionsInTheSameRoomAndStage() throws Exception {
 		long roomId = insertRoom(database);
-		addQuestion(roomId, "CANDIDATE");
-		addQuestion(roomId, "CANDIDATE");
+		long firstId = addQuestion(roomId, "CANDIDATE");
+		long secondId = addQuestion(roomId, "CANDIDATE");
 		addQuestion(roomId, "PENDING_EMBED");
 		long otherRoom = insertRoom(database);
 		addQuestion(otherRoom, "CANDIDATE");
@@ -112,15 +112,30 @@ class QuestionClassificationDatabaseTest {
 				return repository.claim(roomId, Stage.LLM, 1);
 			});
 			start.countDown();
-			assertThat(List.of(first.get(5, TimeUnit.SECONDS), second.get(5, TimeUnit.SECONDS)))
-				.filteredOn(Optional::isPresent).hasSize(1);
+			var firstAttempt = first.get(5, TimeUnit.SECONDS);
+			var secondAttempt = second.get(5, TimeUnit.SECONDS);
+			assertThat(firstAttempt.isPresent() || secondAttempt.isPresent()).isTrue();
+			// 잠금 경합으로 건너뛴 작업은 다음 순회에서 다시 선점합니다.
+			var one = firstAttempt.or(() -> repository.claim(roomId, Stage.LLM, 1)).orElseThrow();
+			var two = secondAttempt.or(() -> repository.claim(roomId, Stage.LLM, 1)).orElseThrow();
+			assertThat(one.token()).isNotEqualTo(two.token());
+			assertThat(List.of(one.questions().getFirst().id(), two.questions().getFirst().id()))
+				.containsExactlyInAnyOrder(firstId, secondId);
+			assertThat(repository.claim(roomId, Stage.LLM, 1)).isEmpty();
+			repository.releaseUnstarted(one);
+			var replacement = repository.claim(roomId, Stage.LLM, 1).orElseThrow();
+			assertThat(replacement.questions()).isEqualTo(one.questions());
+			assertThat(accept(one)).isZero();
+			assertThat(accept(replacement)).isOne();
+			assertThat(accept(replacement)).isZero();
+			assertThat(accept(two)).isOne();
 		}
 		assertThat(repository.claim(roomId, Stage.EMBEDDING, 1)).isPresent();
 		assertThat(repository.claim(otherRoom, Stage.LLM, 1)).isPresent();
 	}
 
 	@Test
-	void discoverySkipsDelayedAndActivelyClaimedStagesAndPicksUpExpiredClaims() {
+	void discoveryBalancesRoomsAndSkipsOnlyClaimedOrDelayedQuestions() {
 		long delayedRoom = insertRoom(database);
 		long delayed = addQuestion(delayedRoom, "CANDIDATE");
 		database.update("UPDATE questions SET next_attempt_at = clock_timestamp() + INTERVAL '1 hour' WHERE id = ?",
@@ -132,12 +147,18 @@ class QuestionClassificationDatabaseTest {
 		long readyRoom = insertRoom(database);
 		addQuestion(readyRoom, "PENDING_EMBED");
 
-		assertThat(repository.findNextRunnableRoom(delayedRoom - 1, Set.of())).contains(readyRoom);
+		assertThat(repository.findNextRunnableRoom(delayedRoom - 1, List.of()).orElseThrow().roomId())
+			.isEqualTo(claimedRoom);
 
+		assertThat(repository.claim(claimedRoom, Stage.LLM, 1)).isPresent();
+		assertThat(repository.findNextRunnableRoom(delayedRoom - 1, List.of()).orElseThrow().roomId())
+			.isEqualTo(readyRoom);
 		expire(claimed);
-		assertThat(repository.findNextRunnableRoom(delayedRoom - 1, Set.of())).contains(claimedRoom);
-		assertThat(repository.findNextRunnableRoom(delayedRoom - 1, Set.of(claimedRoom))).contains(readyRoom);
-		assertThat(repository.findNextRunnableRoom(claimedRoom, Set.of())).contains(readyRoom);
+		assertThat(repository.findNextRunnableRoom(delayedRoom - 1, List.of()).orElseThrow().roomId())
+			.isEqualTo(claimedRoom);
+		assertThat(repository.findNextRunnableRoom(delayedRoom - 1, List.of(claimedRoom)).orElseThrow().roomId())
+			.isEqualTo(readyRoom);
+		assertThat(repository.findNextRunnableRoom(claimedRoom, List.of()).orElseThrow().roomId()).isEqualTo(readyRoom);
 	}
 
 	@Test
