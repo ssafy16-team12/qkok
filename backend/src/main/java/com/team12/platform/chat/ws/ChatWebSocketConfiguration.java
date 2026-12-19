@@ -17,6 +17,7 @@ import org.springframework.web.socket.config.annotation.WebSocketMessageBrokerCo
 import org.springframework.web.socket.config.annotation.WebSocketTransportRegistration;
 
 import com.team12.platform.common.security.JwtCookieAuthenticator;
+import com.team12.platform.room.service.RoomQueryService;
 
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
@@ -32,6 +33,7 @@ class ChatWebSocketConfiguration implements WebSocketMessageBrokerConfigurer {
 	private final JwtCookieAuthenticator authenticator;
 	private final ChatWebSocketSettings settings;
 	private final ChatSessionRegistry sessions;
+	private final RoomQueryService rooms;
 	private TaskScheduler heartbeatScheduler;
 
 	@Autowired
@@ -54,7 +56,7 @@ class ChatWebSocketConfiguration implements WebSocketMessageBrokerConfigurer {
 
 	@Override
 	public void configureClientInboundChannel(ChannelRegistration registration) {
-		registration.interceptors(new ClientDestinationGuard());
+		registration.interceptors(new ClientDestinationGuard(), new RoomAccessGuard(rooms));
 	}
 
 	@Override

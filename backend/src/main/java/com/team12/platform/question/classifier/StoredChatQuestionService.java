@@ -3,12 +3,14 @@ package com.team12.platform.question.classifier;
 import java.util.ArrayList;
 import java.util.List;
 
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Profile;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.team12.platform.persist.ChatPersistProgress;
 import com.team12.platform.question.classifier.QuestionRuleClassifier.Decision;
 
 import lombok.AccessLevel;
@@ -20,6 +22,7 @@ import lombok.RequiredArgsConstructor;
 public class StoredChatQuestionService {
 	private static final int PAGE_SIZE = 200;
 	private final JdbcClient jdbc;
+	private final ObjectProvider<ChatPersistProgress> progress;
 	private final QuestionRuleClassifier rules = new QuestionRuleClassifier();
 
 	/**
@@ -27,7 +30,15 @@ public class StoredChatQuestionService {
 	 */
 	@Transactional
 	public boolean register(long roomId, long chatSeq) {
-		return readAndRegister(roomId, chatSeq, chatSeq).scanned() != 0;
+		if (readAndRegister(roomId, chatSeq, chatSeq).scanned() != 0) {
+			return true;
+		}
+		if (!progress.getObject().isPersisted(roomId, chatSeq)) {
+			return false;
+		}
+		// 첫 조회와 커서 확인 사이에 채팅 저장이 커밋됐다면 ACK 전에 후보를 등록한다.
+		readAndRegister(roomId, chatSeq, chatSeq);
+		return true;
 	}
 
 	/** 양 끝을 포함하며, 호출마다 최대 한 페이지를 커밋합니다. */

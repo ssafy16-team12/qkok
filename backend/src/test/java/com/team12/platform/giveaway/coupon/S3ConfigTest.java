@@ -18,14 +18,15 @@ class S3ConfigTest {
 			"qkok.coupon-storage.access-key=local-user",
 			"qkok.coupon-storage.secret-key=local-secret");
 
-	@Test
-	void apiRoleRegistersStorage() {
-		runner.withInitializer(context -> context.getEnvironment().setActiveProfiles("api"))
+	@ParameterizedTest
+	@ValueSource(strings = {"api", "persister"})
+	void apiAndPersisterRolesRegisterStorage(String role) {
+		runner.withInitializer(context -> context.getEnvironment().setActiveProfiles(role))
 			.run(context -> assertThat(context).hasSingleBean(S3Service.class));
 	}
 
 	@ParameterizedTest
-	@ValueSource(strings = {"chat", "persister", "classifier", "push"})
+	@ValueSource(strings = {"chat", "classifier", "push"})
 	void otherRolesDoNotRegisterStorage(String role) {
 		runner.withInitializer(context -> context.getEnvironment().setActiveProfiles(role))
 			.run(context -> assertThat(context).doesNotHaveBean(S3Service.class));
