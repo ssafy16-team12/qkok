@@ -631,13 +631,18 @@ CREATE INDEX idx_notifications_event ON notifications (event_id);
 - 쿠폰 행 삭제, 보관 기한에 따른 `VOID`·이미지 비우기와 **같은 트랜잭션**에서 키를 넣고, 객체 삭제에 성공한 뒤에만 지운다.
 - 업로드할 키는 업로드 전에 `next_attempt_at = now() + 1시간`으로 넣고, 쿠폰 INSERT와 같은 트랜잭션에서 뺀다. 이미 빠져 있으면(정리 작업이 먼저 지운 경우) 등록을 롤백한다. 그래서 중복 코드·업로드 실패·트랜잭션 실패로 남은 객체도 같은 경로로 지워진다.
 
+**Flyway V6 · Persister 저장 위치 (CHAT-97)**
+
+- `room_cursor`: `chat_room_id` PK FK, `last_stream_id` VARCHAR(40) 기본 `'0-0'`, `last_chat_seq` BIGINT 기본 0, `updated_at`. 채팅 저장과 같은 트랜잭션에서 조건부 UPDATE로 펜싱한다(16.2).
+- `last_chat_seq`는 처리를 마친 마지막 채팅 순번이다. 같은 `clientMsgId` 재전송이 새 순번으로 들어와 저장을 건너뛴 경우도 포함한다. 질문 분류기는 순번의 `chat_messages` 행이 없을 때 이 값(`ChatPersistProgress.isPersisted`)으로 "아직 저장 전"과 "재전송이라 건너뜀"을 구분해, 건너뛴 레코드를 처리 완료로 본다. 첫 조회와 진행 확인 사이에 Persister가 커밋할 수 있으므로, 진행을 확인한 뒤 행을 다시 읽어도 없을 때만 건너뛴 레코드로 판정한다(커서와 채팅 행은 같은 트랜잭션에서 커밋된다).
+- 행은 방 생성 때가 아니라 **Persister가 방을 처음 맡을 때** `INSERT ... ON CONFLICT DO NOTHING`으로 만든다. 행사 생성 코드(B)를 바꾸지 않고, 채팅이 없는 방에는 행을 만들지 않는다.
+
 **후속 마이그레이션 예정**
 
 아래 항목은 후속 기능 작업에서 담당 파트가 새 마이그레이션으로 추가하고, 이 표와 6.1을 함께 갱신한다. 컬럼 정의는 12/4 SPEC 설계를 출발점으로 한다.
 
 | 대상 | 내용 | 필요한 기능 | 담당 |
 | --- | --- | --- | --- |
-| **room_cursor** (테이블) | `chat_room_id` PK FK, `last_stream_id` VARCHAR(40) 기본 `'0-0'`, `updated_at`. 방 생성 때 함께 생성하고 조건부 UPDATE로 펜싱 | CHAT-09·10·11 | C |
 | `giveaways.cutoff_stream_id` | VARCHAR(40). 랜덤 마감 순간의 Stream 위치. `room_cursor.last_stream_id`와 비교해 저장 완료 뒤 추첨 | PRIZE-08·11 | C |
 | `giveaways.replaces_giveaway_id`, `lineage_id` | BIGINT. 장애 뒤 대체 경품과 같은 계열 중복 당첨 방지 | OPS-02 | A·C |
 | `chat_rooms.end_stream_id` | VARCHAR(40). 행사 종료 시 접수를 막은 Stream 위치 (16.11) | CHAT-10, ROOM-04 | A·B |
@@ -1242,6 +1247,12 @@ loop while running and lease "room:{r}:lease:persister" is mine:
 - 트랜잭션 시작 때 `SET LOCAL lock_timeout = '2s'`.
 - 일시 오류(연결 끊김, 교착 `40P01`, 직렬화 `40001`, 잠금 대기 초과 `55P03`)는 트랜잭션 전체를 롤백하고 100ms부터 5초까지 늘려 가며 재시도한다. 그 밖의 예외는 그 방을 멈춘다.
 - 종료: `SmartLifecycle.stop(Runnable)`. 묶음 하나를 끝내고 나간다 (17장 시간 순서).
+- **구현 (CHAT-97):**
+  - 방 찾기: Redis에서 `room:{*}:chat`을 SCAN하고, Stream 마지막 ID가 `room_cursor`보다 앞선 방만 맡는다. DB의 행사 상태에 의존하지 않으므로 종료된 방도 남은 채팅까지 저장한다.
+  - 임대: `room:{r}:lease:persister`를 `SET NX PX 3000`으로 잡고 1초마다 소유자 확인 후 연장한다. 값은 **획득마다 새로 발급한 토큰**이라, 임대가 만료된 사이 같은 Worker가 다시 획득해도 이전 획득의 늦은 연장·반납이 새 임대를 건드리지 않는다. 연장은 방 탐색·질문 분류와 같은 기본 스케줄러가 아닌 **전용 스케줄러**에서 실행한다. 연장에 실패하거나 커서 UPDATE가 0행이면 그 방 처리를 멈춘다. 새 채팅이 10초 동안 없으면 임대를 반납하고, 새 채팅이 생기면 다시 맡는다.
+  - 읽기: 위 의사 코드의 `XREAD ... BLOCK 200` 대신 **BLOCK 없이 읽고, 비어 있으면 200ms 쉰 뒤** 다시 읽는다. 방마다 블로킹 명령이 Redis 연결을 따로 점유하지 않게 하려는 것이며, 저장 지연 상한은 같다.
+  - 판정: 새로 저장된 채팅(재전송으로 건너뛴 채팅 제외)을 같은 트랜잭션에서 `PersistedChatHandler` Bean들에 `seq` 순으로 넘긴다. 선착순 판정(PRIZE-07)은 이 처리기로 연결한다.
+  - 오류: 저장할 수 없는 레코드(필드 누락·형식 오류)와 DB 제약 위반(순번 충돌, 없는 사용자)은 그 방 처리를 멈추고 오류 로그를 남긴다. 그 밖의 예외는 묶음을 롤백하고 500ms 뒤 같은 위치부터 다시 시도한다. 일시 오류 분류·지연 증가·경보와 멈춘 방의 복구는 CHAT-11에서 위 규칙대로 보완한다.
 
 ### 16.3 선착순 판정 (16.2의 트랜잭션 안)
 
@@ -1628,8 +1639,9 @@ then (worker, every 10s):
 | 전체 채팅 배치 전파 설정 | 전송 주기·최대 크기, 커서 저장·복구, 큐·역압 관련 설정 [미정] | 16.10 |
 | Chat Server 진행 위치의 Stream 정리 반영 | 진행 위치 확인 기준과 지연·장애 시 정리 정책 [미정] | 16.11 |
 | `lease.ttl`, `lease.renewInterval` | 3초, 1초 | Persister |
-| `persister.batchSize`, `persister.blockMs` | 1,000건, 200ms | 16.2 |
-| `persister.txTimeout` → 대기 → Spring 종료 단계 → Docker 유예 | 5초 < 20초 < 25초 < 30초 | 종료 순서 |
+| `qkok.persister.batch-size`, `poll-interval` | 1,000건, 200ms (원문 `persister.blockMs`. BLOCK 대신 빈 읽기 뒤 대기) | 16.2 |
+| `qkok.persister.lease-ttl`, `lease-renew-interval`, `idle-timeout`, `scan-interval`, `retry-delay` | 3초, 1초, 10초, 1초, 500ms | 16.2 |
+| `persister.txTimeout` → 대기 → Spring 종료 단계 → Docker 유예 | 5초 < 20초 < 25초 < 30초 (`qkok.persister.transaction-timeout`, `shutdown-wait`) | 종료 순서 |
 | `stream.trimInterval` | 10초 | 16.11 |
 | `random.drawWaitMax` | 30초 | 16.4 |
 | LLM·임베딩 외부 호출 최대 묶음 | 각 5건 | 16.8 |
