@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
@@ -116,6 +117,27 @@ class QuestionClassificationDatabaseTest {
 		}
 		assertThat(repository.claim(roomId, Stage.EMBEDDING, 1)).isPresent();
 		assertThat(repository.claim(otherRoom, Stage.LLM, 1)).isPresent();
+	}
+
+	@Test
+	void discoverySkipsDelayedAndActivelyClaimedStagesAndPicksUpExpiredClaims() {
+		long delayedRoom = insertRoom(database);
+		long delayed = addQuestion(delayedRoom, "CANDIDATE");
+		database.update("UPDATE questions SET next_attempt_at = clock_timestamp() + INTERVAL '1 hour' WHERE id = ?",
+			delayed);
+		long claimedRoom = insertRoom(database);
+		long claimed = addQuestion(claimedRoom, "CANDIDATE");
+		addQuestion(claimedRoom, "CANDIDATE");
+		assertThat(repository.claim(claimedRoom, Stage.LLM, 1)).isPresent();
+		long readyRoom = insertRoom(database);
+		addQuestion(readyRoom, "PENDING_EMBED");
+
+		assertThat(repository.findNextRunnableRoom(delayedRoom - 1, Set.of())).contains(readyRoom);
+
+		expire(claimed);
+		assertThat(repository.findNextRunnableRoom(delayedRoom - 1, Set.of())).contains(claimedRoom);
+		assertThat(repository.findNextRunnableRoom(delayedRoom - 1, Set.of(claimedRoom))).contains(readyRoom);
+		assertThat(repository.findNextRunnableRoom(claimedRoom, Set.of())).contains(readyRoom);
 	}
 
 	@Test
