@@ -115,3 +115,15 @@ jib {
     from.image = 'eclipse-temurin:21-jre'
     to.image = 'team12-platform:local'
 }
+
+// 운영 이미지에 평가 코드를 넣지 않고 명시적으로 실행한 경우에만 외부 모델을 호출한다.
+tasks.register('evaluateQuestions', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.team12.platform.question.classifier.QuestionModelEvaluation'
+    args = [file('../scripts/question-evaluation/dataset.json').absolutePath,
+            layout.buildDirectory.file('question-evaluation/results.json').get().asFile.absolutePath]
+    if (providers.gradleProperty('useGms').orNull == 'true') {
+        args 'gms'
+    }
+}
