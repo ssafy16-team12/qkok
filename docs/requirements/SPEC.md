@@ -811,7 +811,7 @@ CREATE INDEX idx_notifications_event ON notifications (event_id);
 | --- | --- | --- | --- |
 | GET /api/me/wins | 로그인 | `?eventId=` (없으면 전체) | `[{winnerId, eventTitle, prizeName, winRank, status, couponExpiresAt}]` |
 | GET /api/me/wins/{winnerId}/coupon | 당첨자 본인 | — | `{imageUrl, expiresAt}`. S3 서명 URL은 60초 만료 [추천]. 미배정 또는 타인 원본은 반환하지 않는다. `COUPON_PENDING`이면 409라는 조건은 추후 구현 범위 |
-| POST /api/me/wins/{winnerId}/claim | 당첨자 본인 | — | `ASSIGNED → CLAIMED`, `claimed_at`. 멱등 |
+| POST /api/me/wins/{winnerId}/claim | 당첨자 본인 | — | `ASSIGNED → CLAIMED`, `claimed_at`. 멱등: 이미 수령했으면 처음 수령 시각을 반환. 응답 `200 {winnerId, status, claimedAt}`. 본인 당첨이 아니거나 없으면 `404 NOT_FOUND`, 쿠폰 미배정(`COUPON_PENDING`)이면 `409 INVALID_STATE` |
 | **[추후 구현 GIFT-15]** POST /api/me/wins/{winnerId}/report | 당첨자 본인 | `{reason}` | 사용 불가 신고 [미정: 처리 흐름] |
 
 **현황판·알림·푸시**

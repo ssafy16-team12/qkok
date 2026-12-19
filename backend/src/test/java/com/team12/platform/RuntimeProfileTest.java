@@ -17,6 +17,10 @@ import org.springframework.context.ConfigurableApplicationContext;
 import com.team12.platform.chat.lua.ChatAcceptanceService;
 import com.team12.platform.chat.ws.TestJwt;
 import com.team12.platform.common.exception.ApiExceptionHandler;
+import com.team12.platform.giveaway.api.CouponController;
+import com.team12.platform.giveaway.api.WinnerCouponController;
+import com.team12.platform.giveaway.coupon.CouponImageRetentionWorker;
+import com.team12.platform.giveaway.service.CouponRetentionService;
 import com.team12.platform.question.classifier.QuestionClassificationBatchService;
 import com.team12.platform.question.repository.QuestionGroupRepository;
 import com.team12.platform.question.repository.UnassignedQuestionRepository;
@@ -53,6 +57,9 @@ class RuntimeProfileTest {
 			assertThat(app.getBeansOfType(UnassignedQuestionRepository.class)).hasSize("api".equals(role) ? 1 : 0);
 			assertThat(app.getBeansOfType(UnassignedQuestionService.class)).hasSize("api".equals(role) ? 1 : 0);
 			assertThat(app.getBeansOfType(QuestionGroupService.class)).hasSize("api".equals(role) ? 1 : 0);
+			assertThat(app.getBeansOfType(CouponController.class)).hasSize("api".equals(role) ? 1 : 0);
+			assertThat(app.getBeansOfType(WinnerCouponController.class)).hasSize("api".equals(role) ? 1 : 0);
+			assertThat(app.getBeansOfType(CouponRetentionService.class)).isEmpty();
 			assertNoLocalAiModels(app);
 		}
 	}
@@ -118,6 +125,11 @@ class RuntimeProfileTest {
 		assertThat(app.getBeansOfType(UnassignedQuestionRepository.class)).isEmpty();
 		assertThat(app.getBeansOfType(UnassignedQuestionService.class)).isEmpty();
 		assertThat(app.getBeansOfType(QuestionGroupService.class)).isEmpty();
+		assertThat(app.getBeansOfType(CouponController.class)).isEmpty();
+		assertThat(app.getBeansOfType(WinnerCouponController.class)).isEmpty();
+		assertThat(app.getBeansOfType(CouponRetentionService.class)).hasSize(1);
+		// 쿠폰 저장소를 켜지 않은 Worker는 정리 작업을 예약하지 않는다.
+		assertThat(app.getBeansOfType(CouponImageRetentionWorker.class)).isEmpty();
 	}
 
 	private void assertNoLocalAiModels(ConfigurableApplicationContext app) {
