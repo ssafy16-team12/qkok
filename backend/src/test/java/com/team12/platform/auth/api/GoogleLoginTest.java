@@ -89,6 +89,8 @@ import com.team12.platform.common.security.JwtChatConnections;
 import com.team12.platform.common.security.JwtCookieAuthenticator;
 import com.team12.platform.common.security.JwtRevocations;
 import com.team12.platform.common.security.ServiceJwtIssuer;
+import com.team12.platform.giveaway.service.BoardService;
+import com.team12.platform.giveaway.service.BoardService.Board;
 import com.team12.platform.giveaway.service.CouponService;
 import com.team12.platform.giveaway.service.CouponService.CouponStock;
 import com.team12.platform.giveaway.service.CouponService.RegisteredCoupons;
@@ -185,6 +187,9 @@ class GoogleLoginTest {
 
 	@MockitoBean
 	private GiveawayService giveaways;
+
+	@MockitoBean
+	private BoardService boards;
 
 	@MockitoBean
 	private PlatformTransactionManager transactionManager;
@@ -426,6 +431,23 @@ class GoogleLoginTest {
 		mvc.perform(post("/api/giveaways/12/close").cookie(access, csrf).header(CsrfCookie.HEADER, csrf.getValue()))
 			.andExpect(status().isOk()).andExpect(jsonPath("$.status").value("CLOSED"));
 		mvc.perform(get("/api/events/3/giveaways").cookie(access)).andExpect(status().isOk());
+	}
+
+	@Test
+	void connectsTheBoardToTheVerifiedUser() throws Exception {
+		var issued = jwtIssuer.issueCookie(42);
+		var access = new Cookie(issued.getName(), issued.getValue());
+		when(boards.findBoard(42, 3)).thenReturn(new Board(List.of()));
+
+		mvc.perform(get("/api/events/3/board")).andExpect(status().isUnauthorized())
+			.andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
+		mvc.perform(get("/api/events/3/board").cookie(new Cookie(issued.getName(), "invalid")))
+			.andExpect(status().isUnauthorized());
+		verifyNoInteractions(boards);
+
+		mvc.perform(get("/api/events/3/board").cookie(access)).andExpect(status().isOk())
+			.andExpect(jsonPath("$.giveaways").isEmpty());
+		mvc.perform(head("/api/events/3/board").cookie(access)).andExpect(status().isOk());
 	}
 
 	@Test
