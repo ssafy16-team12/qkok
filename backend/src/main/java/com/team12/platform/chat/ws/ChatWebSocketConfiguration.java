@@ -54,7 +54,7 @@ class ChatWebSocketConfiguration implements WebSocketMessageBrokerConfigurer {
 
 	@Override
 	public void configureClientInboundChannel(ChannelRegistration registration) {
-		registration.interceptors(new ClientDestinationGuard());
+		registration.interceptors(new StompCsrfGuard(), new ClientDestinationGuard());
 	}
 
 	@Override

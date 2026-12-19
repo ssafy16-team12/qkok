@@ -18,6 +18,8 @@ import java.util.concurrent.TimeoutException;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -34,6 +36,7 @@ import org.springframework.web.socket.WebSocketHttpHeaders;
 import org.springframework.web.socket.client.standard.StandardWebSocketClient;
 import org.springframework.web.socket.messaging.WebSocketStompClient;
 
+import com.team12.platform.common.security.CsrfCookie;
 import com.team12.platform.common.security.JwtCookieAuthenticator;
 
 @ActiveProfiles("chat")
@@ -42,6 +45,7 @@ class ChatWebSocketAuthenticationTest {
 	private static final String ORIGIN = "https://qkok.example";
 	private static final long USER_ID = 42L;
 	private static final TestJwt JWT = TestJwt.create();
+	private static final String CSRF = "test-csrf-value";
 	private static final int SWITCHING_PROTOCOLS = 101;
 	private static final WebSocket.Listener NO_OP_LISTENER = new WebSocket.Listener() {
 		// 메시지를 받아도 할 일이 없다
@@ -57,6 +61,45 @@ class ChatWebSocketAuthenticationTest {
 	static void properties(DynamicPropertyRegistry registry) {
 		JWT.register(registry);
 		registry.add("qkok.chat.allowed-origins", () -> ORIGIN);
+	}
+
+	@Test
+	void requiresExactlyOneCsrfCookieAfterJwtVerification() {
+		String access = JwtCookieAuthenticator.COOKIE_NAME + "=" + JWT.valid(USER_ID);
+		assertThat(handshakeStatus(access, ORIGIN)).isEqualTo(403);
+		assertThat(handshakeStatus(access + "; " + CsrfCookie.NAME + "=", ORIGIN)).isEqualTo(403);
+		String cookie = "; " + CsrfCookie.NAME + "=" + CSRF;
+		assertThat(handshakeStatus(access + cookie + cookie, ORIGIN)).isEqualTo(403);
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {
+		"CONNECT\naccept-version:1.2\nhost:qkok",
+		"CONNECT\naccept-version:1.2\nhost:qkok\nX-XSRF-TOKEN:wrong",
+		"STOMP\naccept-version:1.2\nhost:qkok\nX-XSRF-TOKEN:wrong",
+		"CONNECT\naccept-version:1.2\nhost:qkok\nX-XSRF-TOKEN:test-csrf-value\nX-XSRF-TOKEN:test-csrf-value",
+		"SUBSCRIBE\nid:1\ndestination:/topic/events/7",
+		"SEND\ndestination:/app/events/7/chat"
+	})
+	void rejectsInvalidStompFramesBeforeSubscription(String frame) throws Exception {
+		var reply = new CompletableFuture<String>();
+		var listener = new WebSocket.Listener() {
+			@Override
+			public CompletionStage<?> onText(WebSocket socket, CharSequence text, boolean last) {
+				reply.complete(text.toString());
+				return null;
+			}
+		};
+		try (var http = HttpClient.newHttpClient()) {
+			var socket = http.newWebSocketBuilder().header("Cookie", accessCookie(JWT.valid(USER_ID)))
+				.header("Origin", ORIGIN).buildAsync(endpoint(), listener).get(5, TimeUnit.SECONDS);
+			try {
+				socket.sendText(frame + "\n\n\0", true).join();
+				assertThat(reply.get(5, TimeUnit.SECONDS)).startsWith("ERROR").doesNotContain(CSRF, "wrong");
+			} finally {
+				socket.abort();
+			}
+		}
 	}
 
 	@Test
@@ -184,6 +227,7 @@ class ChatWebSocketAuthenticationTest {
 		var headers = new WebSocketHttpHeaders();
 		headers.add(WebSocketHttpHeaders.COOKIE, accessCookie(JWT.valid(USER_ID)));
 		headers.setOrigin(ORIGIN);
+		connectHeaders.set(CsrfCookie.HEADER, CSRF);
 		return client.connectAsync(endpoint(), headers, connectHeaders, new StompSessionHandlerAdapter() {
 			@Override
 			public void afterConnected(StompSession session, StompHeaders connectedHeaders) {
@@ -219,7 +263,7 @@ class ChatWebSocketAuthenticationTest {
 	}
 
 	private String accessCookie(String token) {
-		return JwtCookieAuthenticator.COOKIE_NAME + "=" + token;
+		return JwtCookieAuthenticator.COOKIE_NAME + "=" + token + "; " + CsrfCookie.NAME + "=" + CSRF;
 	}
 
 	private URI endpoint() {
