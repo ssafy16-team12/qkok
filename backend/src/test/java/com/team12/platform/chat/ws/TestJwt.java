@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.Base64;
 import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -53,6 +54,15 @@ public final class TestJwt {
 		properties.put("qkok.auth.jwt.public-keys", keyFile.toUri().toString());
 		properties.put("qkok.auth.jwt.max-lifetime", "10m");
 		return properties;
+	}
+
+	public Map<String, String> issuanceProperties(Path directory) throws IOException, JOSEException {
+		String encoded = Base64.getMimeEncoder(64, new byte[] {'\n'}).encodeToString(key.toPrivateKey().getEncoded());
+		var file = Files.writeString(directory.resolve("test.pem"),
+			"-----BEGIN PRIVATE KEY-----\n" + encoded + "\n-----END PRIVATE KEY-----\n");
+		return Map.of("qkok.auth.jwt.issuance.key-id", key.getKeyID(),
+			"qkok.auth.jwt.issuance.private-key", file.toUri().toString(),
+			"qkok.auth.jwt.issuance.lifetime", "5m");
 	}
 
 	void register(DynamicPropertyRegistry registry) {

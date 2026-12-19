@@ -1,6 +1,8 @@
 package com.team12.platform.chat.ws;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.when;
 
 import java.lang.reflect.Type;
 import java.net.URI;
@@ -16,6 +18,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -30,15 +33,29 @@ import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.web.socket.WebSocketHttpHeaders;
 import org.springframework.web.socket.client.standard.StandardWebSocketClient;
 import org.springframework.web.socket.messaging.WebSocketStompClient;
 
+import com.team12.platform.common.security.JwtChatConnections;
 import com.team12.platform.common.security.JwtCookieAuthenticator;
+import com.team12.platform.common.security.JwtRevocations;
 
 @ActiveProfiles("chat")
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class ChatWebSocketAuthenticationTest {
+	@MockitoBean
+	private JwtChatConnections connections;
+
+	@MockitoBean
+	private JwtRevocations revocations;
+
+	@BeforeEach
+	void allowConnections() {
+		when(connections.register(any(), any())).thenReturn(true);
+	}
+
 	private static final String ORIGIN = "https://qkok.example";
 	private static final long USER_ID = 42L;
 	private static final TestJwt JWT = TestJwt.create();
@@ -56,6 +73,7 @@ class ChatWebSocketAuthenticationTest {
 	@DynamicPropertySource
 	static void properties(DynamicPropertyRegistry registry) {
 		JWT.register(registry);
+		registry.add("qkok.chat.logout-listener-enabled", () -> false);
 		registry.add("qkok.chat.allowed-origins", () -> ORIGIN);
 	}
 

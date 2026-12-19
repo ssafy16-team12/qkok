@@ -2,8 +2,10 @@ package com.team12.platform.auth.api;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -42,6 +44,7 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
+import org.springframework.data.redis.RedisConnectionFailureException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockCookie;
@@ -75,7 +78,9 @@ import com.sun.net.httpserver.HttpServer;
 import com.team12.platform.auth.repository.AuthUserRepository.UserAccount;
 import com.team12.platform.auth.service.AuthAccountService;
 import com.team12.platform.common.security.CsrfCookie;
+import com.team12.platform.common.security.JwtChatConnections;
 import com.team12.platform.common.security.JwtCookieAuthenticator;
+import com.team12.platform.common.security.JwtRevocations;
 import com.team12.platform.common.security.ServiceJwtIssuer;
 import com.team12.platform.question.repository.MyQuestionRepository;
 import com.team12.platform.question.repository.QuestionGroupRepository;
@@ -123,6 +128,12 @@ class GoogleLoginTest {
 
 	@MockitoBean
 	private AuthAccountService accounts;
+
+	@MockitoBean
+	private JwtRevocations revocations;
+
+	@MockitoBean
+	private JwtChatConnections connections;
 
 	@MockitoBean
 	private UnassignedQuestionRepository unassigned;
@@ -228,13 +239,44 @@ class GoogleLoginTest {
 
 		mvc.perform(post("/api/events/17/join").param("userId", "99").cookie(access, csrf)
 			.header(CsrfCookie.HEADER, csrf.getValue()))
-			.andExpect(status().isOk()).andExpect(jsonPath("$.myRole").value("HOST"));
+			.andExpect(status().isOk()).andExpect(header().doesNotExist(HttpHeaders.SET_COOKIE))
+			.andExpect(jsonPath("$.myRole").value("HOST"));
 		mvc.perform(get("/api/events/17").param("userId", "99").cookie(access))
 			.andExpect(status().isOk()).andExpect(jsonPath("$.myRole").value("HOST"));
 		mvc.perform(head("/api/events/17").cookie(access)).andExpect(status().isOk());
 		mvc.perform(post("/api/events/17/start").param("userId", "99").cookie(access, csrf)
 			.header(CsrfCookie.HEADER, csrf.getValue()))
 			.andExpect(status().isOk()).andExpect(jsonPath("$.status").value("LIVE"));
+	}
+
+	@Test
+	void rejectsUnauthenticatedLogoutAndRequiresMatchingCsrf() throws Exception {
+		var issued = jwtIssuer.issueCookie(42);
+		var access = new Cookie(issued.getName(), issued.getValue());
+		mvc.perform(post("/api/logout")).andExpect(status().isUnauthorized());
+		mvc.perform(post("/api/logout").cookie(new Cookie(issued.getName(), "invalid")))
+			.andExpect(status().isUnauthorized());
+		mvc.perform(post("/api/logout").cookie(access)).andExpect(status().isForbidden());
+		mvc.perform(post("/api/logout").cookie(access, new Cookie(CsrfCookie.NAME, "one"))
+			.header(CsrfCookie.HEADER, "two")).andExpect(status().isForbidden());
+		verifyNoInteractions(revocations, connections);
+	}
+
+	@Test
+	void keepsCookiesForRetryWhenLogoutCannotBeConfirmed() throws Exception {
+		var issued = jwtIssuer.issueCookie(42);
+		var access = new Cookie(issued.getName(), issued.getValue());
+		var response = mvc.perform(get("/api/csrf").cookie(access))
+			.andExpect(status().isOk()).andReturn().getResponse();
+		var csrf = MockCookie.parse(response.getHeader(HttpHeaders.SET_COOKIE));
+		doThrow(new RedisConnectionFailureException("offline")).doNothing().when(revocations).revoke(any());
+		mvc.perform(post("/api/logout").cookie(access, csrf).header(CsrfCookie.HEADER, csrf.getValue()))
+			.andExpect(status().isServiceUnavailable())
+			.andExpect(jsonPath("$.code").value("LOGOUT_UNAVAILABLE"))
+			.andExpect(header().doesNotExist(HttpHeaders.SET_COOKIE));
+		when(connections.allClosed(any())).thenReturn(true);
+		mvc.perform(post("/api/logout").cookie(access, csrf).header(CsrfCookie.HEADER, csrf.getValue()))
+			.andExpect(status().isNoContent());
 	}
 
 	@Test

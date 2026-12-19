@@ -8,6 +8,7 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.BadJwtException;
 import org.springframework.security.web.AuthenticationEntryPoint;
+import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import com.team12.platform.common.security.JwtCookieAuthenticator;
@@ -24,13 +25,15 @@ import lombok.RequiredArgsConstructor;
 final class JwtCookieAuthenticationFilter extends OncePerRequestFilter {
 	private final JwtCookieAuthenticator authenticator;
 	private final AuthenticationEntryPoint authenticationEntryPoint;
+	private final RequestMatcher logout;
 
 	@Override
 	protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
 		throws ServletException, IOException {
 		JwtPrincipal principal;
 		try {
-			principal = authenticator.authenticate(request);
+			principal = logout.matches(request) ? authenticator.verifyForLogout(request)
+				: authenticator.authenticate(request);
 		} catch (BadJwtException ex) {
 			authenticationEntryPoint.commence(request, response, new BadCredentialsException("로그인 쿠키를 확인해 주세요."));
 			return;

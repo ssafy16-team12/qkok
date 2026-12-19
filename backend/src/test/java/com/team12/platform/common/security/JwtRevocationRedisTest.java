@@ -37,6 +37,7 @@ class JwtRevocationRedisTest {
 
 	@Test
 	void keepsOnlyTheRevokedTokenBlockedUntilItsOriginalExpiry() {
+		var connections = new JwtChatConnections(redis);
 		var store = new JwtRevocations(redis, Clock.systemUTC());
 		var otherServer = new JwtRevocations(redis, Clock.systemUTC());
 		Instant expiresAt = Instant.now().truncatedTo(ChronoUnit.SECONDS).plusSeconds(60);
@@ -47,7 +48,14 @@ class JwtRevocationRedisTest {
 
 		try {
 			store.requireActive(revoked);
+			assertThat(connections.register(revoked, "before")).isTrue();
 			store.revoke(revoked);
+			assertThat(connections.register(revoked, "late")).isFalse();
+			assertThat(connections.allClosed(revoked)).isFalse();
+			assertThat(otherServer.revokedTokens(java.util.List.of(tokenId, otherLogin.tokenId())))
+				.containsExactly(tokenId);
+			connections.unregister(revoked, "before");
+			assertThat(connections.allClosed(revoked)).isTrue();
 			assertThatThrownBy(() -> otherServer.requireActive(revoked)).isInstanceOf(BadJwtException.class);
 			otherServer.revoke(revoked);
 			otherServer.requireActive(otherLogin);

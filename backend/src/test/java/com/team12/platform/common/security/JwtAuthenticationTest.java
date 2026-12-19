@@ -17,7 +17,6 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Date;
 import java.util.List;
-import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
 
@@ -153,6 +152,7 @@ class JwtAuthenticationTest {
 		String token = sign(currentKey, validClaims(Instant.now()).build());
 
 		contextFor(role)
+			.withBean(StringRedisTemplate.class, () -> mock(StringRedisTemplate.class))
 			.withPropertyValues(
 				"qkok.auth.jwt.enabled=true",
 				"qkok.auth.jwt.issuer=" + ISSUER,
@@ -191,7 +191,6 @@ class JwtAuthenticationTest {
 			.withBean(StringRedisTemplate.class, () -> redis)
 			.withPropertyValues(
 				"qkok.auth.jwt.enabled=true",
-				"qkok.auth.jwt.revocation-enabled=true",
 				"qkok.auth.jwt.issuer=" + ISSUER,
 				"qkok.auth.jwt.audience=" + AUDIENCE,
 				"qkok.auth.jwt.public-keys=" + keyFile.toUri(),
@@ -265,7 +264,7 @@ class JwtAuthenticationTest {
 			Duration.ofMinutes(10), Duration.ofSeconds(5));
 		return new JwtCookieAuthenticator(new JwtVerifier(
 			JwtVerificationConfiguration.decoder(resource), settings, Clock.fixed(NOW, ZoneOffset.UTC)),
-			Optional.empty());
+			mock(JwtRevocations.class));
 	}
 
 	private static String publicKeys(RSAKey... keys) {
