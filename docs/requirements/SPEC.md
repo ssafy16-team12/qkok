@@ -779,7 +779,12 @@ CREATE INDEX idx_notifications_event ON notifications (event_id);
 **질문 (참여자)**
 | 메서드 · 경로 | 권한 | 요청 | 응답 / 비고 |
 | --- | --- | --- | --- |
-| GET /api/me/questions | 참여자 | `?eventId=` | `[{questionId, text, groupId, representativeText, groupStatus, askedAt}]`. `REJECTED`, `CANDIDATE`는 보여 주지 않음 |
+| GET /api/me/questions | 입장 기록이 있는 본인(호스트 포함) | `?eventId=` 필수 | `[{questionId, text, groupId, representativeText, groupStatus, askedAt}]`. 본인이 작성한 질문만 채팅 수신 시각 내림차순, 동률이면 질문 ID 내림차순으로 반환한다. |
+
+내 질문은 종료 후에도 조회할 수 있다. 없는 행사는 404, 미입장 사용자는 `403 NOT_JOINED`, 조회할 질문이 없으면 빈 배열을 반환한다. 삭제된 채팅과 제외된 질문·묶음, 판별 전·거절·미검증 후보(`CANDIDATE`, `REJECTED`, `UNVERIFIED`)는 숨긴다.
+
+- 질문으로 확정됐지만 아직 묶이지 않은 `PENDING_EMBED`·`FAILED`는 `groupId`·`representativeText`·`groupStatus`가 모두 `null`이다.
+- `GROUPED`는 같은 행사의 대표 질문과 조회 시점의 묶음 상태(`OPEN`, `ANSWERING`, `ANSWERED`)를 반환한다. 답변 도중 편입된 경우에도 `ANSWERING`을 볼 수 있다. 묶음에 속한 다른 사용자의 개별 질문 목록은 제공하지 않는다.
 
 **경품**
 | 메서드 · 경로 | 권한 | 요청 | 응답 / 비고 |

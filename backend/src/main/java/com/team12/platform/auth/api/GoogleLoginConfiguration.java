@@ -110,6 +110,8 @@ class GoogleLoginConfiguration {
 		csrf.setCookieCustomizer(cookie -> cookie.path("/").secure(true).httpOnly(true).sameSite("Lax"));
 		return http
 			.securityMatcher(new OrRequestMatcher(ROUTES.matcher(HttpMethod.GET, "/api/me"),
+				ROUTES.matcher(HttpMethod.GET, "/api/me/questions"),
+				ROUTES.matcher(HttpMethod.HEAD, "/api/me/questions"),
 				ROUTES.matcher(HttpMethod.GET, "/api/csrf"),
 				ROUTES.matcher(HttpMethod.GET, "/api/events/{id}"),
 				ROUTES.matcher(HttpMethod.HEAD, "/api/events/{id}"),
