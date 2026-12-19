@@ -178,7 +178,7 @@
                 │ 저장 XREAD / 질문 분류 XREADGROUP
                 │ 채팅 전파와 별도
         워커 × 1 (같은 이미지)
-        ├─ Persister        (profile: persister)   채팅 묶음 저장 + 선착순 판정
+        ├─ Persister        (profile: persister)   채팅 묶음 저장 + 선착순 판정 + 쿠폰 이미지 보관 정리
         ├─ 질문 분류기      (profile: classifier)  규칙 → LLM 판별 → 임베딩·그룹화
         └─ 푸시 발송기      (profile: push)        커밋된 알림 → 웹 푸시
                 │
@@ -335,7 +335,7 @@ ERD 이후 결정 중 아직 적용하지 않은 테이블·컬럼은 6.5에 담
 | id | BIGINT PK | |
 | giveaway_id | BIGINT FK | |
 | winner_id | BIGINT NULL UK | FK `(winner_id, giveaway_id)` → `giveaway_winners (id, giveaway_id)`. 같은 경품의 당첨자에게만 배정 |
-| code | CHAR(64) UK | 직접 입력한 코드의 SHA-256 (중복 등록 방지). 코드 전처리 및 원문 보관·표시 필요 여부 [미정] |
+| code | CHAR(64) UK | 직접 입력한 코드의 SHA-256 (중복 등록 방지). 전처리: NFKC 정규화 → 공백·하이픈 제거 → 대문자, 정규화 뒤 4~100자. 원문은 저장하지 않는다. 원문 표시 필요 여부 [미정] |
 | image_key | VARCHAR(255) NULL | S3 비공개 키 (UUID). `AVAILABLE`이면 필수. 보관 기한 뒤 이미지를 지우면 NULL(18장) |
 | status | VARCHAR(20) | `AVAILABLE`, `ASSIGNED`, `VOID`. 기본 `AVAILABLE` |
 | assigned_at | TIMESTAMPTZ NULL | `ASSIGNED`이면 필수 |
@@ -625,6 +625,12 @@ CREATE INDEX idx_notifications_event ON notifications (event_id);
 - `question_groups.representative_question_id`는 새 묶음을 생성할 때 최초 편입 질문을 참조한다. 묶음이 이미 존재하는 V2 데이터에는 기존 대표 문구를 유지한다.
 - V4는 QA-16의 V3 적용을 전제로 한다.
 
+**Flyway V5 · 쿠폰 이미지 삭제 예정 (GIFT-46)**
+
+- `coupon_image_deletions`: `image_key` VARCHAR(255) PK, `attempts` INT, `next_attempt_at`, `created_at`. 지워야 할 S3 키를 보존해 객체 삭제가 실패해도 다시 시도한다.
+- 쿠폰 행 삭제, 보관 기한에 따른 `VOID`·이미지 비우기와 **같은 트랜잭션**에서 키를 넣고, 객체 삭제에 성공한 뒤에만 지운다.
+- 업로드할 키는 업로드 전에 `next_attempt_at = now() + 1시간`으로 넣고, 쿠폰 INSERT와 같은 트랜잭션에서 뺀다. 이미 빠져 있으면(정리 작업이 먼저 지운 경우) 등록을 롤백한다. 그래서 중복 코드·업로드 실패·트랜잭션 실패로 남은 객체도 같은 경로로 지워진다.
+
 **후속 마이그레이션 예정**
 
 아래 항목은 후속 기능 작업에서 담당 파트가 새 마이그레이션으로 추가하고, 이 표와 6.1을 함께 갱신한다. 컬럼 정의는 12/4 SPEC 설계를 출발점으로 한다.
@@ -729,7 +735,7 @@ CREATE INDEX idx_notifications_event ON notifications (event_id);
 | 409 | `INVALID_STATE` | 지금 상태에서 할 수 없는 동작 (예: `LIVE` 아닌 행사 시작, 배정된 쿠폰 삭제) |
 | 409 | `ACTIVE_FIRST_COME_EXISTS` | 방에 진행 중 선착순이 이미 있음 |
 | 409 | `DUPLICATE_COUPON` | 같은 입력 코드가 이미 등록됨 |
-| 413 | `FILE_TOO_LARGE` | 쿠폰 이미지 5MB 초과 [가정] |
+| 413 | `FILE_TOO_LARGE` | 쿠폰 이미지 장당 5MB 또는 요청 전체 101MB 초과 [가정] |
 | 415 | `UNSUPPORTED_MEDIA_TYPE` | 지원하지 않는 요청 데이터 형식 |
 | 429 | `RATE_LIMITED` | 요청 과다 |
 | 500 | `INTERNAL_SERVER_ERROR` | REST 요청 처리 중 발생한 예상 밖 서버 오류 |
@@ -799,19 +805,19 @@ CREATE INDEX idx_notifications_event ON notifications (event_id);
 **기프티콘**
 | 메서드 · 경로 | 권한 | 요청 | 응답 / 비고 |
 | --- | --- | --- | --- |
-| POST /api/giveaways/{id}/coupons | 호스트 | `multipart/form-data`: `files[]`(PNG/JPEG, 각 5MB 이하 [가정]), `codes[]` 직접 입력, `expiresAt?`. 매핑 [추천] | `{created:[{couponId}], duplicates:[{fileName}]}`. 이미지와 코드 필수, 코드는 SHA-256 및 UNIQUE. S3 업로드 후 경품 행 잠금 아래 상태를 재확인하고 INSERT. 진행 중 선착순이면 등록을 거절한다. 등록 요청에서 대기 당첨자 배정(`win_rank` 순, 큰 작업은 분할)은 [추후 구현 GIFT-06·07] |
-| GET /api/giveaways/{id}/coupons | 호스트 | — | 등록 화면에 재고 수 및 `[{couponId, status, assignedTo(마스킹), expiresAt}]`를 제공. `thumbnailUrl`은 [추후 구현 GIFT-16] |
+| POST /api/giveaways/{id}/coupons | 호스트 | `multipart/form-data`: 같은 이름을 반복하는 `files`(PNG/JPEG, 각 5MB 이하 [가정])와 `codes`. n번째 파일과 n번째 코드가 짝이고, 한 요청에 1~20장 [가정]. `expiresAt?`(ISO-8601, 현재보다 뒤) | `201 {created:[{couponId}], duplicates:[{fileName}]}`. 이미 등록됐거나 요청 안에서 겹치는 코드는 `duplicates`로 돌려주고, 모두 중복이면 `409 DUPLICATE_COUPON`. PNG·JPEG가 아니거나 열 수 없는 이미지는 `415`, 5MB 초과는 `413 FILE_TOO_LARGE`, 개수·코드·만료일 오류는 `400 VALIDATION_FAILED`. 이미지와 코드 필수, 코드는 SHA-256 및 UNIQUE. 이미지는 서명 확인 뒤 실제 디코딩까지 확인한다(가로·세로 10,000px, 4천만 화소 이하). 키를 삭제 예정(6.5 V5)에 넣고 S3에 올린 뒤, 경품 행 잠금 아래 상태를 재확인하고 INSERT하면서 키를 삭제 예정에서 뺀다. DB에 남지 않은 객체는 삭제 예정을 거쳐 지운다. 호스트가 아니면 `403 FORBIDDEN`, 진행 중 선착순이면 `409 INVALID_STATE`. 등록 요청에서 대기 당첨자 배정(`win_rank` 순, 큰 작업은 분할)은 [추후 구현 GIFT-06·07] |
+| GET /api/giveaways/{id}/coupons | 호스트 | — | `{availableCount, coupons:[{couponId, status, assignedTo, expiresAt}]}`. 목록과 재고 수는 한 SQL로 같은 시점에 읽는다. `availableCount`는 미배정이고 만료되지 않은 쿠폰 수, `assignedTo`는 3.3 규칙으로 마스킹한 당첨자 닉네임(미배정이면 null). `thumbnailUrl`은 [추후 구현 GIFT-16] |
 | **[추후 구현 GIFT-11]** PATCH /api/coupons/{id} | 호스트 | `multipart`: `file?`, `expiresAt?` | `AVAILABLE`일 때만. 아니면 409 |
-| DELETE /api/coupons/{id} | 호스트 | — | 경품 행 잠금 아래 `AVAILABLE`을 확인하고 S3 객체도 정리. 진행 중 선착순은 미배정 상태여도 삭제를 거절 |
+| DELETE /api/coupons/{id} | 호스트 | — | `204`. 경품 행 → 쿠폰 행 순서로 잠그고 `AVAILABLE`을 확인해 행을 지우며, 같은 트랜잭션에서 이미지 키를 삭제 예정에 넣는다. 커밋 뒤 바로 객체를 지워 보고, 실패하면 Worker가 다시 시도한다. 배정된 쿠폰과 진행 중 선착순의 쿠폰은 `409 INVALID_STATE`. 없으면 `404`, 호스트가 아니면 `403` |
 | **[추후 구현 GIFT-12]** POST /api/coupons/{id}/void | 호스트 | `{reason}` | `AVAILABLE/ASSIGNED → VOID`. 당첨자가 있었으면 `COUPON_PENDING`으로 돌리고 즉시 재배정 시도. `CLAIMED`면 409 |
 | **[추후 구현 GIFT-07]** POST /api/giveaways/{id}/coupons/reassign | 호스트 | — | 대기 당첨자 재배정 (16.5). 멱등. `{assigned, stillPending}` |
 
 **당첨자 (참여자)**
 | 메서드 · 경로 | 권한 | 요청 | 응답 / 비고 |
 | --- | --- | --- | --- |
-| GET /api/me/wins | 로그인 | `?eventId=` (없으면 전체) | `[{winnerId, eventTitle, prizeName, winRank, status, couponExpiresAt}]` |
-| GET /api/me/wins/{winnerId}/coupon | 당첨자 본인 | — | `{imageUrl, expiresAt}`. S3 서명 URL은 60초 만료 [추천]. 미배정 또는 타인 원본은 반환하지 않는다. `COUPON_PENDING`이면 409라는 조건은 추후 구현 범위 |
-| POST /api/me/wins/{winnerId}/claim | 당첨자 본인 | — | `ASSIGNED → CLAIMED`, `claimed_at`. 멱등 |
+| GET /api/me/wins | 로그인 | `?eventId=` (없으면 전체) | `[{winnerId, eventTitle, prizeName, winRank, status, couponExpiresAt}]`. 본인 당첨만 최근 순 |
+| GET /api/me/wins/{winnerId}/coupon | 당첨자 본인 | — | `{imageUrl, expiresAt}`(`expiresAt`은 쿠폰 사용 기한). S3 서명 URL은 60초 만료 [추천], `Cache-Control: no-store`. 타인 또는 없는 당첨은 `404`. `COUPON_PENDING`이거나 보관 기한이 지나 이미지가 없으면 `409 INVALID_STATE` |
+| POST /api/me/wins/{winnerId}/claim | 당첨자 본인 | — | `ASSIGNED → CLAIMED`, `claimed_at`. 멱등: 이미 수령했으면 처음 수령 시각을 반환. 응답 `200 {winnerId, status, claimedAt}`. 본인 당첨이 아니거나 없으면 `404 NOT_FOUND`, 쿠폰 미배정(`COUPON_PENDING`)이면 `409 INVALID_STATE` |
 | **[추후 구현 GIFT-15]** POST /api/me/wins/{winnerId}/report | 당첨자 본인 | `{reason}` | 사용 불가 신고 [미정: 처리 흐름] |
 
 **현황판·알림·푸시**
@@ -1636,7 +1642,9 @@ then (worker, every 10s):
 | `room.endedFlagTtl` | 7일 | 16.11 |
 | `push.maxAttempts` | 3회 | 16.9 |
 | `board.cacheTtl` | 1초 (원문 참고. 적용과 값은 구현자 판단) | 9.10 |
-| `coupon.signedUrlTtl`, `coupon.maxFileSize` | 60초, 5MB | 8.2 |
+| `qkok.coupon-storage.presign-ttl`, `spring.servlet.multipart.max-file-size`·`max-request-size`, 요청당 쿠폰 수 | 60초, 5MB·101MB, 20장 | 8.2 |
+| `qkok.coupon-retention.interval` | 1시간 (미배정 경품 50개·쿠폰 200장·객체 삭제 500개씩) | 18장 |
+| 쿠폰 이미지 삭제 재시도, 업로드 유예 | 1분부터 두 배씩 최대 1일, 업로드 키는 1시간 뒤부터 정리 | 6.5 V5 |
 | `ws.heartbeat` | 10초/10초 | 8.3 |
 | `client.reconnect` | 0.5초 × 2ⁿ, 최대 30초, ±50% | 9.0 |
 
@@ -1658,6 +1666,7 @@ then (worker, every 10s):
 | 평가 데이터 | 마스킹 뒤 보관, 팀 내부만 | — |
 
 - 위 보관 기간과 삭제·보존 조건은 [확정]이다. 구체적인 삭제 작업의 실행 주기·배치 크기·스케줄러·실패 재처리는 구현자가 판단한다. 원문의 SQL·실행 간격은 구현 참고안이며, 개인정보 처리방침의 기간 일치는 원문대로 확인한다.
+- **쿠폰 이미지 정리 구현 (OPS-08):** `persister` Worker가 쿠폰 저장소가 켜진 환경에서 1시간마다(`COUPON_RETENTION_INTERVAL`) 실행한다. ① 미배정 쿠폰은 경품 행 → 쿠폰 행 순서로 잠가(`SKIP LOCKED`) `VOID`로 바꾸고, ② 배정 쿠폰은 쿠폰 행만 잠가 `image_key`를 비운다. 두 경우 모두 같은 트랜잭션에서 키를 삭제 예정(6.5 V5)에 넣는다. ③ 시도할 때가 된 삭제 예정 키를 하나씩 지우고, 실패한 키는 1분부터 두 배씩 최대 하루까지 늦춰 다시 시도한다. 세 단계와 경품별 처리는 실패를 따로 다뤄, 한 객체나 경품의 오류가 다른 정리를 막지 않는다. 한 번에 경품 50개·쿠폰 200장·객체 500개까지 처리하고 나머지는 다음 주기에 이어 간다. 행사 종료 뒤 추첨을 기다리는 랜덤 경품(`RANDOM`·`CLOSED`)의 미배정 쿠폰은 추첨 재고이므로 추첨이 끝날 때까지 정리하지 않는다.
 
 **알림 삭제** (매일은 원문 참고안): `DELETE FROM notifications WHERE created_at < now() - interval '90 days'` (종류와 관계없이 생성 후 90일).
 
@@ -1724,7 +1733,8 @@ DELETE FROM chat_messages WHERE chat_room_id = :r;
 | `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD` | Redis |
 | `OAUTH_GOOGLE_*`, `OAUTH_KAKAO_*` | 소셜 로그인 |
 | JWT 설정 | 서명·검증 및 갱신·폐기 관련 설정 이름·주입 방식 [미정] |
-| `COUPON_STORAGE_ENABLED`, `S3_BUCKET`, `AWS_REGION` | 쿠폰 이미지 저장소(API 역할). 운영 권한은 IAM 역할(기본 자격 증명 체인), 액세스 키 없음. 서명 URL 만료는 `qkok.coupon-storage.presign-ttl`(기본 60초) |
+| `COUPON_STORAGE_ENABLED`, `S3_BUCKET`, `AWS_REGION` | 쿠폰 이미지 저장소. API(업로드·서명 URL·삭제)와 워커의 `persister`(보관 기한 정리)에 같은 값을 주입한다. 운영 권한은 IAM 역할(기본 자격 증명 체인), 액세스 키 없음. API는 `PutObject`·`GetObject`·`DeleteObject`, 워커는 `DeleteObject`가 필요하다. 서명 URL 만료는 `qkok.coupon-storage.presign-ttl`(기본 60초) |
+| `COUPON_RETENTION_INTERVAL` | 워커의 쿠폰 이미지 보관 정리 주기(ISO-8601, 기본 `PT1H`) |
 | `S3_ENDPOINT`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_CREATE_BUCKET` | 로컬·CI MinIO 전용. 운영에서는 설정하지 않는다 |
 | `GMS_ENABLED`, `GMS_KEY` | `classifier`에서 GMS 호출 활성화(기본 `false`) 및 인증. 임베딩 프로필은 `chat_rooms.embedding_profile`에 저장 |
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | 웹 푸시 |
@@ -1813,7 +1823,7 @@ com.<team>.event
 │   ├── lua         채팅 Lua, 임대 Lua
 │   └── relay       방 Stream 독립 XREAD, 배치 생성 → 로컬 STOMP 구독자 전송              @Profile("chat")
 ├── persist         Persister 루프, 커서 펜싱, Stream 정리                           @Profile("persister")
-├── giveaway        경품, 선착순 판정, 랜덤 마감·추첨, 쿠폰 배정·무효, 현황판
+├── giveaway        경품, 선착순 판정, 랜덤 마감·추첨, 쿠폰 등록·배정·무효·이미지 보관 정리, 현황판
 ├── question
 │   ├── api         호스트·참여자 질문 API                                             @Profile("api")
 │   ├── classifier  1단계 규칙, 2단계 LLM, 3단계 임베딩·편입                          @Profile("classifier")
