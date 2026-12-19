@@ -5,9 +5,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -33,6 +33,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import com.team12.platform.common.exception.ApiException;
 import com.team12.platform.giveaway.coupon.CouponCode;
 import com.team12.platform.giveaway.coupon.S3Service;
+import com.team12.platform.giveaway.coupon.TestImages;
 import com.team12.platform.giveaway.service.CouponService.CouponUpload;
 
 /**
@@ -42,7 +43,7 @@ import com.team12.platform.giveaway.service.CouponService.CouponUpload;
 @EnabledIfEnvironmentVariable(named = "TEAM12_RUN_INFRA_TESTS", matches = "true")
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE, properties = "FLYWAY_ENABLED=true")
 class CouponServiceDatabaseTest {
-	private static final byte[] PNG = {(byte)0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n', 1};
+	private static final byte[] PNG = TestImages.png();
 
 	@Autowired
 	private CouponService service;
@@ -67,7 +68,6 @@ class CouponServiceDatabaseTest {
 			INSERT INTO chat_rooms (host_id, title, join_code) VALUES (?, '행사', ?) RETURNING id
 			""", Long.class, hostId, "C" + System.nanoTime());
 		giveawayId = insertGiveaway("RANDOM", "SCHEDULED");
-		when(storage.upload(any(), anyLong(), anyString())).thenAnswer(call -> UUID.randomUUID().toString());
 	}
 
 	@AfterEach
@@ -81,6 +81,7 @@ class CouponServiceDatabaseTest {
 		database.update("DELETE FROM giveaways WHERE chat_room_id = ?", roomId);
 		database.update("DELETE FROM chat_rooms WHERE id = ?", roomId);
 		database.update("DELETE FROM users WHERE id IN (?, ?)", hostId, winnerUserId);
+		database.update("DELETE FROM coupon_image_deletions WHERE image_key LIKE ?", "image-%-" + run);
 	}
 
 	@Test
@@ -99,6 +100,18 @@ class CouponServiceDatabaseTest {
 			assertThat(((java.sql.Timestamp)row.get("expires_at")).toInstant()).isEqualTo(expiresAt);
 		});
 		assertThat(rows.get(0).get("code")).isEqualTo(CouponCode.hash(code("A")).orElseThrow());
+	}
+
+	@Test
+	void registeredImagesAreNotLeftScheduledForDeletion() {
+		var result = service.register(hostId, giveawayId, List.of(upload(code("A")), upload(code("B"))), null);
+
+		var keys = database.queryForList("SELECT image_key FROM coupons WHERE giveaway_id = ?", String.class,
+			giveawayId);
+		assertThat(keys).hasSize(result.createdIds().size());
+		for (String key : keys) {
+			assertThat(scheduledForDeletion(key)).isFalse();
+		}
 	}
 
 	@Test
@@ -150,7 +163,7 @@ class CouponServiceDatabaseTest {
 
 		assertThatThrownBy(() -> service.register(hostId, firstCome, List.of(upload(code("A"))), null))
 			.isInstanceOfSatisfying(ApiException.class, error -> assertThat(error.code()).isEqualTo("INVALID_STATE"));
-		verify(storage, never()).upload(any(), anyLong(), anyString());
+		verify(storage, never()).upload(anyString(), any(), anyLong(), anyString());
 	}
 
 	@Test
@@ -185,8 +198,21 @@ class CouponServiceDatabaseTest {
 		assertThat(database.queryForObject("SELECT count(*) FROM coupons WHERE id = ?", Integer.class, couponId))
 			.isZero();
 		verify(storage).delete("image-" + code("A"));
+		assertThat(scheduledForDeletion("image-" + code("A"))).isFalse();
 		assertThatThrownBy(() -> service.delete(hostId, couponId))
 			.isInstanceOfSatisfying(ApiException.class, error -> assertThat(error.code()).isEqualTo("NOT_FOUND"));
+	}
+
+	@Test
+	void keepsImageKeyForRetryWhenObjectDeletionFails() {
+		long couponId = insertCoupon(code("A"), "NULL");
+		doThrow(new IllegalStateException("S3 unavailable")).when(storage).delete(anyString());
+
+		service.delete(hostId, couponId);
+
+		assertThat(database.queryForObject("SELECT count(*) FROM coupons WHERE id = ?", Integer.class, couponId))
+			.isZero();
+		assertThat(scheduledForDeletion("image-" + code("A"))).isTrue();
 	}
 
 	@Test
@@ -214,6 +240,11 @@ class CouponServiceDatabaseTest {
 			.isInstanceOfSatisfying(ApiException.class, error -> assertThat(error.code()).isEqualTo("INVALID_STATE"));
 		assertThat(database.queryForObject("SELECT count(*) FROM coupons WHERE id = ?", Integer.class, couponId))
 			.isOne();
+	}
+
+	private boolean scheduledForDeletion(String key) {
+		return database.queryForObject("SELECT count(*) FROM coupon_image_deletions WHERE image_key = ?",
+			Integer.class, key) == 1;
 	}
 
 	private long assignOneCoupon() {

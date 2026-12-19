@@ -12,6 +12,7 @@ import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
+import com.team12.platform.giveaway.service.CouponImageDeletionService;
 import com.team12.platform.giveaway.service.CouponRetentionService;
 
 class CouponImageRetentionWorkerTest {
@@ -40,25 +41,18 @@ class CouponImageRetentionWorkerTest {
 	}
 
 	@Test
-	void failedRunIsLeftForNextSchedule() {
+	void failingStepDoesNotStopTheOtherSteps() {
 		var retention = mock(CouponRetentionService.class);
-		when(retention.purgeUnassigned()).thenThrow(new IllegalStateException("S3 unavailable"));
-		var worker = new CouponImageRetentionWorker(retention);
-
-		worker.purgeExpiredImages();
-
-		verify(retention).purgeUnassigned();
-	}
-
-	@Test
-	void runsBothRetentionRules() {
-		var retention = mock(CouponRetentionService.class);
-		var worker = new CouponImageRetentionWorker(retention);
+		var deletions = mock(CouponImageDeletionService.class);
+		when(retention.purgeUnassigned()).thenThrow(new IllegalStateException("DB unavailable"));
+		when(retention.purgeAssigned()).thenThrow(new IllegalStateException("DB unavailable"));
+		var worker = new CouponImageRetentionWorker(retention, deletions);
 
 		worker.purgeExpiredImages();
 
 		verify(retention).purgeUnassigned();
 		verify(retention).purgeAssigned();
+		verify(deletions).processDue(CouponImageRetentionWorker.DELETIONS_PER_RUN);
 	}
 
 	/**
@@ -69,6 +63,11 @@ class CouponImageRetentionWorkerTest {
 		@Bean
 		CouponRetentionService couponRetentionService() {
 			return mock(CouponRetentionService.class);
+		}
+
+		@Bean
+		CouponImageDeletionService couponImageDeletionService() {
+			return mock(CouponImageDeletionService.class);
 		}
 	}
 }

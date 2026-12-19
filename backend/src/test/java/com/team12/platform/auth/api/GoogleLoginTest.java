@@ -2,12 +2,17 @@ package com.team12.platform.auth.api;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.head;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -46,6 +51,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockCookie;
 import org.springframework.mock.web.MockHttpSession;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.oauth2.client.registration.ClientRegistration;
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
 import org.springframework.security.oauth2.client.registration.InMemoryClientRegistrationRepository;
@@ -55,6 +61,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.AbstractMockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.web.context.WebApplicationContext;
@@ -77,6 +84,12 @@ import com.team12.platform.auth.service.AuthAccountService;
 import com.team12.platform.common.security.CsrfCookie;
 import com.team12.platform.common.security.JwtCookieAuthenticator;
 import com.team12.platform.common.security.ServiceJwtIssuer;
+import com.team12.platform.giveaway.service.CouponService;
+import com.team12.platform.giveaway.service.CouponService.CouponStock;
+import com.team12.platform.giveaway.service.CouponService.RegisteredCoupons;
+import com.team12.platform.giveaway.service.WinnerCouponService;
+import com.team12.platform.giveaway.service.WinnerCouponService.ClaimedWin;
+import com.team12.platform.giveaway.service.WinnerCouponService.OpenedCoupon;
 import com.team12.platform.question.repository.MyQuestionRepository;
 import com.team12.platform.question.repository.QuestionGroupRepository;
 import com.team12.platform.question.repository.QuestionGroupRepository.EventQuestionGroups;
@@ -138,6 +151,12 @@ class GoogleLoginTest {
 
 	@MockitoBean
 	private RoomRepository rooms;
+
+	@MockitoBean
+	private CouponService coupons;
+
+	@MockitoBean
+	private WinnerCouponService winnerCoupons;
 
 	@MockitoBean
 	private PlatformTransactionManager transactionManager;
@@ -263,6 +282,59 @@ class GoogleLoginTest {
 		when(rooms.findByJoinCode("QKQK2345")).thenReturn(Optional.of(new RoomSummary(17, "행사", "LIVE")));
 		mvc.perform(get("/api/events/by-code/QKQK2345"))
 			.andExpect(status().isOk()).andExpect(jsonPath("$.id").value(17));
+	}
+
+	@Test
+	void connectsCouponRoutesToTheVerifiedUserWithCsrfForChanges() throws Exception {
+		var issued = jwtIssuer.issueCookie(42);
+		var access = new Cookie(issued.getName(), issued.getValue());
+		var csrf = MockCookie.parse(mvc.perform(get("/api/csrf").cookie(access))
+			.andExpect(status().isOk()).andReturn().getResponse().getHeader(HttpHeaders.SET_COOKIE));
+		when(winnerCoupons.findWins(42, null)).thenReturn(List.of());
+		when(winnerCoupons.openCoupon(42, 7)).thenReturn(new OpenedCoupon(URI.create("https://s3.example/k"), null));
+		when(winnerCoupons.claim(42, 7)).thenReturn(new ClaimedWin(7, "CLAIMED", Instant.now()));
+		when(coupons.findStock(42, 5)).thenReturn(new CouponStock(0, List.of()));
+		when(coupons.register(eq(42L), eq(5L), anyList(), isNull()))
+			.thenReturn(new RegisteredCoupons(List.of(11L), List.of()));
+
+		mvc.perform(get("/api/me/wins").cookie(access)).andExpect(status().isOk());
+		mvc.perform(head("/api/me/wins").cookie(access)).andExpect(status().isOk());
+		mvc.perform(get("/api/me/wins/7/coupon").cookie(access)).andExpect(status().isOk());
+		mvc.perform(get("/api/giveaways/5/coupons").cookie(access)).andExpect(status().isOk());
+		for (var change : couponChanges()) {
+			mvc.perform(change.cookie(access, csrf).header(CsrfCookie.HEADER, csrf.getValue()))
+				.andExpect(status().is2xxSuccessful());
+		}
+		verify(coupons).delete(42, 11);
+	}
+
+	@Test
+	void rejectsCouponRequestsWithoutLoginOrCsrfBeforeTheServicesRun() throws Exception {
+		var issued = jwtIssuer.issueCookie(42);
+		var access = new Cookie(issued.getName(), issued.getValue());
+		for (String path : List.of("/api/me/wins", "/api/me/wins/7/coupon", "/api/giveaways/5/coupons")) {
+			mvc.perform(get(path)).andExpect(status().isUnauthorized())
+				.andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
+			mvc.perform(get(path).cookie(new Cookie(issued.getName(), "invalid")))
+				.andExpect(status().isUnauthorized());
+		}
+		for (var change : couponChanges()) {
+			mvc.perform(change).andExpect(status().isUnauthorized());
+		}
+		for (var change : couponChanges()) {
+			mvc.perform(change.cookie(access)).andExpect(status().isForbidden())
+				.andExpect(jsonPath("$.code").value("FORBIDDEN"));
+		}
+		verifyNoInteractions(coupons, winnerCoupons);
+	}
+
+	private static List<AbstractMockHttpServletRequestBuilder<?>> couponChanges() {
+		return List.<AbstractMockHttpServletRequestBuilder<?>>of(
+			multipart("/api/giveaways/5/coupons")
+				.file(new MockMultipartFile("files", "a.png", "image/png", new byte[] {1}))
+				.param("codes", "CODE-A"),
+			post("/api/me/wins/7/claim"),
+			delete("/api/coupons/11"));
 	}
 
 	@Test

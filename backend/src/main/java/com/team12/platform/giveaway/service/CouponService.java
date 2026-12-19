@@ -1,10 +1,11 @@
 package com.team12.platform.giveaway.service;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
+import java.util.UUID;
 
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Profile;
@@ -23,24 +24,25 @@ import com.team12.platform.giveaway.repository.GiveawayRepository.GiveawayOwners
 
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 
 /**
  * 호스트의 쿠폰 등록, 재고 확인, 배정 전 삭제(GIFT-01·02·03).
  *
- * <p>S3 업로드는 DB 잠금 밖에서 먼저 하고, 경품 행을 잠근 짧은 트랜잭션에서 상태를 다시 확인한 뒤 행을 넣는다.
- * DB에 남지 않은 객체(중복 코드, 실패한 트랜잭션)와 삭제한 쿠폰의 객체는 트랜잭션이 끝난 뒤 지운다.
+ * <p>업로드할 이미지 키는 업로드 전에 삭제 예정 목록에 남기고, 쿠폰 행에 연결된 키만 목록에서 뺀다. 중복 코드, 실패한 업로드나
+ * 트랜잭션, 삭제한 쿠폰의 이미지는 목록에 남아 있어 객체 삭제가 실패해도 persister Worker가 다시 지운다.
  */
-@Slf4j
 @Service
 @Profile("api")
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class CouponService {
 	static final int MAX_COUPONS_PER_REQUEST = 20;
 	static final long MAX_IMAGE_BYTES = 5L * 1024 * 1024;
+	/** 업로드부터 등록 커밋까지 정리 작업이 키를 건드리지 않도록 두는 시간 */
+	static final Duration UPLOAD_GRACE = Duration.ofHours(1);
 
 	private final GiveawayRepository giveaways;
 	private final CouponRepository coupons;
+	private final CouponImageDeletionService imageDeletions;
 	private final ObjectProvider<S3Service> couponImages;
 	private final TransactionTemplate transactions;
 
@@ -64,37 +66,44 @@ public class CouponService {
 			if (existing.contains(codeHash) || !seen.add(codeHash)) {
 				duplicates.add(upload.fileName());
 			} else {
-				pending.add(new PendingCoupon(upload, codeHash, imageType(upload)));
+				pending.add(new PendingCoupon(upload, codeHash, decodableImageType(upload),
+					UUID.randomUUID().toString()));
 			}
 		}
 
-		var uploadedKeys = new ArrayList<String>();
+		var keys = pending.stream().map(PendingCoupon::imageKey).toList();
 		var created = new ArrayList<Long>();
 		var rejectedKeys = new ArrayList<String>();
+		if (!keys.isEmpty()) {
+			imageDeletions.reserveForUpload(keys, UPLOAD_GRACE);
+		}
 		try {
 			for (var coupon : pending) {
-				uploadedKeys.add(storage().upload(coupon.upload().content(), coupon.upload().size(),
-					coupon.type().contentType()));
+				storage().upload(coupon.imageKey(), coupon.upload().content(), coupon.upload().size(),
+					coupon.type().contentType());
 			}
 			transactions.executeWithoutResult(status -> {
 				ensureCanChange(giveaways.lockForCouponChange(giveawayId).orElseThrow(GiveawayErrors::notFound),
 					userId);
-				for (int i = 0; i < pending.size(); i++) {
-					var coupon = pending.get(i);
-					String key = uploadedKeys.get(i);
-					coupons.insertIfCodeAbsent(giveawayId, coupon.codeHash(), key, expiresAt)
-						.ifPresentOrElse(created::add, () -> {
-							// 사전 확인 뒤 다른 요청이 같은 코드를 먼저 넣었다.
-							duplicates.add(coupon.upload().fileName());
-							rejectedKeys.add(key);
-						});
+				for (var coupon : pending) {
+					var couponId = coupons.insertIfCodeAbsent(giveawayId, coupon.codeHash(), coupon.imageKey(),
+						expiresAt);
+					if (couponId.isEmpty()) {
+						// 사전 확인 뒤 다른 요청이 같은 코드를 먼저 넣었다. 이미지는 삭제 예정에 남겨 지운다.
+						duplicates.add(coupon.upload().fileName());
+						rejectedKeys.add(coupon.imageKey());
+					} else if (imageDeletions.claimUploaded(coupon.imageKey())) {
+						created.add(couponId.get());
+					} else {
+						throw new IllegalStateException("업로드한 쿠폰 이미지가 등록 전에 정리되었습니다.");
+					}
 				}
 			});
 		} catch (RuntimeException ex) {
-			uploadedKeys.forEach(this::deleteImageQuietly);
+			imageDeletions.deleteNowOrLater(keys);
 			throw ex;
 		}
-		rejectedKeys.forEach(this::deleteImageQuietly);
+		imageDeletions.deleteNowOrLater(rejectedKeys);
 		if (created.isEmpty()) {
 			throw GiveawayErrors.duplicateCoupon();
 		}
@@ -107,15 +116,17 @@ public class CouponService {
 		if (giveaway.hostId() != userId) {
 			throw GiveawayErrors.notHost();
 		}
-		var items = coupons.findByGiveaway(giveawayId).stream()
+		var stock = coupons.findStock(giveawayId);
+		var items = stock.coupons().stream()
 			.map(row -> new CouponItem(row.id(), row.status(),
 				row.winnerNickname() == null ? null : WinnerNameMask.mask(row.winnerNickname()), row.expiresAt()))
 			.toList();
-		return new CouponStock(coupons.countAvailable(giveawayId), items);
+		return new CouponStock(stock.availableCount(), items);
 	}
 
 	/**
-	 * 배정 전({@code AVAILABLE}) 쿠폰과 그 이미지를 지운다. 경품 행을 먼저 잠가 배정·선착순 시작과 순서를 맞춘다.
+	 * 배정 전({@code AVAILABLE}) 쿠폰과 그 이미지를 지운다. 경품 행을 먼저 잠가 배정·선착순 시작과 순서를 맞추고,
+	 * 행 삭제와 같은 트랜잭션에서 이미지 키를 삭제 예정으로 남긴다.
 	 */
 	public void delete(long userId, long couponId) {
 		long giveawayId = coupons.findGiveawayId(couponId).orElseThrow(GiveawayErrors::notFound);
@@ -125,11 +136,10 @@ public class CouponService {
 			if (!"AVAILABLE".equals(coupon.status()) || !coupons.deleteAvailable(couponId)) {
 				throw GiveawayErrors.invalidState("배정 전 쿠폰만 삭제할 수 있습니다.");
 			}
+			imageDeletions.schedule(List.of(coupon.imageKey()));
 			return coupon.imageKey();
 		});
-		if (imageKey != null) {
-			deleteImageQuietly(imageKey);
-		}
+		imageDeletions.deleteNowOrLater(List.of(imageKey));
 	}
 
 	private void validate(List<CouponUpload> uploads, Instant expiresAt) {
@@ -165,8 +175,12 @@ public class CouponService {
 		return CouponCode.hash(code).orElseThrow(() -> GiveawayErrors.validation("codes"));
 	}
 
-	private static CouponImageType imageType(CouponUpload upload) {
-		return CouponImageType.detect(upload.content()).orElseThrow(GiveawayErrors::unsupportedImage);
+	private static CouponImageType decodableImageType(CouponUpload upload) {
+		var type = CouponImageType.detect(upload.content()).orElseThrow(GiveawayErrors::unsupportedImage);
+		if (!type.canDecode(upload.content())) {
+			throw GiveawayErrors.unsupportedImage();
+		}
+		return type;
 	}
 
 	private S3Service storage() {
@@ -175,15 +189,6 @@ public class CouponService {
 			throw new IllegalStateException("쿠폰 이미지 저장소가 설정되지 않았습니다.");
 		}
 		return storage;
-	}
-
-	private void deleteImageQuietly(String key) {
-		try {
-			storage().delete(key);
-		} catch (RuntimeException ex) {
-			// 비공개 객체만 남으므로 응답은 유지하고, 보관 기한 정리(OPS-08)나 운영 확인으로 지운다.
-			log.warn("쿠폰 이미지 정리 실패 key={}", key, ex);
-		}
 	}
 
 	/**
@@ -202,6 +207,6 @@ public class CouponService {
 	public record CouponItem(long couponId, String status, String assignedTo, Instant expiresAt) {
 	}
 
-	private record PendingCoupon(CouponUpload upload, String codeHash, CouponImageType type) {
+	private record PendingCoupon(CouponUpload upload, String codeHash, CouponImageType type, String imageKey) {
 	}
 }

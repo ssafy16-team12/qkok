@@ -1,12 +1,11 @@
 package com.team12.platform.giveaway.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -36,6 +35,9 @@ class CouponRetentionServiceDatabaseTest {
 	private CouponRetentionService service;
 
 	@Autowired
+	private CouponImageDeletionService deletions;
+
+	@Autowired
 	private JdbcTemplate database;
 
 	@MockitoBean
@@ -61,6 +63,7 @@ class CouponRetentionServiceDatabaseTest {
 		database.update("DELETE FROM giveaways WHERE chat_room_id IN (" + rooms + ")", hostId);
 		database.update("DELETE FROM chat_rooms WHERE host_id = ?", hostId);
 		users.forEach(id -> database.update("DELETE FROM users WHERE id = ?", id));
+		database.update("DELETE FROM coupon_image_deletions WHERE image_key LIKE ?", "%-" + run);
 	}
 
 	@Test
@@ -75,11 +78,12 @@ class CouponRetentionServiceDatabaseTest {
 		assertThat(service.purgeUnassigned()).isGreaterThanOrEqualTo(1);
 
 		assertThat(coupon(expired)).containsEntry("status", "VOID").containsEntry("image_key", null);
-		verify(storage).delete("image-old-" + run);
+		assertThat(scheduled("image-old-" + run)).isTrue();
 		assertThat(coupon(recent)).containsEntry("status", "AVAILABLE");
 		assertThat(coupon(live)).containsEntry("status", "AVAILABLE");
-		verify(storage, never()).delete("image-recent-" + run);
-		verify(storage, never()).delete("image-live-" + run);
+		assertThat(scheduled("image-recent-" + run)).isFalse();
+		assertThat(scheduled("image-live-" + run)).isFalse();
+		verifyNoInteractions(storage);
 	}
 
 	@Test
@@ -90,7 +94,7 @@ class CouponRetentionServiceDatabaseTest {
 		service.purgeUnassigned();
 
 		assertThat(coupon(couponId)).containsEntry("status", "AVAILABLE");
-		verify(storage, never()).delete("image-pending-" + run);
+		assertThat(scheduled("image-pending-" + run)).isFalse();
 	}
 
 	@Test
@@ -109,23 +113,56 @@ class CouponRetentionServiceDatabaseTest {
 		assertThat(coupon(noExpiryOldEvent)).containsEntry("status", "ASSIGNED").containsEntry("image_key", null);
 		assertThat(coupon(expiredRecently)).containsEntry("image_key", "image-fresh-" + run);
 		assertThat(coupon(noExpiryRecentEvent)).containsEntry("image_key", "image-half-year-" + run);
-		verify(storage).delete("image-expired-" + run);
-		verify(storage).delete("image-year-old-" + run);
+		assertThat(scheduled("image-expired-" + run)).isTrue();
+		assertThat(scheduled("image-year-old-" + run)).isTrue();
+		assertThat(scheduled("image-fresh-" + run)).isFalse();
+		assertThat(scheduled("image-half-year-" + run)).isFalse();
 	}
 
 	@Test
-	void keepsKeyForRetryWhenObjectDeletionFails() {
-		long giveaway = insertGiveaway(insertRoom("ENDED", "8 days"), "RANDOM", "DRAWN");
-		long couponId = insertAvailable(giveaway, "retry");
-		doThrow(new IllegalStateException("S3 unavailable")).when(storage).delete(anyString());
+	void deletesScheduledObjectsOneByOneAndPostponesFailures() {
+		String failing = "image-failing-" + run;
+		String healthy = "image-healthy-" + run;
+		String notDue = "image-not-due-" + run;
+		database.update("INSERT INTO coupon_image_deletions (image_key) VALUES (?), (?)", failing, healthy);
+		database.update("""
+			INSERT INTO coupon_image_deletions (image_key, next_attempt_at) VALUES (?, now() + interval '1 hour')
+			""", notDue);
+		doThrow(new IllegalStateException("S3 unavailable")).when(storage).delete(failing);
 
-		assertThatThrownBy(() -> service.purgeUnassigned()).isInstanceOf(IllegalStateException.class);
-		assertThat(coupon(couponId)).containsEntry("status", "AVAILABLE")
-			.containsEntry("image_key", "image-retry-" + run);
+		deletions.processDue(1000);
+
+		verify(storage).delete(healthy);
+		verify(storage, never()).delete(notDue);
+		assertThat(scheduled(healthy)).isFalse();
+		assertThat(scheduled(notDue)).isTrue();
+		var retry = database.queryForMap("""
+			SELECT attempts, next_attempt_at > now() AS later FROM coupon_image_deletions WHERE image_key = ?
+			""", failing);
+		assertThat(retry).containsEntry("attempts", 1).containsEntry("later", true);
+	}
+
+	@Test
+	void retriesTheSameKeyAfterAFailure() {
+		long giveaway = insertGiveaway(insertRoom("ENDED", "8 days"), "RANDOM", "DRAWN");
+		insertAvailable(giveaway, "retry");
+		String key = "image-retry-" + run;
+		service.purgeUnassigned();
+		doThrow(new IllegalStateException("S3 unavailable")).when(storage).delete(key);
+		deletions.processDue(1000);
+		assertThat(scheduled(key)).isTrue();
 
 		reset(storage);
-		service.purgeUnassigned();
-		assertThat(coupon(couponId)).containsEntry("status", "VOID").containsEntry("image_key", null);
+		database.update("UPDATE coupon_image_deletions SET next_attempt_at = now() WHERE image_key = ?", key);
+		deletions.processDue(1000);
+
+		verify(storage).delete(key);
+		assertThat(scheduled(key)).isFalse();
+	}
+
+	private boolean scheduled(String key) {
+		return database.queryForObject("SELECT count(*) FROM coupon_image_deletions WHERE image_key = ?",
+			Integer.class, key) == 1;
 	}
 
 	private Map<String, Object> coupon(long id) {

@@ -47,6 +47,6 @@ public final class GiveawayErrors {
 
 	public static ApiException unsupportedImage() {
 		return new ApiException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "UNSUPPORTED_MEDIA_TYPE",
-			"쿠폰 이미지는 PNG 또는 JPEG만 등록할 수 있습니다.");
+			"쿠폰 이미지는 열 수 있는 PNG 또는 JPEG 파일만 등록할 수 있습니다.");
 	}
 }

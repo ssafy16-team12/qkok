@@ -8,22 +8,53 @@ import org.junit.jupiter.api.Test;
 import org.springframework.core.io.ByteArrayResource;
 
 class CouponImageTypeTest {
-	static final byte[] PNG = {(byte)0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n', 0, 0};
-	static final byte[] JPEG = {(byte)0xFF, (byte)0xD8, (byte)0xFF, (byte)0xE0, 0, 0};
-
 	@Test
 	void detectsPngAndJpegFromFileSignature() {
-		assertThat(CouponImageType.detect(new ByteArrayResource(PNG))).contains(CouponImageType.PNG);
-		assertThat(CouponImageType.detect(new ByteArrayResource(JPEG))).contains(CouponImageType.JPEG);
+		assertThat(CouponImageType.detect(resource(TestImages.png()))).contains(CouponImageType.PNG);
+		assertThat(CouponImageType.detect(resource(TestImages.jpeg()))).contains(CouponImageType.JPEG);
 		assertThat(CouponImageType.PNG.contentType()).isEqualTo("image/png");
 		assertThat(CouponImageType.JPEG.contentType()).isEqualTo("image/jpeg");
 	}
 
 	@Test
-	void rejectsOtherOrTruncatedFiles() {
-		assertThat(CouponImageType.detect(new ByteArrayResource("GIF89a..".getBytes(StandardCharsets.US_ASCII))))
-			.isEmpty();
-		assertThat(CouponImageType.detect(new ByteArrayResource(new byte[] {(byte)0x89, 'P'}))).isEmpty();
-		assertThat(CouponImageType.detect(new ByteArrayResource(new byte[0]))).isEmpty();
+	void rejectsOtherOrTooShortFiles() {
+		assertThat(CouponImageType.detect(resource("GIF89a..".getBytes(StandardCharsets.US_ASCII)))).isEmpty();
+		assertThat(CouponImageType.detect(resource(new byte[] {(byte)0x89, 'P'}))).isEmpty();
+		assertThat(CouponImageType.detect(resource(new byte[0]))).isEmpty();
+	}
+
+	@Test
+	void decodesCompleteImages() {
+		assertThat(CouponImageType.PNG.canDecode(resource(TestImages.png()))).isTrue();
+		assertThat(CouponImageType.JPEG.canDecode(resource(TestImages.jpeg()))).isTrue();
+	}
+
+	@Test
+	void rejectsTruncatedImagesWhoseHeaderStillMatches() {
+		byte[] png = TestImages.truncated(TestImages.png());
+		byte[] jpeg = TestImages.truncated(TestImages.jpeg());
+
+		assertThat(CouponImageType.detect(resource(png))).contains(CouponImageType.PNG);
+		assertThat(CouponImageType.PNG.canDecode(resource(png))).isFalse();
+		assertThat(CouponImageType.detect(resource(jpeg))).contains(CouponImageType.JPEG);
+		assertThat(CouponImageType.JPEG.canDecode(resource(jpeg))).isFalse();
+	}
+
+	@Test
+	void rejectsImagesOverThePixelLimitBeforeDecoding() {
+		byte[] tooWide = TestImages.encode("png", CouponImageType.MAX_SIDE + 1, 1);
+
+		assertThat(CouponImageType.PNG.canDecode(resource(tooWide))).isFalse();
+	}
+
+	@Test
+	void decodesLargeImagesWithSubsampling() {
+		byte[] large = TestImages.encode("png", 3000, 2000);
+
+		assertThat(CouponImageType.PNG.canDecode(resource(large))).isTrue();
+	}
+
+	private static ByteArrayResource resource(byte[] bytes) {
+		return new ByteArrayResource(bytes);
 	}
 }

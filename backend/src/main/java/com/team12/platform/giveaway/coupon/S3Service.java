@@ -38,10 +38,17 @@ public class S3Service {
 	 */
 	public String upload(InputStreamSource content, long size, String contentType) {
 		String key = UUID.randomUUID().toString();
+		upload(key, content, size, contentType);
+		return key;
+	}
+
+	/**
+	 * 호출자가 정한 키로 올린다. 업로드 전에 키를 삭제 예정 목록에 남겨 두어 실패한 업로드도 정리할 수 있게 한다.
+	 */
+	public void upload(String key, InputStreamSource content, long size, String contentType) {
 		client.putObject(request -> request.bucket(bucket).key(key).contentType(contentType).contentLength(size),
 			RequestBody.fromContentProvider(ContentStreamProvider.fromInputStreamSupplier(() -> open(content)), size,
 				contentType));
-		return key;
 	}
 
 	public void delete(String key) {
