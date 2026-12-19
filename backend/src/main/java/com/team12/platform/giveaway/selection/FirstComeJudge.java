@@ -13,6 +13,7 @@ import com.team12.platform.giveaway.repository.FirstComeJudgeRepository;
 import com.team12.platform.giveaway.repository.FirstComeJudgeRepository.ActiveFirstCome;
 import com.team12.platform.persist.PersistedChat;
 import com.team12.platform.persist.PersistedChatHandler;
+import com.team12.platform.persist.RetryableBatchException;
 
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
@@ -58,7 +59,7 @@ public class FirstComeJudge implements PersistedChatHandler {
 		int awarded = winners.size();
 		boolean close = giveaway.winnerCount() + awarded >= giveaway.capacity() || available - awarded <= 0;
 		if ((awarded > 0 || close) && judge.finishBatch(giveaway.id(), awarded, close) != 1) {
-			throw new IllegalStateException("선착순 당첨 수를 갱신하지 못했습니다.");
+			throw new RetryableBatchException("선착순 당첨 수를 갱신하지 못했습니다.");
 		}
 		if (close) {
 			events.closed(roomId, giveaway.id(), giveaway.winnerCount() + awarded);

@@ -25,6 +25,7 @@ import com.team12.platform.chat.lua.ChatKeys;
 import com.team12.platform.giveaway.event.GiveawayEvents;
 import com.team12.platform.persist.ChatBatchPersister;
 import com.team12.platform.persist.ChatBatchPersister.BatchResult;
+import com.team12.platform.persist.RetryableBatchException;
 import com.team12.platform.persist.RoomCursorRepository;
 
 import tools.jackson.databind.json.JsonMapper;
@@ -252,7 +253,7 @@ class FirstComeJudgeIntegrationTest {
 			database.queryForObject("SELECT now()", java.time.OffsetDateTime.class);
 			sleep(1500);
 			awards.award(roomId, giveaway, user, 1);
-		})).isInstanceOf(IllegalStateException.class);
+		})).isInstanceOf(RetryableBatchException.class);
 
 		assertThat(winners(giveaway)).isEmpty();
 		assertThat(database.queryForObject("SELECT status FROM coupons WHERE giveaway_id = ?", String.class,
