@@ -16,7 +16,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 final class QuestionModelEvaluation {
 	private static final JsonMapper JSON = JsonMapper.builder().build();
-	private static final String GMS = "https://gms.ssafy.io/gmsapi/api.openai.com/v1";
+	static final String GMS = "https://gms.ssafy.io/gmsapi/api.openai.com/v1";
 	private static final List<QuestionMatchPolicy> POLICIES = List.of(QuestionMatchPolicy.CURRENT,
 		new QuestionMatchPolicy(0.75, 0.70, 0.03), new QuestionMatchPolicy(0.85, 0.70, 0.03),
 		new QuestionMatchPolicy(0.80, 0.70, 0.05), new QuestionMatchPolicy(0.80, 0.80, 0.03));
@@ -143,7 +143,7 @@ final class QuestionModelEvaluation {
 		return new Placement(sample.id(), attach ? best.id() : null);
 	}
 
-	private static double cosine(float[] left, float[] right) {
+	static double cosine(float[] left, float[] right) {
 		double dot = 0;
 		double aa = 0;
 		double bb = 0;

@@ -127,3 +127,14 @@ tasks.register('evaluateQuestions', JavaExec) {
         args 'gms'
     }
 }
+
+tasks.register('benchmarkQuestions', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.team12.platform.question.classifier.QuestionBenchmark'
+    args = [file('../scripts/question-evaluation/topics.json').absolutePath,
+            layout.buildDirectory.file('question-evaluation/benchmark.json').get().asFile.absolutePath]
+    if (providers.gradleProperty('useGms').orNull == 'true') {
+        args 'gms'
+    }
+}
