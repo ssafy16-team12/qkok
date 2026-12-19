@@ -829,7 +829,9 @@ CREATE INDEX idx_notifications_event ON notifications (event_id);
 - 연결 뒤 JWT 만료: 서버가 5초마다 열린 연결을 검사해 만료된 연결을 WebSocket 종료 코드 `4401`(이유 `SESSION_EXPIRED`)로 끊는다. 검사 전까지는 송수신이 가능하다. 클라이언트는 4401을 받으면 `/api/me`로 확인하고 다시 로그인한 뒤 재연결한다.
 - STOMP `CONNECT`의 CSRF 검증은 [미정]이며 AUTH-07에서 정한다(8.1). 로그아웃 시 JWT 폐기와 열린 연결 종료는 AUTH-06에서 정한다.
 - STOMP 하트비트 10초/10초. Nginx의 연결 유휴 타임아웃은 60초 이상을 원문 기준으로 검토 [추천].
-- `SUBSCRIBE /topic/events/{id}`는 그 행사에 입장(`chat_room_participants`)한 사용자만 허용 (인바운드 채널 인터셉터에서 확인).
+- `SUBSCRIBE /topic/events/{id}`는 그 행사에 입장(`chat_room_participants`)한 사용자만 허용 (인바운드 채널 인터셉터에서 확인). 구독할 때 한 번 DB로 확인하고, 승인한 방은 그 연결에 기록한다.
+- `SEND /app/events/{id}/chat`은 같은 연결에서 그 방의 구독이 승인된 경우만 허용한다(전송마다 DB를 다시 보지 않는다). 구독 주소는 `/topic/events/{id}`와 `/user/queue/events`만, SEND 주소는 `/app/events/{id}/chat`만 받고 그 밖의 주소는 거절한다.
+- 권한 거절은 STOMP `ERROR`를 보내고 연결을 끊는다. 클라이언트는 입장 API가 성공한 뒤에 구독하고, 권한 오류로 끊긴 구독은 자동으로 다시 시도하지 않는다.
 
 **보내기 (클라이언트 → 서버)**
 | 목적지 | 본문 | 처리 |
@@ -852,7 +854,7 @@ CREATE INDEX idx_notifications_event ON notifications (event_id);
 | `type` | 본문 | 보내는 곳 |
 | --- | --- | --- |
 | `CHAT_ACCEPTED` | `{clientMsgId, seq, acceptedAt}` | 채팅 노드 (Lua 결과, Pub/Sub 거치지 않음) |
-| `CHAT_REJECTED` | `{clientMsgId, reason, retryAfterSeconds?}` (`RATE_LIMITED`일 때 남은 초, `EVENT_NOT_LIVE`, `TOO_LONG`, `NOT_JOINED`, `TEMPORARILY_UNAVAILABLE`) | 채팅 노드 |
+| `CHAT_REJECTED` | `{clientMsgId, reason, retryAfterSeconds?}` (`RATE_LIMITED`일 때 남은 초, `EVENT_NOT_LIVE`, `TOO_LONG`, `NOT_JOINED`, `TEMPORARILY_UNAVAILABLE`). 승인하지 않은 방으로의 SEND는 `NOT_JOINED` 응답 대신 연결 단계의 권한 거절(STOMP `ERROR` 후 연결 종료)로 처리한다 | 채팅 노드 |
 [추후 구현 PRIZE-12] 개인 `ENTRY_RESULT {giveawayId, result: "CLOSED"}`는 9.4의 개인 화면 결과 계약으로 보존한다. MVP는 방 마감 상태와 본인 당첨 조회를 사용한다. 이 후속 계약은 Web Push 유형을 추가하지 않으며 전달 방식은 미정이다.
 
 **알림 종류별 내용** (DB `notifications.payload`는 내역 문구와 푸시 문구의 재료)
