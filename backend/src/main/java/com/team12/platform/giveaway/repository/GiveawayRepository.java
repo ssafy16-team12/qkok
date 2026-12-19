@@ -1,5 +1,7 @@
 package com.team12.platform.giveaway.repository;
 
+import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.Optional;
 
 import org.springframework.context.annotation.Profile;
@@ -95,6 +97,96 @@ public class GiveawayRepository {
 			.param("capacity", capacity)
 			.query(Long.class)
 			.single();
+	}
+
+	public Optional<Long> findRoomId(long giveawayId) {
+		return jdbc.sql("SELECT chat_room_id FROM giveaways WHERE id = :giveawayId")
+			.param("giveawayId", giveawayId)
+			.query(Long.class)
+			.optional();
+	}
+
+	/**
+	 * 시작·마감 전에 경품 행을 잠근다. Persister 판정과 같은 행을 잠가 시작 경계 앞뒤의 판정 순서를 맞춘다.
+	 * 행사 행은 호출자가 먼저 잠근다(행사 → 경품).
+	 */
+	public Optional<LockedGiveaway> lock(long giveawayId) {
+		return jdbc.sql("""
+			SELECT id, chat_room_id, type, status, opens_at, cutoff_seq, cutoff_stream_id
+			FROM giveaways WHERE id = :giveawayId
+			FOR UPDATE
+			""")
+			.param("giveawayId", giveawayId)
+			.query(LockedGiveaway.class)
+			.optional();
+	}
+
+	/**
+	 * 배정할 수 있는 재고: 미배정이고 만료되지 않은 쿠폰 수. 경품 행을 잠근 뒤 읽으면 시작·판정과 같은 값을 본다.
+	 */
+	public int countAvailableCoupons(long giveawayId) {
+		return jdbc.sql("""
+			SELECT count(*) FROM coupons
+			WHERE giveaway_id = :giveawayId AND status = 'AVAILABLE' AND winner_id IS NULL
+				AND (expires_at IS NULL OR expires_at > now())
+			""")
+			.param("giveawayId", giveawayId)
+			.query(Integer.class)
+			.single();
+	}
+
+	public void markOpened(long giveawayId, OffsetDateTime opensAt) {
+		int updated = jdbc.sql("""
+			UPDATE giveaways SET status = 'OPEN', opens_at = :opensAt
+			WHERE id = :giveawayId AND type = 'FIRST_COME' AND status = 'SCHEDULED'
+			""")
+			.param("giveawayId", giveawayId)
+			.param("opensAt", opensAt)
+			.update();
+		if (updated != 1) {
+			throw new IllegalStateException("잠근 선착순 경품을 시작하지 못했습니다.");
+		}
+	}
+
+	public void markClosed(long giveawayId, long cutoffSeq, String cutoffStreamId) {
+		int updated = jdbc.sql("""
+			UPDATE giveaways
+			SET status = 'CLOSED', cutoff_seq = :cutoffSeq, cutoff_stream_id = :cutoffStreamId, ended_at = now()
+			WHERE id = :giveawayId AND type = 'RANDOM' AND status = 'OPEN'
+			""")
+			.param("giveawayId", giveawayId)
+			.param("cutoffSeq", cutoffSeq)
+			.param("cutoffStreamId", cutoffStreamId)
+			.update();
+		if (updated != 1) {
+			throw new IllegalStateException("잠근 랜덤 경품을 마감하지 못했습니다.");
+		}
+	}
+
+	/**
+	 * 행사의 경품 카드(PRIZE-04). 배정할 수 있는 재고를 함께 읽는다.
+	 */
+	public List<GiveawayCard> findCards(long roomId) {
+		return jdbc.sql("""
+			SELECT g.id, g.type, g.prize_name, g.capacity, g.winner_count, g.status, g.opens_at,
+				(SELECT count(*) FROM coupons c
+				WHERE c.giveaway_id = g.id AND c.status = 'AVAILABLE' AND c.winner_id IS NULL
+					AND (c.expires_at IS NULL OR c.expires_at > now())) AS available_coupons
+			FROM giveaways g
+			WHERE g.chat_room_id = :roomId
+			ORDER BY g.id
+			""")
+			.param("roomId", roomId)
+			.query(GiveawayCard.class)
+			.list();
+	}
+
+	public record LockedGiveaway(long id, long chatRoomId, String type, String status, OffsetDateTime opensAt,
+		Long cutoffSeq, String cutoffStreamId) {
+	}
+
+	public record GiveawayCard(long id, String type, String prizeName, int capacity, int winnerCount, String status,
+		OffsetDateTime opensAt, int availableCoupons) {
 	}
 
 	public record RoomForGiveaway(long hostId, String status) {

@@ -34,4 +34,20 @@ public class ChatPersistProgress {
 			.query(Boolean.class)
 			.single();
 	}
+
+	/**
+	 * 랜덤 추첨 저장 경계(PRIZE-11). Persister 커서가 {@code streamId} 위치까지 저장을 마쳤으면 true다.
+	 * {@code 0-0}(마감 때 채팅이 없었음)은 항상 true다.
+	 */
+	public boolean hasPersistedThrough(long roomId, String streamId) {
+		if (RoomCursorRepository.START.equals(streamId)) {
+			return true;
+		}
+		return jdbc.sql("SELECT last_stream_id FROM room_cursor WHERE chat_room_id = :roomId")
+			.param("roomId", roomId)
+			.query(String.class)
+			.optional()
+			.map(last -> StreamIds.compare(last, streamId) >= 0)
+			.orElse(false);
+	}
 }

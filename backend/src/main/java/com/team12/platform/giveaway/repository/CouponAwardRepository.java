@@ -1,0 +1,91 @@
+package com.team12.platform.giveaway.repository;
+
+import java.util.Optional;
+
+import org.springframework.context.annotation.Profile;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Repository;
+
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
+
+/**
+ * 당첨 확정과 쿠폰 지급(SPEC 16.5). 호출자는 경품 행을 먼저 잠근 트랜잭션 안에서 호출한다(경품 → 당첨자 → 쿠폰 순서).
+ */
+@Repository
+@Profile("persister")
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
+public class CouponAwardRepository {
+	private final JdbcClient jdbc;
+
+	/**
+	 * 지금 배정할 수 있는 재고: 미배정이고 만료되지 않은 쿠폰 수.
+	 */
+	public int countAvailable(long giveawayId) {
+		return jdbc.sql("""
+			SELECT count(*) FROM coupons
+			WHERE giveaway_id = :giveawayId AND status = 'AVAILABLE' AND winner_id IS NULL
+				AND (expires_at IS NULL OR expires_at > now())
+			""")
+			.param("giveawayId", giveawayId)
+			.query(Integer.class)
+			.single();
+	}
+
+	public long insertWinner(long giveawayId, long userId, int rank) {
+		return jdbc.sql("""
+			INSERT INTO giveaway_winners (giveaway_id, user_id, win_rank, status)
+			VALUES (:giveawayId, :userId, :rank, 'ASSIGNED')
+			RETURNING id
+			""")
+			.param("giveawayId", giveawayId)
+			.param("userId", userId)
+			.param("rank", rank)
+			.query(Long.class)
+			.single();
+	}
+
+	/**
+	 * 배정할 쿠폰 한 장을 등록 순서대로 잠근다. 경품 행 잠금이 직렬화하므로 {@code SKIP LOCKED}는 쓰지 않는다.
+	 */
+	public Optional<Long> lockNextCoupon(long giveawayId) {
+		return jdbc.sql("""
+			SELECT id FROM coupons
+			WHERE giveaway_id = :giveawayId AND status = 'AVAILABLE' AND winner_id IS NULL
+				AND (expires_at IS NULL OR expires_at > now())
+			ORDER BY id
+			LIMIT 1
+			FOR UPDATE
+			""")
+			.param("giveawayId", giveawayId)
+			.query(Long.class)
+			.optional();
+	}
+
+	public int assignCoupon(long couponId, long giveawayId, long winnerId) {
+		return jdbc.sql("""
+			UPDATE coupons SET status = 'ASSIGNED', winner_id = :winnerId, assigned_at = now()
+			WHERE id = :couponId AND giveaway_id = :giveawayId AND status = 'AVAILABLE' AND winner_id IS NULL
+			""")
+			.param("couponId", couponId)
+			.param("giveawayId", giveawayId)
+			.param("winnerId", winnerId)
+			.update();
+	}
+
+	/**
+	 * 당첨({@code WON}, 참조: 당첨 ID)과 지급({@code COUPON_ASSIGNED}, 참조: 쿠폰 ID) 알림을 같은 트랜잭션에 기록한다.
+	 * 발송 대기열 컬럼(payload, push_status)은 알림 발송 연동(NOTI) 때 채운다.
+	 */
+	public void insertNotification(long userId, long roomId, String type, long refId) {
+		jdbc.sql("""
+			INSERT INTO notifications (user_id, event_id, type, ref_id)
+			VALUES (:userId, :roomId, :type, :refId)
+			""")
+			.param("userId", userId)
+			.param("roomId", roomId)
+			.param("type", type)
+			.param("refId", refId)
+			.update();
+	}
+}
