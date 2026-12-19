@@ -55,15 +55,19 @@ public class RoomCursorRepository {
 	/**
 	 * 펜싱: 읽기 시작한 위치({@code expected})가 그대로일 때만 전진한다. 다른 Worker가 먼저 커밋했으면 0을 반환한다.
 	 * 같은 행을 잠그므로 동시에 처리하는 Worker는 먼저 커밋한 쪽이 끝날 때까지 기다린 뒤 0행을 받는다.
+	 *
+	 * @param lastChatSeq 이번 묶음에서 처리한 가장 큰 채팅 순번(재전송으로 저장을 건너뛴 순번 포함)
 	 */
-	public int advance(long roomId, String expected, String next) {
+	public int advance(long roomId, String expected, String next, long lastChatSeq) {
 		return jdbc.sql("""
-			UPDATE room_cursor SET last_stream_id = :next, updated_at = now()
+			UPDATE room_cursor
+			SET last_stream_id = :next, last_chat_seq = GREATEST(last_chat_seq, :lastChatSeq), updated_at = now()
 			WHERE chat_room_id = :roomId AND last_stream_id = :expected
 			""")
 			.param("roomId", roomId)
 			.param("expected", expected)
 			.param("next", next)
+			.param("lastChatSeq", lastChatSeq)
 			.update();
 	}
 }

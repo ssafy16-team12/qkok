@@ -11,11 +11,13 @@ import java.util.concurrent.TimeUnit;
 
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.SmartLifecycle;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Profile;
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 import org.springframework.stereotype.Component;
 
 import lombok.extern.slf4j.Slf4j;
@@ -23,6 +25,9 @@ import lombok.extern.slf4j.Slf4j;
 /**
  * Persister 실행 진입점. Redis 채팅 Stream 중 DB 커서보다 앞선 방을 찾아 임대를 잡고, 방마다 가상 스레드 하나로
  * {@link ChatBatchPersister}를 반복한다. 새 채팅이 한동안 없거나 임대를 잃으면 방 처리를 끝내고 임대를 반납한다.
+ *
+ * <p>임대 연장은 전용 스케줄러({@value #LEASE_SCHEDULER})에서 실행한다. 기본 스케줄러를 함께 쓰는 방 탐색·질문 분류가
+ * 길어져도 연장이 밀려 임대가 만료되지 않게 하려는 것이다.
  *
  * <p>종료할 때는 새 묶음을 시작하지 않고 진행 중인 묶음을 끝낸 뒤 임대를 반납한다(SPEC 17장 종료 순서).
  */
@@ -32,6 +37,8 @@ import lombok.extern.slf4j.Slf4j;
 @Profile("persister")
 @ConditionalOnProperty(name = "qkok.persister.enabled", havingValue = "true", matchIfMissing = true)
 public class ChatPersistWorker implements SmartLifecycle {
+	static final String LEASE_SCHEDULER = "persisterLeaseScheduler";
+
 	private final ChatBatchPersister persister;
 	private final ChatStreamReader stream;
 	private final RoomCursorRepository cursors;
@@ -52,6 +59,13 @@ public class ChatPersistWorker implements SmartLifecycle {
 		this.settings = settings;
 	}
 
+	@Bean(name = LEASE_SCHEDULER, defaultCandidate = false)
+	static ThreadPoolTaskScheduler persisterLeaseScheduler() {
+		var scheduler = new ThreadPoolTaskScheduler();
+		scheduler.setThreadNamePrefix("persister-lease-");
+		return scheduler;
+	}
+
 	@Scheduled(fixedDelayString = "${qkok.persister.scan-interval:1s}")
 	void claimRooms() {
 		if (!running) {
@@ -64,9 +78,8 @@ public class ChatPersistWorker implements SmartLifecycle {
 			var saved = cursors.findLast(latest.keySet());
 			latest.forEach((roomId, latestId) -> {
 				String cursor = saved.getOrDefault(roomId, RoomCursorRepository.START);
-				if (StreamIds.isAfter(latestId, cursor) && running
-					&& lease.tryAcquire(roomId, owner, settings.leaseTtl())) {
-					start(roomId);
+				if (StreamIds.isAfter(latestId, cursor) && running) {
+					lease.tryAcquire(roomId, owner, settings.leaseTtl()).ifPresent(token -> start(roomId, token));
 				}
 			});
 		} catch (DataAccessException ex) {
@@ -74,11 +87,11 @@ public class ChatPersistWorker implements SmartLifecycle {
 		}
 	}
 
-	@Scheduled(fixedDelayString = "${qkok.persister.lease-renew-interval:1s}")
+	@Scheduled(fixedDelayString = "${qkok.persister.lease-renew-interval:1s}", scheduler = LEASE_SCHEDULER)
 	void renewLeases() {
 		active.forEach((roomId, task) -> {
 			try {
-				if (!lease.renew(roomId, owner, settings.leaseTtl())) {
+				if (!lease.renew(roomId, task.token, settings.leaseTtl())) {
 					task.leaseLost = true;
 				}
 			} catch (DataAccessException ex) {
@@ -88,14 +101,14 @@ public class ChatPersistWorker implements SmartLifecycle {
 		});
 	}
 
-	private void start(long roomId) {
-		var task = new RoomTask(roomId);
+	private void start(long roomId, String token) {
+		var task = new RoomTask(roomId, token);
 		active.put(roomId, task);
 		try {
 			executor.execute(task);
 		} catch (RuntimeException ex) {
-			active.remove(roomId);
-			lease.release(roomId, owner);
+			active.remove(roomId, task);
+			lease.release(roomId, token);
 			throw ex;
 		}
 	}
@@ -135,10 +148,12 @@ public class ChatPersistWorker implements SmartLifecycle {
 
 	private final class RoomTask implements Runnable {
 		private final long roomId;
+		private final String token;
 		private volatile boolean leaseLost;
 
-		private RoomTask(long roomId) {
+		private RoomTask(long roomId, String token) {
 			this.roomId = roomId;
+			this.token = token;
 		}
 
 		@Override
@@ -174,7 +189,8 @@ public class ChatPersistWorker implements SmartLifecycle {
 			} catch (RuntimeException ex) {
 				log.warn("Persister 방 처리를 종료합니다. 다음 조회 때 다시 맡습니다. roomId={}", roomId, ex);
 			} finally {
-				active.remove(roomId);
+				// 이 작업의 항목과 이 획득의 임대만 정리한다.
+				active.remove(roomId, this);
 				releaseQuietly();
 			}
 		}
@@ -206,7 +222,7 @@ public class ChatPersistWorker implements SmartLifecycle {
 
 		private void releaseQuietly() {
 			try {
-				lease.release(roomId, owner);
+				lease.release(roomId, token);
 			} catch (RuntimeException ex) {
 				// 반납하지 못해도 임대가 만료되면 다른 Worker가 맡는다.
 				log.warn("Persister 임대 반납 실패 roomId={}", roomId);

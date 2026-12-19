@@ -40,7 +40,7 @@ import com.team12.platform.persist.ChatBatchPersister.BatchResult;
 @EnabledIfEnvironmentVariable(named = "TEAM12_RUN_INFRA_TESTS", matches = "true")
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE, properties = {
 	"spring.flyway.enabled=true", "spring.data.redis.database=12", "qkok.persister.enabled=false",
-	"qkok.persister.batch-size=3"
+	"qkok.persister.batch-size=3", "spring.datasource.hikari.maximum-pool-size=4"
 })
 class ChatBatchPersisterIntegrationTest {
 	@Autowired
@@ -57,6 +57,9 @@ class ChatBatchPersisterIntegrationTest {
 
 	@Autowired
 	private RecordingHandler handler;
+
+	@Autowired
+	private ChatPersistProgress progress;
 
 	private final RedisScript<List> accept = RedisScript.of(new ClassPathResource("lua/accept_chat.lua"), List.class);
 	private long hostId;
@@ -131,6 +134,26 @@ class ChatBatchPersisterIntegrationTest {
 		assertThat(countChats()).isEqualTo(1);
 		assertThat(handler.batches).singleElement().satisfies(chats -> assertThat(chats).hasSize(1));
 		assertThat(cursors.findLast(roomId)).contains(lastStreamId());
+		// 재전송은 순번 2로 들어왔지만 행이 없다. 저장 완료 판정은 건너뛴 순번까지 처리했다고 알려 준다.
+		assertThat(database.queryForObject("SELECT count(*) FROM chat_messages WHERE chat_room_id = ? AND chat_seq = 2",
+			Integer.class, roomId)).isZero();
+		assertThat(progress.isPersisted(roomId, 2)).isTrue();
+		assertThat(progress.isPersisted(roomId, 3)).isFalse();
+	}
+
+	@Test
+	void reportsProgressOnlyAfterTheBatchCommits() {
+		accept(UUID.randomUUID().toString(), "저장 전");
+		assertThat(progress.isPersisted(roomId, 1)).isFalse();
+		handler.behavior = chats -> {
+			throw new IllegalStateException("롤백");
+		};
+		assertThatThrownBy(() -> persister.persistNext(roomId)).isInstanceOf(IllegalStateException.class);
+		assertThat(progress.isPersisted(roomId, 1)).isFalse();
+
+		handler.behavior = RecordingHandler.ACCEPT;
+		persister.persistNext(roomId);
+		assertThat(progress.isPersisted(roomId, 1)).isTrue();
 	}
 
 	@Test

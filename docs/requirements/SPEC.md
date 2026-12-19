@@ -633,7 +633,8 @@ CREATE INDEX idx_notifications_event ON notifications (event_id);
 
 **Flyway V6 · Persister 저장 위치 (CHAT-97)**
 
-- `room_cursor`: `chat_room_id` PK FK, `last_stream_id` VARCHAR(40) 기본 `'0-0'`, `updated_at`. 채팅 저장과 같은 트랜잭션에서 조건부 UPDATE로 펜싱한다(16.2).
+- `room_cursor`: `chat_room_id` PK FK, `last_stream_id` VARCHAR(40) 기본 `'0-0'`, `last_chat_seq` BIGINT 기본 0, `updated_at`. 채팅 저장과 같은 트랜잭션에서 조건부 UPDATE로 펜싱한다(16.2).
+- `last_chat_seq`는 처리를 마친 마지막 채팅 순번이다. 같은 `clientMsgId` 재전송이 새 순번으로 들어와 저장을 건너뛴 경우도 포함한다. 질문 분류기는 순번의 `chat_messages` 행이 없을 때 이 값(`ChatPersistProgress.isPersisted`)으로 "아직 저장 전"과 "재전송이라 건너뜀"을 구분해, 건너뛴 레코드를 처리 완료로 본다.
 - 행은 방 생성 때가 아니라 **Persister가 방을 처음 맡을 때** `INSERT ... ON CONFLICT DO NOTHING`으로 만든다. 행사 생성 코드(B)를 바꾸지 않고, 채팅이 없는 방에는 행을 만들지 않는다.
 
 **후속 마이그레이션 예정**
@@ -1248,7 +1249,7 @@ loop while running and lease "room:{r}:lease:persister" is mine:
 - 종료: `SmartLifecycle.stop(Runnable)`. 묶음 하나를 끝내고 나간다 (17장 시간 순서).
 - **구현 (CHAT-97):**
   - 방 찾기: Redis에서 `room:{*}:chat`을 SCAN하고, Stream 마지막 ID가 `room_cursor`보다 앞선 방만 맡는다. DB의 행사 상태에 의존하지 않으므로 종료된 방도 남은 채팅까지 저장한다.
-  - 임대: `room:{r}:lease:persister`를 `SET NX PX 3000`으로 잡고 1초마다 소유자 확인 후 연장한다. 연장에 실패하거나 커서 UPDATE가 0행이면 그 방 처리를 멈춘다. 새 채팅이 10초 동안 없으면 임대를 반납하고, 새 채팅이 생기면 다시 맡는다.
+  - 임대: `room:{r}:lease:persister`를 `SET NX PX 3000`으로 잡고 1초마다 소유자 확인 후 연장한다. 값은 **획득마다 새로 발급한 토큰**이라, 임대가 만료된 사이 같은 Worker가 다시 획득해도 이전 획득의 늦은 연장·반납이 새 임대를 건드리지 않는다. 연장은 방 탐색·질문 분류와 같은 기본 스케줄러가 아닌 **전용 스케줄러**에서 실행한다. 연장에 실패하거나 커서 UPDATE가 0행이면 그 방 처리를 멈춘다. 새 채팅이 10초 동안 없으면 임대를 반납하고, 새 채팅이 생기면 다시 맡는다.
   - 읽기: 위 의사 코드의 `XREAD ... BLOCK 200` 대신 **BLOCK 없이 읽고, 비어 있으면 200ms 쉰 뒤** 다시 읽는다. 방마다 블로킹 명령이 Redis 연결을 따로 점유하지 않게 하려는 것이며, 저장 지연 상한은 같다.
   - 판정: 새로 저장된 채팅(재전송으로 건너뛴 채팅 제외)을 같은 트랜잭션에서 `PersistedChatHandler` Bean들에 `seq` 순으로 넘긴다. 선착순 판정(PRIZE-07)은 이 처리기로 연결한다.
   - 오류: 저장할 수 없는 레코드(필드 누락·형식 오류)와 DB 제약 위반(순번 충돌, 없는 사용자)은 그 방 처리를 멈추고 오류 로그를 남긴다. 그 밖의 예외는 묶음을 롤백하고 500ms 뒤 같은 위치부터 다시 시도한다. 일시 오류 분류·지연 증가·경보와 멈춘 방의 복구는 CHAT-11에서 위 규칙대로 보완한다.

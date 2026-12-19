@@ -7,6 +7,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 
 import org.junit.jupiter.api.AfterEach;
@@ -14,10 +16,13 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.test.context.ActiveProfiles;
 
 import com.team12.platform.chat.lua.ChatKeys;
@@ -30,7 +35,8 @@ import com.team12.platform.chat.lua.ChatKeys;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE, properties = {
 	"spring.flyway.enabled=true", "spring.data.redis.database=13",
 	"qkok.persister.scan-interval=100ms", "qkok.persister.lease-renew-interval=100ms",
-	"qkok.persister.poll-interval=50ms", "qkok.persister.idle-timeout=500ms"
+	"qkok.persister.poll-interval=50ms", "qkok.persister.idle-timeout=500ms",
+	"spring.datasource.hikari.maximum-pool-size=4"
 })
 class ChatPersistWorkerIntegrationTest {
 	private static final Duration WAIT = Duration.ofSeconds(10);
@@ -43,6 +49,9 @@ class ChatPersistWorkerIntegrationTest {
 
 	@Autowired
 	private StringRedisTemplate redis;
+
+	@Autowired
+	private DefaultSchedulerBlocker blocker;
 
 	private final RedisScript<List> accept = RedisScript.of(new ClassPathResource("lua/accept_chat.lua"), List.class);
 	private final List<Long> users = new ArrayList<>();
@@ -108,6 +117,33 @@ class ChatPersistWorkerIntegrationTest {
 		waitUntil(() -> countChats(roomId) == 1);
 	}
 
+	@Test
+	void keepsTheLeaseWhileTheDefaultSchedulerIsBusy() throws InterruptedException {
+		long userId = insertUser();
+		long roomId = insertRoom();
+		accept(roomId, userId, "임대 유지 시작");
+		waitUntil(() -> countChats(roomId) == 1);
+		String token = redis.opsForValue().get(PersisterLease.key(roomId));
+		assertThat(token).isNotNull();
+
+		// 방 탐색·질문 분류가 쓰는 기본 스케줄러를 임대 시간(3초)보다 오래 막는다.
+		var release = blocker.block();
+		try {
+			long until = System.nanoTime() + Duration.ofMillis(4500).toNanos();
+			int sent = 1;
+			while (System.nanoTime() < until) {
+				accept(roomId, userId, "기본 스케줄러가 바쁜 동안 " + sent++);
+				assertThat(redis.opsForValue().get(PersisterLease.key(roomId))).isEqualTo(token);
+				Thread.sleep(200);
+			}
+			int expected = sent;
+			waitUntil(() -> countChats(roomId) == expected);
+			assertThat(worker.activeRooms()).contains(roomId);
+		} finally {
+			release.countDown();
+		}
+	}
+
 	private void accept(long roomId, long userId, String text) {
 		List<?> result = redis.execute(accept, List.of(ChatKeys.seq(roomId), ChatKeys.chat(roomId),
 			ChatKeys.ended(roomId)), Long.toString(userId), "참여자", text, UUID.randomUUID().toString());
@@ -147,6 +183,36 @@ class ChatPersistWorkerIntegrationTest {
 			} catch (InterruptedException ex) {
 				Thread.currentThread().interrupt();
 				throw new AssertionError(ex);
+			}
+		}
+	}
+
+	@TestConfiguration
+	static class BlockerConfiguration {
+		@Bean
+		DefaultSchedulerBlocker defaultSchedulerBlocker() {
+			return new DefaultSchedulerBlocker();
+		}
+	}
+
+	/**
+	 * 기본 스케줄러 스레드를 일정 시간 붙잡아, 방 탐색이나 질문 분류가 오래 걸리는 상황을 만든다.
+	 */
+	static class DefaultSchedulerBlocker {
+		private volatile CountDownLatch gate;
+
+		CountDownLatch block() {
+			var latch = new CountDownLatch(1);
+			gate = latch;
+			return latch;
+		}
+
+		@Scheduled(fixedDelay = 50)
+		void occupyDefaultScheduler() throws InterruptedException {
+			var latch = gate;
+			if (latch != null) {
+				latch.await(10, TimeUnit.SECONDS);
+				gate = null;
 			}
 		}
 	}

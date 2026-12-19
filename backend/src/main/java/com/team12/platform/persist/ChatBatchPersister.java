@@ -57,10 +57,11 @@ public class ChatBatchPersister {
 			chats.add(StreamChat.parse(record.id(), record.fields()));
 		}
 		String next = records.getLast().id();
+		long lastChatSeq = chats.stream().mapToLong(StreamChat::seq).max().orElseThrow();
 		return transactions.execute(status -> {
 			// 경품 행 등 다른 잠금을 오래 기다리지 않는다(SPEC 16.2). 넘으면 묶음 전체를 롤백한다.
 			jdbc.sql("SET LOCAL lock_timeout = '2s'").update();
-			if (cursors.advance(roomId, cursor, next) == 0) {
+			if (cursors.advance(roomId, cursor, next, lastChatSeq) == 0) {
 				return BatchResult.FENCED;
 			}
 			var persisted = messages.insertNew(roomId, chats);

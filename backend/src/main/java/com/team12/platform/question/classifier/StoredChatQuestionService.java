@@ -5,6 +5,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.team12.platform.persist.ChatPersistProgress;
 import com.team12.platform.question.classifier.QuestionRuleClassifier.Decision;
 
 import lombok.AccessLevel;
@@ -15,10 +16,12 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class StoredChatQuestionService {
 	private final JdbcClient jdbc;
+	private final ChatPersistProgress persistProgress;
 	private final QuestionRuleClassifier rules = new QuestionRuleClassifier();
 
 	/**
 	 * 채팅이 아직 커밋되지 않았으면 false를 반환해 소비자가 같은 메시지를 다시 처리할 수 있게 합니다.
+	 * 재전송 중복이라 저장되지 않은 채팅은 처리 완료(true)로 봅니다.
 	 */
 	@Transactional
 	public boolean register(long roomId, long chatSeq) {
@@ -32,7 +35,8 @@ public class StoredChatQuestionService {
 				row.getLong("user_id"), row.getBoolean("ignored")))
 			.optional();
 		if (stored.isEmpty()) {
-			return false;
+			// Persister가 이미 지나간 순번인데 행이 없으면 같은 clientMsgId 재전송이라 저장을 건너뛴 채팅입니다.
+			return persistProgress.isPersisted(roomId, chatSeq);
 		}
 		var message = stored.get();
 		if (message.ignored()) {

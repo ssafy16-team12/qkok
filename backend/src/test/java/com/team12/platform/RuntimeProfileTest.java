@@ -22,6 +22,7 @@ import com.team12.platform.giveaway.api.WinnerCouponController;
 import com.team12.platform.giveaway.coupon.CouponImageRetentionWorker;
 import com.team12.platform.giveaway.service.CouponRetentionService;
 import com.team12.platform.persist.ChatBatchPersister;
+import com.team12.platform.persist.ChatPersistProgress;
 import com.team12.platform.persist.ChatPersistWorker;
 import com.team12.platform.question.classifier.QuestionClassificationBatchService;
 import com.team12.platform.question.repository.QuestionGroupRepository;
@@ -48,6 +49,7 @@ class RuntimeProfileTest {
 			assertThat(app.getBeansOfType(ApiExceptionHandler.class)).hasSize("api".equals(role) ? 1 : 0);
 			assertThat(app.getBeansOfType(ChatBatchPersister.class)).isEmpty();
 			assertThat(app.getBeansOfType(ChatPersistWorker.class)).isEmpty();
+			assertThat(app.getBeansOfType(ChatPersistProgress.class)).isEmpty();
 			assertChatAcceptance(app, "chat".equals(role));
 			assertRoomQuery(app, true);
 			assertThat(app.containsBean("chatWebSocketConfiguration")).isEqualTo("chat".equals(role));
@@ -120,6 +122,7 @@ class RuntimeProfileTest {
 		assertThat(app.getBeansOfType(ApiExceptionHandler.class)).isEmpty();
 		assertThat(app.getBeansOfType(ChatBatchPersister.class)).hasSize(1);
 		assertThat(app.getBeansOfType(ChatPersistWorker.class)).hasSize(1);
+		assertThat(app.getBeansOfType(ChatPersistProgress.class)).hasSize(1);
 		assertChatAcceptance(app, false);
 		assertRoomQuery(app, false);
 		assertThat(app.containsBean("chatWebSocketConfiguration")).isFalse();
