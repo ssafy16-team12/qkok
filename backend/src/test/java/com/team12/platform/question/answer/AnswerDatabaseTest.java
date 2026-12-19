@@ -34,21 +34,21 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.team12.platform.common.exception.ApiException;
-import com.team12.platform.question.repository.AnswerSessionRepository.Session;
+import com.team12.platform.question.repository.AnswerRepository.Answer;
 import com.team12.platform.question.service.MyQuestionService;
 import com.team12.platform.question.service.QuestionGroupService;
 
 @ActiveProfiles("api")
 @EnabledIfEnvironmentVariable(named = "TEAM12_RUN_INFRA_TESTS", matches = "true")
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE, properties = "FLYWAY_ENABLED=false")
-class AnswerSessionDatabaseTest {
+class AnswerDatabaseTest {
 	private static final String SCHEMA = "answers_" + UUID.randomUUID().toString().replace("-", "");
 
 	@Autowired
 	private JdbcTemplate jdbc;
 
 	@Autowired
-	private AnswerSessionService answers;
+	private AnswerService answers;
 
 	@Autowired
 	private PlatformTransactionManager transactions;
@@ -82,7 +82,7 @@ class AnswerSessionDatabaseTest {
 			new ClassPathResource("db/migration/V2__create_core_schema.sql"),
 			new ClassPathResource("db/migration/V3__add_question_classification_claims.sql"),
 			new ClassPathResource("db/migration/V4__add_question_group_embeddings.sql"),
-			new ClassPathResource("db/migration/V7__create_answer_sessions.sql")).execute(source);
+			new ClassPathResource("db/migration/V7__add_answer_notifications.sql")).execute(source);
 	}
 
 	@AfterAll
@@ -97,11 +97,15 @@ class AnswerSessionDatabaseTest {
 		host = user();
 		asker = user();
 		room = event();
-		group = jdbc.queryForObject("""
+		group = createGroup();
+		ask(room, asker, "AUTO");
+	}
+
+	private long createGroup() {
+		return jdbc.queryForObject("""
 			INSERT INTO question_groups (chat_room_id, representative_text)
 			VALUES (?, '자료는 어디에 있나요?') RETURNING id
 			""", Long.class, room);
-		ask(room, asker, "AUTO");
 	}
 
 	@Test
@@ -114,29 +118,45 @@ class AnswerSessionDatabaseTest {
 		var first = answers.start(group, host);
 		assertThat(first.endedAt()).isNull();
 		assertThat(status()).isEqualTo("ANSWERING");
-		assertThat(recipients(first)).containsExactly(asker);
+		assertThat(recipients()).containsExactly(asker);
 		assertThat(jdbc.queryForObject("""
-			SELECT count(*) FROM notifications WHERE answer_session_id = ? AND event_id = ? AND ref_id = ?
+			SELECT count(*) FROM notifications WHERE event_id = ? AND ref_id = ?
 				AND type = 'ANSWER_STARTED' AND push_status = 'PENDING' AND due_at IS NOT NULL
 				AND payload = jsonb_build_object('eventId', event_id, 'eventTitle', '테스트 행사',
 					'groupId', ref_id, 'representativeText', '자료는 어디에 있나요?')
-			""", Integer.class, first.id(), room, group)).isOne();
+			""", Integer.class, room, group)).isOne();
 
 		long late = user();
 		ask(room, late, "AUTO");
 		assertThat(answers.start(group, host)).isEqualTo(first);
 		var closed = answers.end(group, host);
-		assertThat(closed.id()).isEqualTo(first.id());
+		assertThat(closed.startedAt()).isEqualTo(first.startedAt());
 		assertThat(closed.endedAt()).isAfterOrEqualTo(first.startedAt());
 		assertThat(answers.end(group, host)).isEqualTo(closed);
 		assertThat(status()).isEqualTo("ANSWERED");
-		assertThat(recipients(first)).containsExactly(asker);
+		assertThat(recipients()).containsExactly(asker);
 
-		var next = answers.start(group, host);
-		assertThat(next.id()).isNotEqualTo(first.id());
-		assertThat(recipients(next)).containsExactlyInAnyOrder(asker, late);
-		assertThat(jdbc.queryForObject("SELECT answered_at FROM question_groups WHERE id = ?",
-			OffsetDateTime.class, group)).isNull();
+		reject(() -> answers.start(group, host), HttpStatus.CONFLICT);
+		assertThat(answers.end(group, host)).isEqualTo(closed);
+		assertThat(recipients()).containsExactly(asker);
+	}
+
+	@Test
+	void anotherGroupStartsIndependentlyAndLateCompletionOnlyAffectsItsOwnGroup() {
+		long first = group;
+		var started = answers.start(first, host);
+		group = createGroup();
+		ask(room, asker, "AUTO");
+		var second = answers.start(group, host);
+		assertThat(answers.start(first, host)).isEqualTo(started);
+		assertThat(groups.listForHost(room, host, List.of("ANSWERING"))).hasSize(2);
+
+		var completed = answers.end(first, host);
+		reject(() -> answers.start(first, host), HttpStatus.CONFLICT);
+		assertThat(answers.end(first, host)).isEqualTo(completed);
+		assertThat(answers.start(group, host)).isEqualTo(second);
+		assertThat(status()).isEqualTo("ANSWERING");
+		assertThat(recipients()).containsExactly(asker);
 	}
 
 	@Test
@@ -154,26 +174,24 @@ class AnswerSessionDatabaseTest {
 					""", Boolean.class, blocker));
 				return request;
 			});
-			var started = pending.get(10, TimeUnit.SECONDS);
-			assertThat(recipients(started)).containsExactlyInAnyOrder(asker, joining);
+			assertThat(pending.get(10, TimeUnit.SECONDS).status()).isEqualTo("ANSWERING");
+			assertThat(recipients()).containsExactlyInAnyOrder(asker, joining);
 		}
 	}
 
 	@Test
-	void databaseRejectsAnotherActiveSessionAndDuplicateNotifications() {
-		var active = answers.start(group, host);
-		assertThatThrownBy(() -> jdbc.update("INSERT INTO answer_sessions (group_id) VALUES (?)", group))
-			.isInstanceOf(DataIntegrityViolationException.class);
+	void databaseRejectsDuplicateNotificationsForTheSameAskerAndGroup() {
+		answers.start(group, host);
 		assertThatThrownBy(() -> jdbc.update("""
-			INSERT INTO notifications (user_id, event_id, type, ref_id, answer_session_id)
-			VALUES (?, ?, 'ANSWER_STARTED', ?, ?)
-			""", asker, room, group, active.id())).isInstanceOf(DataIntegrityViolationException.class);
-		assertThat(recipients(active)).hasSize(1);
+			INSERT INTO notifications (user_id, event_id, type, ref_id)
+			VALUES (?, ?, 'ANSWER_STARTED', ?)
+			""", asker, room, group)).isInstanceOf(DataIntegrityViolationException.class);
+		assertThat(recipients()).containsExactly(asker);
 	}
 
 	@Test
 	void hostAndLateAskerReadTheSameAnswerState() {
-		var active = answers.start(group, host);
+		answers.start(group, host);
 		long late = user();
 		jdbc.update("INSERT INTO chat_room_participants (chat_room_id, user_id) VALUES (?, ?)", room, late);
 		ask(room, late, "AUTO");
@@ -191,21 +209,21 @@ class AnswerSessionDatabaseTest {
 		assertThat(myQuestions.list(room, late).getFirst().groupStatus()).isEqualTo("ANSWERED");
 		assertThat(groups.listForHost(room, host, List.of("ANSWERING"))).isEmpty();
 		assertThat(groups.listForHost(room, host, List.of("ANSWERED"))).hasSize(1);
-		assertThat(recipients(active)).containsExactly(asker);
+		assertThat(recipients()).containsExactly(asker);
 	}
 
 	@Test
-	void simultaneousRequestsShareTheSessionAndTimestamps() throws Exception {
+	void simultaneousRequestsKeepTheOriginalTimestamps() throws Exception {
 		var started = race(() -> answers.start(group, host));
-		assertThat(recipients(started)).containsExactly(asker);
-		assertThat(sessionCount()).isOne();
+		assertThat(recipients()).containsExactly(asker);
+		assertThat(started.status()).isEqualTo("ANSWERING");
 		var ended = race(() -> answers.end(group, host));
-		assertThat(ended.id()).isEqualTo(started.id());
+		assertThat(ended.startedAt()).isEqualTo(started.startedAt());
 		assertThat(ended.endedAt()).isNotNull();
 		assertThat(jdbc.queryForObject("""
 			SELECT count(*) FROM question_groups WHERE id = ? AND answer_started_at = ? AND answered_at = ?
 			""", Integer.class, group, started.startedAt(), ended.endedAt())).isOne();
-		assertThat(recipients(started)).hasSize(1);
+		assertThat(recipients()).hasSize(1);
 	}
 
 	@Test
@@ -219,36 +237,40 @@ class AnswerSessionDatabaseTest {
 		jdbc.update("UPDATE chat_rooms SET status = 'LIVE' WHERE id = ?", room);
 		jdbc.update("UPDATE question_groups SET status = 'EXCLUDED' WHERE id = ?", group);
 		reject(() -> answers.start(group, host), HttpStatus.CONFLICT);
-		assertThat(sessionCount()).isZero();
+		assertThat(recipients()).isEmpty();
 	}
 
 	@Test
 	void allowsOnlyCompletionAfterAnEventEnds() {
-		var session = answers.start(group, host);
+		var started = answers.start(group, host);
 		jdbc.update("UPDATE chat_rooms SET status = 'ENDED' WHERE id = ?", room);
 		reject(() -> answers.start(group, host), HttpStatus.CONFLICT);
-		assertThat(answers.end(group, host).id()).isEqualTo(session.id());
+		assertThat(status()).isEqualTo("ANSWERING");
+		assertThat(answers.end(group, host).startedAt()).isEqualTo(started.startedAt());
 		reject(() -> answers.start(group, host), HttpStatus.CONFLICT);
-		assertThat(recipients(session)).hasSize(1);
+		assertThat(recipients()).hasSize(1);
 	}
 
 	@Test
-	void rollsBackTheSessionAndGroupIfNotificationInsertionFails() {
+	void rollsBackTheGroupIfNotificationInsertionFails() {
 		jdbc.execute("ALTER TABLE notifications ADD CONSTRAINT reject_insert CHECK (false) NOT VALID");
 		try {
 			assertThatThrownBy(() -> answers.start(group, host)).isInstanceOf(DataIntegrityViolationException.class);
-			assertThat(sessionCount()).isZero();
+			assertThat(recipients()).isEmpty();
 			assertThat(status()).isEqualTo("OPEN");
+			assertThat(jdbc.queryForObject("SELECT answer_started_at FROM question_groups WHERE id = ?",
+				OffsetDateTime.class, group)).isNull();
 		} finally {
 			jdbc.execute("ALTER TABLE notifications DROP CONSTRAINT reject_insert");
 		}
-		assertThat(recipients(answers.start(group, host))).containsExactly(asker);
+		answers.start(group, host);
+		assertThat(recipients()).containsExactly(asker);
 	}
 
-	private Session race(Supplier<Session> request) throws Exception {
+	private Answer race(Supplier<Answer> request) throws Exception {
 		var ready = new CountDownLatch(2);
 		try (var pool = Executors.newFixedThreadPool(2)) {
-			Callable<Session> action = () -> {
+			Callable<Answer> action = () -> {
 				ready.countDown();
 				assertThat(ready.await(5, TimeUnit.SECONDS)).isTrue();
 				return request.get();
@@ -266,13 +288,10 @@ class AnswerSessionDatabaseTest {
 			error -> assertThat(error.status()).isEqualTo(status));
 	}
 
-	private List<Long> recipients(Session session) {
-		return jdbc.queryForList("SELECT user_id FROM notifications WHERE answer_session_id = ?", Long.class,
-			session.id());
-	}
-
-	private int sessionCount() {
-		return jdbc.queryForObject("SELECT count(*) FROM answer_sessions WHERE group_id = ?", Integer.class, group);
+	private List<Long> recipients() {
+		return jdbc.queryForList("""
+			SELECT user_id FROM notifications WHERE type = 'ANSWER_STARTED' AND event_id = ? AND ref_id = ?
+			""", Long.class, room, group);
 	}
 
 	private String status() {

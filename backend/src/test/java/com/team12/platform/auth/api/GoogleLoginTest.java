@@ -77,8 +77,8 @@ import com.team12.platform.auth.service.AuthAccountService;
 import com.team12.platform.common.security.CsrfCookie;
 import com.team12.platform.common.security.JwtCookieAuthenticator;
 import com.team12.platform.common.security.ServiceJwtIssuer;
-import com.team12.platform.question.answer.AnswerSessionService;
-import com.team12.platform.question.repository.AnswerSessionRepository.Session;
+import com.team12.platform.question.answer.AnswerService;
+import com.team12.platform.question.repository.AnswerRepository.Answer;
 import com.team12.platform.question.repository.MyQuestionRepository;
 import com.team12.platform.question.repository.QuestionGroupRepository;
 import com.team12.platform.question.repository.QuestionGroupRepository.EventQuestionGroups;
@@ -139,7 +139,7 @@ class GoogleLoginTest {
 	private RoomStartService starts;
 
 	@MockitoBean
-	private AnswerSessionService answers;
+	private AnswerService answers;
 
 	@MockitoBean
 	private RoomRepository rooms;
@@ -370,18 +370,18 @@ class GoogleLoginTest {
 		var response = mvc.perform(get("/api/csrf").cookie(access)).andReturn().getResponse();
 		var csrf = MockCookie.parse(response.getHeader(HttpHeaders.SET_COOKIE));
 		var now = OffsetDateTime.now();
-		when(answers.start(21, 42)).thenReturn(new Session(5, now, null));
-		when(answers.end(21, 42)).thenReturn(new Session(5, now, now.plusMinutes(2)));
+		when(answers.start(21, 42)).thenReturn(new Answer("ANSWERING", now, null));
+		when(answers.end(21, 42)).thenReturn(new Answer("ANSWERED", now, now.plusMinutes(2)));
 
 		mvc.perform(post("/api/question-groups/21/answer-start").param("userId", "99").cookie(access, csrf)
 			.header(CsrfCookie.HEADER, csrf.getValue()))
 			.andExpect(status().isOk()).andExpect(jsonPath("$.groupId").value(21))
-			.andExpect(jsonPath("$.answerSessionId").value(5)).andExpect(jsonPath("$.status").value("ANSWERING"))
+			.andExpect(jsonPath("$.answerSessionId").doesNotExist()).andExpect(jsonPath("$.status").value("ANSWERING"))
 			.andExpect(jsonPath("$.startedAt").exists()).andExpect(jsonPath("$.endedAt").isEmpty());
 		mvc.perform(post("/api/question-groups/21/answer-end").cookie(access, csrf)
 			.header(CsrfCookie.HEADER, csrf.getValue()))
 			.andExpect(status().isOk()).andExpect(jsonPath("$.status").value("ANSWERED"))
-			.andExpect(jsonPath("$.answerSessionId").value(5)).andExpect(jsonPath("$.endedAt").exists());
+			.andExpect(jsonPath("$.answerSessionId").doesNotExist()).andExpect(jsonPath("$.endedAt").exists());
 	}
 
 	@Test
