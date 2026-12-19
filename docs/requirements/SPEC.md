@@ -178,7 +178,7 @@
                 │ 저장 XREAD / 질문 분류 XREADGROUP
                 │ 채팅 전파와 별도
         워커 × 1 (같은 이미지)
-        ├─ Persister        (profile: persister)   채팅 묶음 저장 + 선착순 판정
+        ├─ Persister        (profile: persister)   채팅 묶음 저장 + 선착순 판정 + 쿠폰 이미지 보관 정리
         ├─ 질문 분류기      (profile: classifier)  규칙 → LLM 판별 → 임베딩·그룹화
         └─ 푸시 발송기      (profile: push)        커밋된 알림 → 웹 푸시
                 │
@@ -729,7 +729,7 @@ CREATE INDEX idx_notifications_event ON notifications (event_id);
 | 409 | `INVALID_STATE` | 지금 상태에서 할 수 없는 동작 (예: `LIVE` 아닌 행사 시작, 배정된 쿠폰 삭제) |
 | 409 | `ACTIVE_FIRST_COME_EXISTS` | 방에 진행 중 선착순이 이미 있음 |
 | 409 | `DUPLICATE_COUPON` | 같은 입력 코드가 이미 등록됨 |
-| 413 | `FILE_TOO_LARGE` | 쿠폰 이미지 5MB 초과 [가정] |
+| 413 | `FILE_TOO_LARGE` | 쿠폰 이미지 장당 5MB 또는 요청 전체 101MB 초과 [가정] |
 | 415 | `UNSUPPORTED_MEDIA_TYPE` | 지원하지 않는 요청 데이터 형식 |
 | 429 | `RATE_LIMITED` | 요청 과다 |
 | 500 | `INTERNAL_SERVER_ERROR` | REST 요청 처리 중 발생한 예상 밖 서버 오류 |
@@ -1636,7 +1636,8 @@ then (worker, every 10s):
 | `room.endedFlagTtl` | 7일 | 16.11 |
 | `push.maxAttempts` | 3회 | 16.9 |
 | `board.cacheTtl` | 1초 (원문 참고. 적용과 값은 구현자 판단) | 9.10 |
-| `coupon.signedUrlTtl`, `coupon.maxFileSize` | 60초, 5MB | 8.2 |
+| `qkok.coupon-storage.presign-ttl`, `spring.servlet.multipart.max-file-size`·`max-request-size`, 요청당 쿠폰 수 | 60초, 5MB·101MB, 20장 | 8.2 |
+| `qkok.coupon-retention.interval` | 1시간 (미배정 경품 50개·쿠폰 200장씩) | 18장 |
 | `ws.heartbeat` | 10초/10초 | 8.3 |
 | `client.reconnect` | 0.5초 × 2ⁿ, 최대 30초, ±50% | 9.0 |
 
@@ -1725,7 +1726,8 @@ DELETE FROM chat_messages WHERE chat_room_id = :r;
 | `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD` | Redis |
 | `OAUTH_GOOGLE_*`, `OAUTH_KAKAO_*` | 소셜 로그인 |
 | JWT 설정 | 서명·검증 및 갱신·폐기 관련 설정 이름·주입 방식 [미정] |
-| `COUPON_STORAGE_ENABLED`, `S3_BUCKET`, `AWS_REGION` | 쿠폰 이미지 저장소(API 역할). 운영 권한은 IAM 역할(기본 자격 증명 체인), 액세스 키 없음. 서명 URL 만료는 `qkok.coupon-storage.presign-ttl`(기본 60초) |
+| `COUPON_STORAGE_ENABLED`, `S3_BUCKET`, `AWS_REGION` | 쿠폰 이미지 저장소. API(업로드·서명 URL·삭제)와 워커의 `persister`(보관 기한 정리)에 같은 값을 주입한다. 운영 권한은 IAM 역할(기본 자격 증명 체인), 액세스 키 없음. API는 `PutObject`·`GetObject`·`DeleteObject`, 워커는 `DeleteObject`가 필요하다. 서명 URL 만료는 `qkok.coupon-storage.presign-ttl`(기본 60초) |
+| `COUPON_RETENTION_INTERVAL` | 워커의 쿠폰 이미지 보관 정리 주기(ISO-8601, 기본 `PT1H`) |
 | `S3_ENDPOINT`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_CREATE_BUCKET` | 로컬·CI MinIO 전용. 운영에서는 설정하지 않는다 |
 | `GMS_ENABLED`, `GMS_KEY` | `classifier`에서 GMS 호출 활성화(기본 `false`) 및 인증. 임베딩 프로필은 `chat_rooms.embedding_profile`에 저장 |
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | 웹 푸시 |
@@ -1814,7 +1816,7 @@ com.<team>.event
 │   ├── lua         채팅 Lua, 임대 Lua
 │   └── relay       방 Stream 독립 XREAD, 배치 생성 → 로컬 STOMP 구독자 전송              @Profile("chat")
 ├── persist         Persister 루프, 커서 펜싱, Stream 정리                           @Profile("persister")
-├── giveaway        경품, 선착순 판정, 랜덤 마감·추첨, 쿠폰 배정·무효, 현황판
+├── giveaway        경품, 선착순 판정, 랜덤 마감·추첨, 쿠폰 등록·배정·무효·이미지 보관 정리, 현황판
 ├── question
 │   ├── api         호스트·참여자 질문 API                                             @Profile("api")
 │   ├── classifier  1단계 규칙, 2단계 LLM, 3단계 임베딩·편입                          @Profile("classifier")
