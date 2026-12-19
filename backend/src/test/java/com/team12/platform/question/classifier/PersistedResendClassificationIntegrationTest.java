@@ -1,10 +1,13 @@
 package com.team12.platform.question.classifier;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.doAnswer;
 
 import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -17,10 +20,12 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 import com.team12.platform.chat.lua.ChatKeys;
 import com.team12.platform.persist.ChatBatchPersister;
 import com.team12.platform.persist.ChatBatchPersister.BatchResult;
+import com.team12.platform.persist.ChatPersistProgress;
 import com.team12.platform.question.classifier.QuestionChatStreamConsumer.RoomStream;
 
 /**
@@ -39,6 +44,12 @@ class PersistedResendClassificationIntegrationTest {
 
 	@Autowired
 	private QuestionChatStreamConsumer consumer;
+
+	@Autowired
+	private StoredChatQuestionService storedChats;
+
+	@MockitoSpyBean
+	private ChatPersistProgress progress;
 
 	@Autowired
 	private JdbcTemplate database;
@@ -89,6 +100,24 @@ class PersistedResendClassificationIntegrationTest {
 		assertThat(pendingCount()).isZero();
 		assertThat(database.queryForObject("SELECT count(*) FROM chat_messages WHERE chat_room_id = ?",
 			Integer.class, roomId)).isEqualTo(1);
+		assertThat(database.queryForObject("SELECT count(*) FROM questions WHERE chat_room_id = ?",
+			Integer.class, roomId)).isEqualTo(1);
+	}
+
+	@Test
+	void classifiesChatCommittedBetweenTheRowLookupAndTheProgressCheck() throws Exception {
+		accept(UUID.randomUUID().toString(), "질문 있어요?");
+		// 분류기가 행을 찾지 못한 직후, 저장 완료를 확인하기 전에 다른 Worker의 Persister가 커밋하는 순간을 만든다.
+		try (var otherWorker = Executors.newSingleThreadExecutor()) {
+			doAnswer(call -> {
+				assertThat(otherWorker.submit(() -> persister.persistNext(roomId)).get(10, TimeUnit.SECONDS))
+					.isEqualTo(BatchResult.PERSISTED);
+				return call.callRealMethod();
+			}).when(progress).isPersisted(roomId, 1);
+
+			assertThat(storedChats.register(roomId, 1)).isTrue();
+		}
+
 		assertThat(database.queryForObject("SELECT count(*) FROM questions WHERE chat_room_id = ?",
 			Integer.class, roomId)).isEqualTo(1);
 	}

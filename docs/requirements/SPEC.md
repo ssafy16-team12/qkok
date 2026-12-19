@@ -634,7 +634,7 @@ CREATE INDEX idx_notifications_event ON notifications (event_id);
 **Flyway V6 · Persister 저장 위치 (CHAT-97)**
 
 - `room_cursor`: `chat_room_id` PK FK, `last_stream_id` VARCHAR(40) 기본 `'0-0'`, `last_chat_seq` BIGINT 기본 0, `updated_at`. 채팅 저장과 같은 트랜잭션에서 조건부 UPDATE로 펜싱한다(16.2).
-- `last_chat_seq`는 처리를 마친 마지막 채팅 순번이다. 같은 `clientMsgId` 재전송이 새 순번으로 들어와 저장을 건너뛴 경우도 포함한다. 질문 분류기는 순번의 `chat_messages` 행이 없을 때 이 값(`ChatPersistProgress.isPersisted`)으로 "아직 저장 전"과 "재전송이라 건너뜀"을 구분해, 건너뛴 레코드를 처리 완료로 본다.
+- `last_chat_seq`는 처리를 마친 마지막 채팅 순번이다. 같은 `clientMsgId` 재전송이 새 순번으로 들어와 저장을 건너뛴 경우도 포함한다. 질문 분류기는 순번의 `chat_messages` 행이 없을 때 이 값(`ChatPersistProgress.isPersisted`)으로 "아직 저장 전"과 "재전송이라 건너뜀"을 구분해, 건너뛴 레코드를 처리 완료로 본다. 첫 조회와 진행 확인 사이에 Persister가 커밋할 수 있으므로, 진행을 확인한 뒤 행을 다시 읽어도 없을 때만 건너뛴 레코드로 판정한다(커서와 채팅 행은 같은 트랜잭션에서 커밋된다).
 - 행은 방 생성 때가 아니라 **Persister가 방을 처음 맡을 때** `INSERT ... ON CONFLICT DO NOTHING`으로 만든다. 행사 생성 코드(B)를 바꾸지 않고, 채팅이 없는 방에는 행을 만들지 않는다.
 
 **후속 마이그레이션 예정**

@@ -1,5 +1,7 @@
 package com.team12.platform.question.classifier;
 
+import java.util.Optional;
+
 import org.springframework.context.annotation.Profile;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
@@ -25,18 +27,17 @@ public class StoredChatQuestionService {
 	 */
 	@Transactional
 	public boolean register(long roomId, long chatSeq) {
-		var stored = jdbc.sql("""
-			SELECT m.id, m.content, m.user_id, m.deleted_at IS NOT NULL OR m.user_id = r.host_id AS ignored
-			FROM chat_messages m JOIN chat_rooms r ON r.id = m.chat_room_id
-			WHERE m.chat_room_id = :roomId AND m.chat_seq = :seq
-			""")
-			.param("roomId", roomId).param("seq", chatSeq)
-			.query((row, index) -> new StoredChat(row.getLong("id"), row.getString("content"),
-				row.getLong("user_id"), row.getBoolean("ignored")))
-			.optional();
+		var stored = findStored(roomId, chatSeq);
 		if (stored.isEmpty()) {
-			// Persister가 이미 지나간 순번인데 행이 없으면 같은 clientMsgId 재전송이라 저장을 건너뛴 채팅입니다.
-			return persistProgress.isPersisted(roomId, chatSeq);
+			if (!persistProgress.isPersisted(roomId, chatSeq)) {
+				return false;
+			}
+			// 첫 조회와 진행 확인 사이에 Persister가 커밋했을 수 있습니다. 커서와 채팅 행은 같은 트랜잭션에서
+			// 커밋되므로, 진행을 확인한 뒤 다시 읽어도 행이 없을 때만 재전송 중복으로 건너뛴 채팅입니다.
+			stored = findStored(roomId, chatSeq);
+			if (stored.isEmpty()) {
+				return true;
+			}
 		}
 		var message = stored.get();
 		if (message.ignored()) {
@@ -47,6 +48,18 @@ public class StoredChatQuestionService {
 			insertQuestion(roomId, message, decision == Decision.QUESTION ? "PENDING_EMBED" : "CANDIDATE");
 		}
 		return true;
+	}
+
+	private Optional<StoredChat> findStored(long roomId, long chatSeq) {
+		return jdbc.sql("""
+			SELECT m.id, m.content, m.user_id, m.deleted_at IS NOT NULL OR m.user_id = r.host_id AS ignored
+			FROM chat_messages m JOIN chat_rooms r ON r.id = m.chat_room_id
+			WHERE m.chat_room_id = :roomId AND m.chat_seq = :seq
+			""")
+			.param("roomId", roomId).param("seq", chatSeq)
+			.query((row, index) -> new StoredChat(row.getLong("id"), row.getString("content"),
+				row.getLong("user_id"), row.getBoolean("ignored")))
+			.optional();
 	}
 
 	private void insertQuestion(long roomId, StoredChat message, String stage) {
