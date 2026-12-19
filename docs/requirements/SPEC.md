@@ -342,6 +342,13 @@ ERD 이후 결정 중 아직 적용하지 않은 테이블·컬럼은 6.5에 담
 | created_at, expires_at | TIMESTAMPTZ | |
 - CHECK: `AVAILABLE`·`VOID`이면 `winner_id` NULL, `ASSIGNED`이면 `winner_id`와 `assigned_at` 필수
 
+**answer_sessions** (답변 회차, V7)
+| 컬럼 | 타입 | 비고 |
+| --- | --- | --- |
+| id | BIGINT PK | 재답변 시 새 번호 발급 |
+| group_id | BIGINT FK question_groups | 묶음별 진행 회차는 최대 1개 |
+| started_at, ended_at | TIMESTAMPTZ | 진행 중에는 `ended_at`이 NULL. 종료 시각은 시작 시각 이상 |
+
 **notifications** (알림)
 | 컬럼 | 타입 | 비고 |
 | --- | --- | --- |
@@ -352,8 +359,11 @@ ERD 이후 결정 중 아직 적용하지 않은 테이블·컬럼은 6.5에 담
 | ref_id | BIGINT | 당첨: `giveaway_winners.id`. 지급: `coupons.id`. 답변 시작: `question_groups.id` |
 | created_at | TIMESTAMPTZ | |
 | read_at | TIMESTAMPTZ NULL | |
-- 당첨·지급 알림 UK `(user_id, type, ref_id)` (부분 인덱스). 답변 시작 알림은 같은 그룹의 재답변이 가능해 UK를 두지 않으며, 회차별 중복 방지는 6.5의 `answer_sessions` 적용 후 둔다.
-- 발송 상태 컬럼과 `payload`는 6.5(A 파트)에서 추가한다.
+| answer_session_id | BIGINT NULL FK answer_sessions | 답변 시작 회차 (V7) |
+| payload | JSONB NULL | 알림 내용 (V7) |
+| due_at, push_status | TIMESTAMPTZ NULL, VARCHAR(20) NULL | 발송 예정 시각과 상태 (V7) |
+- 당첨·지급은 `(user_id, type, ref_id)`, 답변 시작은 `(user_id, answer_session_id, type)`으로 중복을 막는다.
+- 기존 발송 이력이 없는 레거시 행의 발송 상태는 자동으로 대기 처리하지 않는다.
 
 ### 6.2 정합성을 지키는 제약
 
@@ -368,7 +378,7 @@ ERD 이후 결정 중 아직 적용하지 않은 테이블·컬럼은 6.5에 담
 | 채팅 순번 중복 금지 | UK `(chat_room_id, chat_seq)`, CHECK `chat_seq >= 1` |
 | 재전송 중복 | Redis 중복 확인 키 + UK `(chat_room_id, user_id, client_msg_id)` |
 | 처리자 둘의 동시 커밋 | `room_cursor` 조건부 UPDATE (펜싱). 6.5에서 추가 |
-| 알림 중복 | `notifications` 당첨·지급 부분 UK |
+| 알림 중복 | 당첨·지급 대상별 부분 고유 인덱스 및 답변 회차·사용자·유형별 부분 고유 인덱스 |
 | 질문 중복 | UK `questions.chat_message_id` |
 
 ### 6.3 DDL (PostgreSQL 16 + pgvector)
@@ -625,6 +635,11 @@ CREATE INDEX idx_notifications_event ON notifications (event_id);
 - `question_groups.representative_question_id`는 새 묶음을 생성할 때 최초 편입 질문을 참조한다. 묶음이 이미 존재하는 V2 데이터에는 기존 대표 문구를 유지한다.
 - V4는 QA-16의 V3 적용을 전제로 한다.
 
+**Flyway V7 · 답변 회차와 시작 알림**
+
+- `answer_sessions`와 `notifications`의 회차 참조·내용·발송 시각·상태를 추가한다. 기존 알림을 다시 발송하지 않도록 기존 행의 새 컬럼은 비워 둔다.
+- 진행 회차는 묶음별 한 건만 허용한다. 회차별 알림은 질문자별 한 건이다. [회차 설계와 검증](../design/qa-99-answer-sessions.md)을 참조한다.
+
 **후속 마이그레이션 예정**
 
 아래 항목은 후속 기능 작업에서 담당 파트가 새 마이그레이션으로 추가하고, 이 표와 6.1을 함께 갱신한다. 컬럼 정의는 12/4 SPEC 설계를 출발점으로 한다.
@@ -637,8 +652,7 @@ CREATE INDEX idx_notifications_event ON notifications (event_id);
 | `chat_rooms.end_stream_id` | VARCHAR(40). 행사 종료 시 접수를 막은 Stream 위치 (16.11) | CHAT-10, ROOM-04 | A·B |
 | `questions.match_detail` | 비교 세부 정보 JSONB | QA-01 | B |
 | `question_groups.created_at` | 묶음 생성 시각 | QA-01·02 | B |
-| **answer_sessions** (테이블) | `id`, `group_id`, `started_at`, `ended_at`. 그룹당 진행 중 회차 1개 | QA-09·10, NOTI-06 | B |
-| `notifications` 추가 컬럼 | `answer_session_id`(답변 알림 UK `(user_id, answer_session_id, type)`), `payload` JSONB, `due_at`, `push_status`(`PENDING`, `SENT`, `FAILED`, `SKIPPED`), `push_attempts`, `push_claim_token`, `push_lease_until` | NOTI-03·06·09 | A·B |
+| `notifications` 발송 워커 컬럼 | `push_attempts`, `push_claim_token`, `push_lease_until` | NOTI-09 | A |
 | **push_subscriptions** (테이블) | `id`, `user_id`, `endpoint` UK, `p256dh`, `auth`, `created_at`, `last_success_at` (ADR-013) | NOTI-01·02·11 | A |
 | `coupons.voided_winner_id`, `void_reason` | 호스트 무효 처리 시 기존 배정 추적 | GIFT-12 [추후 구현] | C |
 
@@ -769,8 +783,10 @@ CREATE INDEX idx_notifications_event ON notifications (event_id);
 | GET /api/events/{id}/questions/ungrouped | 호스트 | — | 묶이지 않은 질문(`PENDING_EMBED`, `FAILED`) |
 | GET /api/events/{id}/questions/unverified | 호스트 | — | LLM 실패 후보(`UNVERIFIED`), LLM 장애 시 `CANDIDATE` 포함 |
 | **[추후 구현 QA-20]** POST /api/questions/{id}/verify | 호스트 | `{isQuestion: true\|false}` | `UNVERIFIED → PENDING_EMBED / REJECTED`. 판별 실패 대응 원문 보존, 적용 범위 [범위 확인] |
-| POST /api/question-groups/{id}/answer-start | 호스트 | — | 회차 생성 + 질문자 전원 알림(16.6). 이미 `ANSWERING`이면 멱등 |
-| POST /api/question-groups/{id}/answer-end | 호스트 | MVP 별도 본문 없음. `{textAnswer?}` [추후 구현 QA-19] | 회차 종료, `ANSWERED`. 완료 알림 없음. 텍스트 저장은 추후 |
+| POST /api/question-groups/{id}/answer-start | 호스트 | 본문 없음 | LIVE 행사에서 새 회차와 질문자별 알림을 저장한다. 이미 답변 중이면 같은 회차를 반환한다. |
+| POST /api/question-groups/{id}/answer-end | 호스트 | 본문 없음 | 진행 회차를 종료한다. 이미 완료된 경우 마지막 완료 결과를 반환한다. 종료된 행사에서도 완료 가능하다. |
+
+두 요청의 성공 응답은 `200 {groupId, answerSessionId, status, startedAt, endedAt}`이다. 진행 중에는 `ANSWERING`과 종료 시각 `null`, 완료 시에는 `ANSWERED`와 실제 종료 시각을 반환한다. JWT·CSRF를 검증한다. 타인에게 403, 없는 묶음에 404, 허용되지 않는 전이에 409를 반환한다. 완료 알림은 없고 텍스트 답변은 추후 QA-19에서 지원한다.
 
 군집과 이미 편입된 질문의 수동 수정·제외·복원 경로는 제외한다. 실패 후보와 미분류 상태는 호스트 질문 목록의 읽기 전용 영역으로 제공한다. 두 경로는 `[{questionId, text, stage, askedAt}]`를 반환한다. 채팅 수신 시각 내림차순, 동률이면 질문 ID 내림차순이다. 삭제된 채팅과 제외·편입된 질문은 숨긴다. 결과가 없으면 빈 배열, 호스트가 아니면 403, 없는 행사는 404를 반환한다.
 
@@ -993,7 +1009,7 @@ PENDING_EMBED ─[3단계 임베딩 최대 5건 → 벡터 저장 → 방 잠금
 ### 9.8 답변과 알림 [확정]
 - "답변 시작": 방 잠금 안에서 `answer_sessions` 생성 → 그룹 `ANSWERING` → 유효 질문 작성자 전원 `notifications` INSERT → 커밋 → Web Push 대상.
 - 새 질문의 답변 중 묶음 자동 편입은 유지한다. 뒤늦게 편입된 질문자의 같은 회차 시작 Push는 [추후 구현 QA-04]. 현재 진행 상태는 내 질문 화면에서 확인한다. 추후 발송은 자동 편입과 같은 트랜잭션에 기록하며 회차별 중복을 방지한다.
-- 답변 완료는 상태·완료 시각·선택 텍스트에 반영한다. 완료 알림은 없다. 답변 완료 그룹에 동일·유사 질문이 들어오면 새 그룹을 만들고, 이전 완료 그룹에 넣거나 관련 답변 알림을 보내지 않는다(16.8).
+- 답변 완료는 상태와 회차 완료 시각에 반영한다. 완료 알림은 없다. 완료 그룹에 동일·유사 질문이 들어오면 새 그룹을 만들고, 이전 완료 그룹에 넣거나 관련 답변 알림을 보내지 않는다(16.8).
 
 ### 9.9 개인 알림 전달과 웹 푸시 [확정, ADR-013 및 12/7]
 ```
@@ -1422,20 +1438,12 @@ COMMIT;
 - 잠금 뒤 **모든 대상(그룹, 질문)이 이 방(`chat_room_id = :roomId`)에 속하는지** 확인하고, 아니면 404. 방 ID는 요청의 대상 그룹·질문에서 잠금 전에 한 번 읽어 정하고, 잠금 뒤 다시 확인한다.
 - 그룹 편입 뒤 영향받은 그룹마다 최초 대표를 유지하고 **질문자 수 재계산**을 한 번씩 한다.
 
-**답변 시작**
-```sql
-SELECT * FROM question_groups WHERE id = :gid FOR UPDATE;   -- ANSWERING: return the current session (idempotent)
-INSERT INTO answer_sessions (group_id) VALUES (:gid) RETURNING id;          -- :sid
-UPDATE question_groups SET status = 'ANSWERING', answer_started_at = now() WHERE id = :gid;
-INSERT INTO notifications (user_id, event_id, type, ref_id, answer_session_id, payload, due_at, push_status)
-SELECT DISTINCT q.user_id, :r, 'ANSWER_STARTED', :gid, :sid, :payload,
-       now(), 'PENDING'
-  FROM questions q
- WHERE q.group_id = :gid
-ON CONFLICT DO NOTHING;
--- after commit: rows are available to the Web Push worker
-```
-**답변 완료**: 진행 중 회차 `ended_at = now()`, 그룹 `ANSWERED`, `answered_at` 기록. 선택 `text_answer` 저장은 [추후 구현 QA-19]. 완료 알림 없음.
+**답변 시작과 완료**
+
+1. 행사 잠금 뒤 행사 행을 공유 잠금, 묶음 행을 갱신 잠금으로 읽어 소속과 호스트 권한을 확인한다.
+2. 시작은 `LIVE`에서만 허용한다. 진행 중이면 기존 회차를 반환한다. `OPEN` 또는 `ANSWERED`이면 새 회차를 만들고 묶음에 `ANSWERING`과 같은 시작 시각을 기록하며 이전 완료 시각을 비운다.
+3. 같은 행사에서 원문·작성자가 일치하는 유효 질문의 작성자별로 `ANSWER_STARTED` 한 건을 저장한다. 삭제·제외된 질문은 빼고, 편입된 기존 질문도 포함한다. 묶음 ID, 회차 ID, 8.3의 알림 내용과 발송 예정 시각을 기록하고 상태는 `PENDING`으로 둔다. 실패하면 회차와 상태 변경까지 롤백한다.
+4. 완료는 진행 회차와 묶음에 같은 종료 시각을 저장하고 `ANSWERED`로 바꾼다. 이후 새 회차를 시작하기 전까지 반복 완료 요청은 기존 완료 시각을 유지한다. 회차가 없는 상태에서 완료할 수 없다.
 
 **판별 실패 후보 운영 처리**
 후보 조회는 MVP에 포함한다. 호스트가 질문 여부를 직접 판정하는 기능은 [추후 구현 QA-20]이며 세부 권한은 미정이다.

@@ -78,6 +78,8 @@ import com.team12.platform.common.security.CsrfCookie;
 import com.team12.platform.common.security.JwtCookieAuthenticator;
 import com.team12.platform.common.security.ServiceJwtIssuer;
 import com.team12.platform.question.repository.MyQuestionRepository;
+import com.team12.platform.question.answer.AnswerSessionService;
+import com.team12.platform.question.repository.AnswerSessionRepository.Session;
 import com.team12.platform.question.repository.QuestionGroupRepository;
 import com.team12.platform.question.repository.QuestionGroupRepository.EventQuestionGroups;
 import com.team12.platform.question.repository.QuestionGroupRepository.QuestionGroup;
@@ -135,6 +137,9 @@ class GoogleLoginTest {
 
 	@MockitoBean
 	private RoomStartService starts;
+
+	@MockitoBean
+	private AnswerSessionService answers;
 
 	@MockitoBean
 	private RoomRepository rooms;
@@ -342,6 +347,41 @@ class GoogleLoginTest {
 			.andExpect(status().isUnauthorized())
 			.andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
 		verifyNoInteractions(accounts);
+	}
+
+	@Test
+	void protectsBothAnswerActionsWithJwtAndCsrf() throws Exception {
+		var issued = jwtIssuer.issueCookie(42);
+		var access = new Cookie(issued.getName(), issued.getValue());
+		for (String action : List.of("answer-start", "answer-end")) {
+			String path = "/api/question-groups/21/" + action;
+			mvc.perform(post(path)).andExpect(status().isUnauthorized());
+			mvc.perform(post(path).cookie(access)).andExpect(status().isForbidden());
+			mvc.perform(post(path).cookie(access, new Cookie(CsrfCookie.NAME, "token"))
+				.header(CsrfCookie.HEADER, "invalid")).andExpect(status().isForbidden());
+		}
+		verifyNoInteractions(answers);
+	}
+
+	@Test
+	void usesOnlyTheAuthenticatedHostWhenStartingAndEndingAnAnswer() throws Exception {
+		var issued = jwtIssuer.issueCookie(42);
+		var access = new Cookie(issued.getName(), issued.getValue());
+		var response = mvc.perform(get("/api/csrf").cookie(access)).andReturn().getResponse();
+		var csrf = MockCookie.parse(response.getHeader(HttpHeaders.SET_COOKIE));
+		var now = OffsetDateTime.now();
+		when(answers.start(21, 42)).thenReturn(new Session(5, now, null));
+		when(answers.end(21, 42)).thenReturn(new Session(5, now, now.plusMinutes(2)));
+
+		mvc.perform(post("/api/question-groups/21/answer-start").param("userId", "99").cookie(access, csrf)
+			.header(CsrfCookie.HEADER, csrf.getValue()))
+			.andExpect(status().isOk()).andExpect(jsonPath("$.groupId").value(21))
+			.andExpect(jsonPath("$.answerSessionId").value(5)).andExpect(jsonPath("$.status").value("ANSWERING"))
+			.andExpect(jsonPath("$.startedAt").exists()).andExpect(jsonPath("$.endedAt").isEmpty());
+		mvc.perform(post("/api/question-groups/21/answer-end").cookie(access, csrf)
+			.header(CsrfCookie.HEADER, csrf.getValue()))
+			.andExpect(status().isOk()).andExpect(jsonPath("$.status").value("ANSWERED"))
+			.andExpect(jsonPath("$.answerSessionId").value(5)).andExpect(jsonPath("$.endedAt").exists());
 	}
 
 	@Test
