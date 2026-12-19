@@ -637,13 +637,18 @@ CREATE INDEX idx_notifications_event ON notifications (event_id);
 - `last_chat_seq`는 처리를 마친 마지막 채팅 순번이다. 같은 `clientMsgId` 재전송이 새 순번으로 들어와 저장을 건너뛴 경우도 포함한다. 질문 분류기는 순번의 `chat_messages` 행이 없을 때 이 값(`ChatPersistProgress.isPersisted`)으로 "아직 저장 전"과 "재전송이라 건너뜀"을 구분해, 건너뛴 레코드를 처리 완료로 본다. 첫 조회와 진행 확인 사이에 Persister가 커밋할 수 있으므로, 진행을 확인한 뒤 행을 다시 읽어도 없을 때만 건너뛴 레코드로 판정한다(커서와 채팅 행은 같은 트랜잭션에서 커밋된다).
 - 행은 방 생성 때가 아니라 **Persister가 방을 처음 맡을 때** `INSERT ... ON CONFLICT DO NOTHING`으로 만든다. 행사 생성 코드(B)를 바꾸지 않고, 채팅이 없는 방에는 행을 만들지 않는다.
 
+**Flyway V10 · 랜덤 마감 Stream 위치 (EVT-41)**
+
+- `giveaways.cutoff_stream_id` VARCHAR(40): 랜덤 마감 순간의 Redis Stream 위치. 추첨 Worker는 `room_cursor.last_stream_id`가 이 위치에 도달한 뒤에만 추첨한다(16.4). 랜덤이 아니면 NULL(CHECK).
+- `giveaways.opens_seq` BIGINT: 선착순 시작 순간의 채팅 순번. Redis `TIME`과 함께 Lua 하나로 읽어, 이 순번보다 큰 채팅만 응모로 판정한다. 선착순이 아니면 NULL(CHECK).
+- V7·V8은 QA-99, V9는 ROOM-101이 사용한다.
+
 **후속 마이그레이션 예정**
 
 아래 항목은 후속 기능 작업에서 담당 파트가 새 마이그레이션으로 추가하고, 이 표와 6.1을 함께 갱신한다. 컬럼 정의는 12/4 SPEC 설계를 출발점으로 한다.
 
 | 대상 | 내용 | 필요한 기능 | 담당 |
 | --- | --- | --- | --- |
-| `giveaways.cutoff_stream_id` | VARCHAR(40). 랜덤 마감 순간의 Stream 위치. `room_cursor.last_stream_id`와 비교해 저장 완료 뒤 추첨 | PRIZE-08·11 | C |
 | `giveaways.replaces_giveaway_id`, `lineage_id` | BIGINT. 장애 뒤 대체 경품과 같은 계열 중복 당첨 방지 | OPS-02 | A·C |
 | `chat_rooms.end_stream_id` | VARCHAR(40). 행사 종료 시 접수를 막은 Stream 위치 (16.11) | CHAT-10, ROOM-04 | A·B |
 | `questions.match_detail` | 비교 세부 정보 JSONB | QA-01 | B |
@@ -740,10 +745,12 @@ CREATE INDEX idx_notifications_event ON notifications (event_id);
 | 409 | `INVALID_STATE` | 지금 상태에서 할 수 없는 동작 (예: `LIVE` 아닌 행사 시작, 배정된 쿠폰 삭제) |
 | 409 | `ACTIVE_FIRST_COME_EXISTS` | 방에 진행 중 선착순이 이미 있음 |
 | 409 | `DUPLICATE_COUPON` | 같은 입력 코드가 이미 등록됨 |
+| 409 | `NO_AVAILABLE_COUPON` | 배정할 수 있는 쿠폰이 없어 선착순을 시작할 수 없음 |
 | 413 | `FILE_TOO_LARGE` | 쿠폰 이미지 장당 5MB 또는 요청 전체 101MB 초과 [가정] |
 | 415 | `UNSUPPORTED_MEDIA_TYPE` | 지원하지 않는 요청 데이터 형식 |
 | 429 | `RATE_LIMITED` | 요청 과다 |
 | 500 | `INTERNAL_SERVER_ERROR` | REST 요청 처리 중 발생한 예상 밖 서버 오류 |
+| 503 | `CHAT_BOUNDARY_UNAVAILABLE` | 경품 시작·마감 경계(Redis 시각·순번·Stream 위치)를 읽지 못함. 재요청 가능 |
 | 503 | `DRAW_NOT_READY` | 랜덤 마감 뒤 저장 대기 중 (재시도 가능, `Retry-After`) |
 | 기존 오류 상태 | `HTTP_ERROR` | 공통 또는 기능별 응답 코드가 지정되지 않은 오류 |
 
@@ -800,11 +807,11 @@ CREATE INDEX idx_notifications_event ON notifications (event_id);
 **경품**
 | 메서드 · 경로 | 권한 | 요청 | 응답 / 비고 |
 | --- | --- | --- | --- |
-| POST /api/events/{id}/giveaways | 호스트 | `{type, prizeName, capacity}` | `{id, status}`. 선착순은 `SCHEDULED`(시작 전 준비, `opensAt` 없음), 랜덤은 `OPEN`. 이미 준비 중이거나 열린 선착순이 있으면 409. 커밋 뒤 `GIVEAWAY_ANNOUNCED` 방 화면 상태 제공(중계 방식은 7.3 검토) |
-| POST /api/giveaways/{id}/start | 호스트 | — | `SCHEDULED → OPEN`. 경품 잠금 안에서 유효 재고 0이면 409 재고 부족(오류 코드명은 구현 계약에서 고정). 시작 경계와 당첨 상한을 저장하고 중복 시작 시 둘 다 유지한다(16.3). |
-| GET /api/events/{id}/giveaways | 참여자 | — | 기존 운영 화면·현황판의 경품 카드에 필요한 정보. `[{id, type, prizeName, capacity, effectiveCapacity, winnerCount, status, opensAt}]`는 조회 계약 제안이며 별도 페이지는 요구하지 않는다. 시작이 확정된 선착순은 실제 상한을 표시한다. |
+| POST /api/events/{id}/giveaways | 호스트 | `{type, prizeName, capacity}`. `prizeName`은 앞뒤 공백을 뺀 1~100자, `capacity`는 1 이상 | `201 {id, status}`. 선착순은 `SCHEDULED`(시작 전 준비, `opensAt` 없음), 랜덤은 `OPEN`. 행사 행을 `FOR SHARE`로 잠가 `LIVE`를 확인한 뒤 만들어 행사 종료와 순서를 맞춘다. 입력 오류 `400 VALIDATION_FAILED`, 행사 없음 404, 호스트가 아니면 403, `LIVE`가 아니면 `409 INVALID_STATE`, 선착순을 만들 때 이미 준비 중이거나 열린 선착순이 있으면 `409 ACTIVE_FIRST_COME_EXISTS`(부분 UNIQUE 인덱스로 동시 요청도 한 건만 생성). 랜덤은 행사당 여러 개를 만들 수 있고 선착순과도 함께 둘 수 있다. `type`이 `FIRST_COME`·`RANDOM`이 아니면 400. 커밋 뒤 `GIVEAWAY_ANNOUNCED` 방 화면 상태 제공(중계 방식은 7.3 검토) |
+| POST /api/giveaways/{id}/start | 호스트 | — | `200 {id, status: "OPEN", opensAt}`. 행사 행 `FOR SHARE` → 경품 행 `FOR UPDATE` 순서로 잠그고, 유효 재고가 0이면 `409 NO_AVAILABLE_COUPON`. 재고가 있으면 Lua 하나로 Redis `TIME`(채팅 접수와 같은 시계)과 같은 순간의 채팅 순번을 읽어 `opens_at`·`opens_seq`(V10)로 기록하고 `OPEN`으로 바꾼다. 당첨 상한은 별도로 저장하지 않고 판정마다 `min(정원 − 당첨 수, 유효 재고)`로 계산한다(6.1, 진행 중 쿠폰 추가·삭제 차단). 이미 `OPEN`이면 저장된 경계를 그대로 반환한다. 호스트 아님 403, 경품 없음 404, `LIVE`가 아닌 행사·선착순이 아닌 경품·끝난 경품 `409 INVALID_STATE`, Redis 실패 `503 CHAT_BOUNDARY_UNAVAILABLE` |
+| GET /api/events/{id}/giveaways | 호스트·입장한 참여자 | — | `[{id, type, prizeName, capacity, effectiveCapacity, winnerCount, status, availableCoupons, opensAt}]`, 경품 ID 순. `effectiveCapacity`는 선착순 시작 뒤 `min(정원, 당첨 수 + 유효 재고)`, 랜덤 추첨 뒤 실제 당첨 수, 그 전에는 null. `availableCoupons`·`opensAt`은 호스트에게만 주고 참여자에게는 null. 미입장 `403 NOT_JOINED`, 행사 없음 404. 별도 페이지는 두지 않는다. 실시간 갱신(PRIZE-05)은 7.3 결정 뒤 연결 |
 | **[추후 구현 PRIZE-06]** POST /api/giveaways/{id}/cancel | 호스트 | — | `SCHEDULED/OPEN → CANCELLED`. 이미 확정된 당첨은 유지 |
-| POST /api/giveaways/{id}/close | 호스트 | — | 랜덤 마감: `cutoff_seq`, `cutoff_stream_id` 기록 → `CLOSED`. 이후 서버가 추첨을 자동 진행 (16.4). 멱등 |
+| POST /api/giveaways/{id}/close | 호스트 | — | `200 {id, status, cutoffSeq}`. 랜덤 마감: 행사 행 `FOR SHARE` → 경품 행 `FOR UPDATE`로 잠근 뒤 Redis Lua 하나로 현재 순번과 Stream 마지막 발급 ID를 읽어 `cutoff_seq`, `cutoff_stream_id`(V10)로 기록하고 `CLOSED`. 이후 Worker가 추첨을 자동 진행 (16.4). 이미 `CLOSED`·`DRAWN`이면 같은 경계를 반환(멱등). 호스트 아님 403, 랜덤이 아니거나 취소된 경품 `409 INVALID_STATE`, Redis 실패 503 |
 | **[추후 구현 PRIZE-13]** POST /api/giveaways/{id}/draw | 호스트 | — | 추첨 스캐너를 기다리지 않고 바로 한 번 시도. 저장 대기 중이면 503 `DRAW_NOT_READY`. 행사 종료 뒤에도 `CLOSED` 랜덤이면 가능. 멱등 |
 
 **기프티콘**
@@ -1297,6 +1304,7 @@ UPDATE giveaways
 - [추후 구현] 자리가 찬 바로 그 묶음의 남은 유효 응모자에게 개인 UI `ENTRY_RESULT(CLOSED)`를 제공하는 원문 계약을 보존한다(DB 기록 없음). 개인 전달 방식 [미정]. MVP에서는 방 `GIVEAWAY_CLOSED`와 본인 결과 조회를 사용한다.
 - 묶음 안의 채팅이 모두 `opens_at` 전이면 당첨 갱신을 하지 않는다.
 - 대체 경품을 만들 때(10.1) `lineage_id = coalesce(원래 경품.lineage_id, 원래 경품.id)`로 채운다.
+- **구현 (EVT-41):** Persister의 `PersistedChatHandler`로 연결한 `FirstComeJudge`가 묶음 트랜잭션 안에서 판정한다. `effective_capacity` 컬럼 대신 `min(capacity − winner_count, 유효 재고)`를 쓰고(6.1), `lineage_id`는 OPS-02 전까지 없으므로 같은 경품 안에서만 기존 당첨자를 제외한다(UK `(giveaway_id, user_id)`). 당첨·쿠폰 배정·`WON`·`COUPON_ASSIGNED` 알림은 `CouponAwardService`가 같은 트랜잭션에 기록한다. 알림의 `payload`·`due_at`·`push_status`는 발송 컬럼(QA-99 V7)이 들어온 뒤 NOTI 연동에서 채운다. 시작 요청은 경품 행을 잠근 뒤 Redis 시각과 순번을 읽으므로, 시작보다 먼저 경품 행을 잠근 묶음의 채팅은 모두 경계 이전이 된다. 시작 전후는 시각이 아니라 `opens_seq`로 나눠, 시작 시각과 같은 마이크로초에 접수된 채팅도 실제 접수 순서로 구분한다(위 [구현 검토] 반영). 쿠폰 만료는 트랜잭션 시작 시각(`now()`)이 아니라 배정 시각(`clock_timestamp()`)으로 확인하고, 그 사이 만료로 배정할 쿠폰이 없으면 묶음 전체를 롤백해 다시 판정한다.
 
 ### 16.4 랜덤 마감과 추첨 (API 컨테이너·Worker)
 
@@ -1354,6 +1362,7 @@ COMMIT;
 ```
 - 정원 이하 후보 전원 당첨은 가용 쿠폰 수가 후보 수 이상인 경우에만 가능하다. 후보 또는 가용 재고가 0이면 당첨 없이 `DRAWN`. 실패 시 후보 스냅샷과 부분 당첨을 함께 롤백한다.
 - 마감 순간 순번이 0(채팅이 하나도 없음)이면 `cutoff_seq = 0`, 대상 0명.
+- **구현 (EVT-41):** 추첨 스캐너는 `persister` Worker의 `RandomDrawWorker`(1초 주기)다. 저장 경계는 C가 제공하는 `ChatPersistProgress.hasPersistedThrough`로 확인하고(`0-0`은 항상 준비됨), 30초 넘게 기다리면 경보 로그를 남긴다(OPS-13 연동 전). 후보 명단은 `giveaway_entries.seq`(사용자 ID 순 0부터)로 고정하고 `SecureRandom`으로 섞는다. 경품 하나의 실패는 다른 경품의 추첨을 막지 않는다. 마감된 경품은 50개씩 ID 순으로 이어서 조회하고 끝에 닿으면 처음부터 다시 보므로, 앞쪽 경품이 계속 저장을 기다려도 다른 방의 추첨이 밀리지 않는다.
 
 ### 16.5 쿠폰 배정
 
@@ -1655,6 +1664,7 @@ then (worker, every 10s):
 | `push.maxAttempts` | 3회 | 16.9 |
 | `board.cacheTtl` | 1초 (원문 참고. 적용과 값은 구현자 판단) | 9.10 |
 | `qkok.coupon-storage.presign-ttl`, `spring.servlet.multipart.max-file-size`·`max-request-size`, 요청당 쿠폰 수 | 60초, 5MB·101MB, 20장 | 8.2 |
+| `qkok.giveaway.draw.interval`, `qkok.giveaway.draw.alert-after` | 1초, 30초 | 16.4 |
 | `qkok.coupon-retention.interval` | 1시간 (미배정 경품 50개·쿠폰 200장·객체 삭제 500개씩) | 18장 |
 | 쿠폰 이미지 삭제 재시도, 업로드 유예 | 1분부터 두 배씩 최대 1일, 업로드 키는 1시간 뒤부터 정리 | 6.5 V5 |
 | `ws.heartbeat` | 10초/10초 | 8.3 |
