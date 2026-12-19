@@ -13,9 +13,6 @@ spring:
   flyway:
     enabled: false
 qkok:
-  auth:
-    jwt:
-      revocation-enabled: ${QKOK_AUTH_JWT_REVOCATION_ENABLED:false}
   classifier:
     ai:
       max-concurrent-rooms: ${QKOK_CLASSIFIER_AI_MAX_CONCURRENT_ROOMS:4}
