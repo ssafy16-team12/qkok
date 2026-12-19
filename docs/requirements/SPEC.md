@@ -254,6 +254,7 @@ ERD 이후 결정 중 아직 적용하지 않은 테이블·컬럼은 6.5에 담
 | join_code | VARCHAR(20) UK | 참여 코드 |
 | status | VARCHAR(20) | `SCHEDULED`, `LIVE`, `ENDED`. 기본 `SCHEDULED` |
 | started_at, ended_at | TIMESTAMPTZ NULL | |
+| end_stream_id | VARCHAR(40) NULL | 종료 시점의 Redis Stream ID(V9). Stream이 없으면 `0-0`. 종료 전에는 NULL |
 | created_at | TIMESTAMPTZ | |
 
 **chat_room_participants** (참여자) — PK `(chat_room_id, user_id)`, `joined_at`. 호스트는 `chat_rooms.host_id`로 확인한다.
@@ -634,7 +635,6 @@ CREATE INDEX idx_notifications_event ON notifications (event_id);
 | **room_cursor** (테이블) | `chat_room_id` PK FK, `last_stream_id` VARCHAR(40) 기본 `'0-0'`, `updated_at`. 방 생성 때 함께 생성하고 조건부 UPDATE로 펜싱 | CHAT-09·10·11 | C |
 | `giveaways.cutoff_stream_id` | VARCHAR(40). 랜덤 마감 순간의 Stream 위치. `room_cursor.last_stream_id`와 비교해 저장 완료 뒤 추첨 | PRIZE-08·11 | C |
 | `giveaways.replaces_giveaway_id`, `lineage_id` | BIGINT. 장애 뒤 대체 경품과 같은 계열 중복 당첨 방지 | OPS-02 | A·C |
-| `chat_rooms.end_stream_id` | VARCHAR(40). 행사 종료 시 접수를 막은 Stream 위치 (16.11) | CHAT-10, ROOM-04 | A·B |
 | `questions.match_detail` | 비교 세부 정보 JSONB | QA-01 | B |
 | `question_groups.created_at` | 묶음 생성 시각 | QA-01·02 | B |
 | **answer_sessions** (테이블) | `id`, `group_id`, `started_at`, `ended_at`. 그룹당 진행 중 회차 1개 | QA-09·10, NOTI-06 | B |
@@ -664,7 +664,7 @@ CREATE INDEX idx_notifications_event ON notifications (event_id);
 | `room:{roomId}:seq` | String | 마지막 발급 순번 (정수) | 행사 뒤 삭제 | 1KB 미만 |
 | `room:{roomId}:chat` | Stream | 전파·저장·분류가 읽는 채팅: `seq, userId, nickname, text, clientMsgId, acceptedAt` | 기존 10초 정리 주기 참고. 각 소비자의 처리 위치를 고려한 안전 범위에서 `XTRIM MINID`(16.11) | 약 8MB(원문 버스트 10초 지연 기준). Chat Server 지연을 포함해 재측정 [가정] |
 | `room:{roomId}:dedup:{userId}:{clientMsgId}` | String | 처음 접수 결과 `"<seq>:<acceptedAt 마이크로초>"` | 600초 | 약 1MB |
-| `room:{roomId}:ended` | String | 행사 종료 표시 (`"1"`). 있으면 채팅 Lua가 접수를 거절 | 행사 종료 뒤 7일 | 1KB 미만 |
+| `room:{roomId}:ended` | String | 행사 종료 표시(`"1"`). 존재하면 채팅 Lua가 신규 접수를 거절 | 종료 시 만료 없음. CHAT-10의 안전한 정리 후 7일 | 1KB 미만 |
 | `room:{roomId}:ratelimit:{userId}` | String | 시간 창 안 채팅 수 (고정 창 [추천]) | 창 길이 (예: 5초) | 약 1MB |
 | `room:{roomId}:lease:persister` | String | 저장 담당 워커 ID | 3초, 1초마다 연장 | 1KB 미만 |
 | 컨슈머 그룹 `classifier` | (Stream 내부) | 분류기 읽은 위치, 처리 중 목록 | — | — |
@@ -734,6 +734,7 @@ CREATE INDEX idx_notifications_event ON notifications (event_id);
 | 429 | `RATE_LIMITED` | 요청 과다 |
 | 500 | `INTERNAL_SERVER_ERROR` | REST 요청 처리 중 발생한 예상 밖 서버 오류 |
 | 503 | `DRAW_NOT_READY` | 랜덤 마감 뒤 저장 대기 중 (재시도 가능, `Retry-After`) |
+| 503 | `CHAT_CLOSURE_UNAVAILABLE` | Redis에서 신규 접수 차단과 종료 경계를 확인하지 못함. 종료 재요청 가능 |
 | 기존 오류 상태 | `HTTP_ERROR` | 공통 또는 기능별 응답 코드가 지정되지 않은 오류 |
 
 서비스 JWT의 동일 출처 쿠키, API·Chat의 공통 공개키 검증 정책, 역할별 설정은 [AUTH-04 상세 설계](../design/auth-04-jwt-validation.md)를 참고한다.
@@ -757,7 +758,7 @@ CREATE INDEX idx_notifications_event ON notifications (event_id);
 | GET /api/events/{id} | 기존 참여자 | — | `200 OK`, `{id, title, status, myRole}`. `ENDED` 행사도 입장 기록이 있는 사용자만 이 경로에서 조회할 수 있다. 미입장 사용자는 `403 NOT_JOINED`. 활성 경품 응답은 ROOM-06 후속 연동에서 추가한다. |
 | **[추후 구현 ROOM-07]** PATCH /api/events/{id} | 호스트 | `{title}` | |
 | POST /api/events/{id}/start | 호스트 | — | `200 OK`, `{id, status, startedAt}`. `SCHEDULED`에서 `LIVE`로 바꿀 때만 서버의 시작 시각을 기록한다. 이미 `LIVE`이면 기존 시작 시각을 반환하고 `ENDED`이면 `409 INVALID_STATE`를 반환한다. |
-| POST /api/events/{id}/end | 호스트 | — | Redis 신규 채팅 접수를 차단하고 경계를 기록. DB `LIVE → ENDED` 및 준비·진행 경품 종료. 확정 당첨·배정·알림은 보존하며 `CLOSED` 랜덤은 계속 추첨. 16.11의 정리 순서 적용, 멱등 |
+| POST /api/events/{id}/end | 호스트 | 본문 없음 | `200 OK`, `{id, status: "ENDED", endedAt}`. 채팅 접수를 차단하고 종료 경계·시각과 준비·진행 경품 취소를 함께 확정한다. 종료 재요청에는 최초 결과를 반환한다. 상세 규칙은 16.11을 따른다. |
 | POST /api/events/{id}/join | 로그인 | — | `200 OK`, `{id, title, status, myRole}`. `SCHEDULED`·`LIVE` 행사에 입장한다. 반복 요청은 최초 입장 시각을 유지한다. `ENDED` 행사는 입장 기록에 관계없이 `409 INVALID_STATE`를 반환한다. |
 | **[추후 구현 CHAT-04·CHAT-14]** GET /api/events/{id}/messages | 해당 행사 호스트·참여자 | 과거로: `?before={seq}&limit=50` / 앞으로: `?afterSeq={seq}&limit=100` | 둘 다 `seq` 오름차순 `{items:[{seq, userId, nickname, text, acceptedAt}], nextBefore, nextAfter}`. 아무 커서도 없으면 최신 50건. 재접속 때 `afterSeq`로 끝까지 이어 받는다 |
 
@@ -1239,7 +1240,7 @@ loop while running and lease "room:{r}:lease:persister" is mine:
 
 ### 16.3 선착순 판정 (16.2의 트랜잭션 안)
 
-**즉시 시작 [확정 요구, 구현안 추천]:** 호스트 버튼 요청에서 경품 행을 잠근 뒤 같은 방이 `LIVE`이고 해당 선착순이 `SCHEDULED`인지 재확인한다. 같은 경품 행 잠금 아래 유효 미배정 재고가 0개면 시작을 거절하고 재고 부족을 표시한다. 양수면 `min(capacity, 가용 재고)`를 상한으로 정한다. Redis `TIME`으로 채팅 접수와 같은 시계의 현재 경계를 읽고 `opens_at`·`effective_capacity`·`OPEN`을 함께 커밋한다. 커밋 뒤 시작 상태를 방 UI에 전파한다. 중복 시작 요청은 저장된 경계와 상한을 유지한다. OPEN 중 쿠폰 등록·삭제도 같은 경품 행 잠금 아래 거절한다. 행사 종료 시 커밋한 당첨을 보존한다. 경품 단독 취소는 추후 구현이다. 접수 시각이 시작 경계와 같은 마이크로초에 걸린 경우에는 실제 접수 순서로 구분해야 하며, DB의 랜덤 전용 cutoff_seq는 유지한다. 시작 시 Redis 순번을 시각과 같이 읽어 경계를 구분하는 방안은 [구현 검토]다.
+**즉시 시작 [확정 요구, 구현안 추천]:** 호스트 요청에서 행사 행을 `FOR SHARE`로 잠가 `LIVE`를 확인한 다음 경품 행을 잠그고 해당 선착순이 `SCHEDULED`인지 재확인한다(16.11). 같은 경품 행 잠금 아래 유효 미배정 재고가 0개면 시작을 거절하고 재고 부족을 표시한다. 양수면 `min(capacity, 가용 재고)`를 상한으로 정한다. Redis `TIME`으로 채팅 접수와 같은 시계의 현재 경계를 읽고 `opens_at`·`effective_capacity`·`OPEN`을 함께 커밋한다. 커밋 뒤 시작 상태를 방 UI에 전파한다. 중복 시작 요청은 저장된 경계와 상한을 유지한다. OPEN 중 쿠폰 등록·삭제도 같은 경품 행 잠금 아래 거절한다. 행사 종료 시 커밋한 당첨을 보존한다. 경품 단독 취소는 추후 구현이다. 접수 시각이 시작 경계와 같은 마이크로초에 걸린 경우에는 실제 접수 순서로 구분해야 하며, DB의 랜덤 전용 cutoff_seq는 유지한다. 시작 시 Redis 순번을 시각과 같이 읽어 경계를 구분하는 방안은 [구현 검토]다.
 ```sql
 -- lock the prepared or open row to serialize with the start button transaction
 SELECT id, capacity, effective_capacity, winner_count, opens_at, status, coalesce(lineage_id, id) AS lineage
@@ -1573,6 +1574,14 @@ UPDATE notifications
 
 ### 16.11 Stream 정리와 행사 종료
 
+**ROOM-04 행사 종료** · [설계와 검증](../design/room-101-end-event.md)
+
+1. JWT·CSRF를 검사한 뒤 행사 행을 `FOR NO KEY UPDATE`로 잠그고 호스트를 확인한다. 인증 누락·무효는 401, CSRF 오류나 호스트가 아닌 사용자는 403, 없는 행사는 404, 시작 전은 409 `INVALID_STATE`다. 실패 시 Redis와 경품을 변경하지 않는다. 이미 종료된 행사는 저장된 시각과 경계를 유지하고 Redis를 다시 호출하지 않는다.
+2. **채팅 접수와 종료 경계(A·B)** · `accept_chat.lua`와 `end_chat.lua`는 같은 Redis의 `room:{r}:chat`과 `room:{r}:ended`를 공유한다. 종료 Lua는 `XINFO STREAM`의 `last-generated-id`를 읽고 `SET room:{r}:ended 1 NX`를 한 번에 실행한다. Stream이 없으면 `0-0`을 쓰며, 모든 메시지가 trim된 경우에도 마지막 발급 ID를 쓴다. 종료보다 먼저 성공한 접수까지가 저장·분류·전파 대상이다. 이후 신규 접수는 순번 증가와 `XADD` 전에 거절한다. 기존 접수 결과를 돌려주는 재전송 규칙은 CHAT-08에 따른다.
+3. **DB 반영과 경품 종료(B·C)** · V9의 `chat_rooms.end_stream_id`에 경계를 저장하고 `LIVE → ENDED`와 해당 행사의 `SCHEDULED`·`OPEN → CANCELLED`를 한 트랜잭션에서 같은 종료 시각으로 처리한다. 확정된 당첨·쿠폰·알림과 `CLOSED`·`DRAWN`·`CANCELLED`는 유지한다. 마감된 랜덤 경품은 기존 마감 경계까지 저장을 확인한 뒤 추첨한다.
+4. **경합 시 잠금 순서(B·C)** · 행사와 경품을 모두 잠그는 경로는 행사 먼저, 경품 다음 순서를 지킨다. 경품 생성·시작은 같은 트랜잭션에서 행사 행을 `FOR SHARE`로 잠그고 `LIVE`를 확인한다. 선착순 판정과 마감은 경품 행 잠금 뒤 `OPEN`을 재확인하거나 조건부 갱신의 영향 행 수를 검사한다. 먼저 마감한 경품은 행사 종료가 덮어쓰지 않는다. 행사 종료가 먼저 취소한 경품에는 신규 당첨·배정·알림을 만들지 않는다.
+5. **실패와 정리** · Redis 응답이 불확실하면 503을 반환한다. DB 실패 시 행사와 경품 변경을 함께 롤백하되 Redis 차단은 해제하지 않는다. 같은 종료 요청을 재시도한다. 종료 API는 Stream과 순번을 삭제하지 않는다. CHAT-10은 DB 종료와 모든 소비자의 처리 완료를 확인한 뒤 정리한다. 화면의 `EVENT_ENDED` 전달은 커밋 이후로 한정하며 구체적인 전송 방식은 7.3에서 결정한다.
+
 **기존 처리 위치와 추가 검토.** Persister `room_cursor`와 AI Consumer Group의 last-delivered-id·PEL은 기존 방식으로 계속 반영한다. 행사 중 `XTRIM` 및 종료 후 `DEL`의 안전 조건에는 관련 Chat Server의 처리 위치도 고려한다. 기존 두 소비자 조건만으로 채팅 전파에 필요한 데이터까지 지울 수 있다고 보지 않는다. 아래는 기존 정리 절차에 검토 지점을 표시한 것으로, 서버 진행 위치의 수집·정리 반영 기준과 지연·중단 서버 및 재시작의 처리 방식은 [구현 검토]다.
 
 
@@ -1584,15 +1593,15 @@ every 10s (worker), per live room:
   priorBoundary = min(cursor, pending smallest, lastDel)
   determine safe <= priorBoundary using the relevant Chat Server progress (implementation review)
   XTRIM room:{r}:chat MINID <safe>        -- keeps entries >= safe; only after safety conditions are met
-on POST /events/{id}/end (API) — every step is safe to re-run; the endpoint is idempotent:
-  1. Redis Lua (one script): SET room:{r}:ended 1, then return last-generated-id of room:{r}:chat
-     → from now on the chat Lua rejects every new chat, so the returned id is the final boundary
-  2. DB: UPDATE chat_rooms SET status = 'ENDED', ended_at = now(), end_stream_id = :boundary
-          WHERE id = :r AND status = 'LIVE'          (already ENDED → keep the stored boundary)
-     cancel only SCHEDULED / OPEN giveaways of the room; preserve committed winners, assignments and notifications
-     leave CLOSED random giveaways for the scanner (wait until the cutoff was persisted)
-  3. provide EVENT_ENDED to the room (state transport: 7.3)
-  If step 2 fails after step 1, chats are already blocked; calling /end again finishes the job.
+on POST /api/events/{id}/end (API)
+  begin transaction, lock room FOR NO KEY UPDATE, check host
+  if ENDED return stored result, reject other non-LIVE states
+  Redis Lua reads last-generated-id (0-0 for a missing stream) and sets room:{r}:ended to 1 atomically
+  UPDATE chat_rooms SET status = 'ENDED', ended_at = clock_timestamp(), end_stream_id = :boundary
+      WHERE id = :r AND status = 'LIVE' RETURNING ended_at
+  UPDATE giveaways SET status = 'CANCELLED', ended_at = :ended_at
+      WHERE chat_room_id = :r AND status IN ('SCHEDULED', 'OPEN')
+  commit before notifying clients (state transport pending, 7.3)
 then (worker, every 10s):
   only for rooms with status = ENDED in DB and the Redis ended flag present
   wait until streamIdGte(cursor, end_stream_id) and classifier lag = 0 and pending = 0 (alarm after 10 min)
@@ -1768,6 +1777,8 @@ DELETE FROM chat_messages WHERE chat_room_id = :r;
 | 17 | 원문 대표 질문을 다른 그룹으로 이동 | 제외(12/7 질문 이동 제외). 최초 질문 대표는 추가 검증 참조 |
 | 18 | 원문 다른 방 그룹으로 병합·이동 요청 | 제외. 기존 방 경계는 MVP 답변 시작·실패 후보 조회와 추후 수동 판정에 각각 적용(404, 변경 없음) |
 | 19 | `/end` 처리 중 Redis 표시 뒤 DB 갱신 실패 → `/end` 재호출 | 채팅은 이미 막혀 있고, 재호출로 종료가 끝남. 정리 워커는 DB가 `ENDED`가 되고 16.11의 모든 소비자 정리 조건을 충족한 뒤에만 Stream을 지움 |
+| 19a | 빈 행사와 전체 trim 후 종료, 종료 중 채팅 접수, 동시 종료 | 미생성 Stream은 `0-0`, trim된 Stream은 마지막 발급 ID를 보존한다. 차단 뒤 순번과 Stream은 증가하지 않으며 재요청은 최초 시각과 경계를 유지한다. |
+| 19b | 경품 마감·신규 판정과 행사 종료 경합 | 먼저 확정된 결과를 보존하고 이미 취소된 경품의 새 당첨 처리를 차단한다. 다른 행사에는 영향이 없다. |
 | 20 | 랜덤 마감 직후 행사 종료, Persister 지연 | 종료 뒤에도 추첨 스캐너가 저장 완료를 기다려 추첨을 마침 |
 | 21 | 쿠폰 대량 등록·삭제와 선착순 시작 또는 판정 경합 | 시작 전 경품 행을 함께 잠근다. OPEN 이후 변경 요청은 거절한다. Persister는 2초 잠금 대기 한도 안에서 진행하거나 전체 롤백 후 재시도한다. 순위순 대기 배정은 추후 구현에서 검증 |
 | 22 | 접수된 채팅의 응답이 유실된 뒤 행사 종료, 같은 `clientMsgId`로 재전송 | `EVENT_NOT_LIVE`가 아니라 원래 `CHAT_ACCEPTED` |

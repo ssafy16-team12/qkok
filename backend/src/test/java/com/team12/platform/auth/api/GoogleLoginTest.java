@@ -86,6 +86,8 @@ import com.team12.platform.question.repository.UnassignedQuestionRepository.Even
 import com.team12.platform.question.repository.UnassignedQuestionRepository.Item;
 import com.team12.platform.room.repository.RoomRepository;
 import com.team12.platform.room.repository.RoomRepository.RoomSummary;
+import com.team12.platform.room.service.RoomEndService;
+import com.team12.platform.room.service.RoomEndService.EndedRoom;
 import com.team12.platform.room.service.RoomParticipationService;
 import com.team12.platform.room.service.RoomParticipationService.Role;
 import com.team12.platform.room.service.RoomParticipationService.RoomVisit;
@@ -135,6 +137,9 @@ class GoogleLoginTest {
 
 	@MockitoBean
 	private RoomStartService starts;
+
+	@MockitoBean
+	private RoomEndService ends;
 
 	@MockitoBean
 	private RoomRepository rooms;
@@ -238,6 +243,20 @@ class GoogleLoginTest {
 	}
 
 	@Test
+	void endUsesOnlyTheSignedInHostAndDoesNotExposeTheStreamBoundary() throws Exception {
+		var issued = jwtIssuer.issueCookie(42);
+		var access = new Cookie(issued.getName(), issued.getValue());
+		var response = mvc.perform(get("/api/csrf").cookie(access)).andReturn().getResponse();
+		var csrf = MockCookie.parse(response.getHeader(HttpHeaders.SET_COOKIE));
+		when(ends.end(17, 42)).thenReturn(new EndedRoom(17, "ENDED", OffsetDateTime.now()));
+		mvc.perform(post("/api/events/17/end").param("userId", "99").cookie(access, csrf)
+			.header(CsrfCookie.HEADER, csrf.getValue()))
+			.andExpect(status().isOk()).andExpect(jsonPath("$.status").value("ENDED"))
+			.andExpect(jsonPath("$.id").value(17)).andExpect(jsonPath("$.endedAt").exists())
+			.andExpect(jsonPath("$.endStreamId").doesNotExist());
+	}
+
+	@Test
 	void rejectsInvalidRoomCredentialsBeforeTheRoomServicesRun() throws Exception {
 		var issued = jwtIssuer.issueCookie(42);
 		var access = new Cookie(issued.getName(), issued.getValue());
@@ -245,7 +264,7 @@ class GoogleLoginTest {
 		mvc.perform(get("/api/events/17")).andExpect(status().isUnauthorized());
 		mvc.perform(head("/api/events/17")).andExpect(status().isUnauthorized());
 		mvc.perform(get("/api/events/17").cookie(invalid)).andExpect(status().isUnauthorized());
-		for (String action : List.of("join", "start")) {
+		for (String action : List.of("join", "start", "end")) {
 			String path = "/api/events/17/" + action;
 			mvc.perform(post(path)).andExpect(status().isUnauthorized())
 				.andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
@@ -255,7 +274,7 @@ class GoogleLoginTest {
 			mvc.perform(post(path).cookie(access, new Cookie(CsrfCookie.NAME, "one"))
 				.header(CsrfCookie.HEADER, "two")).andExpect(status().isForbidden());
 		}
-		verifyNoInteractions(participation, starts);
+		verifyNoInteractions(participation, starts, ends);
 	}
 
 	@Test
