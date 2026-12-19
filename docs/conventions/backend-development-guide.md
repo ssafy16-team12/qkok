@@ -56,7 +56,7 @@ com.team12.platform
 | `chat` | `ws`는 STOMP 설정·연결 인증·수신 핸들러, `lua`는 채팅 접수와 관련 Redis Lua의 호출, `relay`는 방별 Stream 읽기와 실시간 전파를 담당합니다. 채팅 영속화의 실행 루프는 `persist`에 둡니다. |
 | `persist` | 채팅의 순차 저장·커서 갱신·Stream 정리와 저장 단계의 실행 흐름을 담당합니다. 선착순 판정과 쿠폰 배정은 `giveaway`의 로직을 호출합니다. |
 | `giveaway` | `api`는 경품 HTTP 요청, `selection`은 선착순·랜덤 판정, `coupon`은 쿠폰 유효성·재고·배정, `service`는 유스케이스 조정, `repository`는 데이터 접근을 맡습니다. |
-| `question` | `api`는 질문 조회와 호스트 요청, `classifier`는 AI 분석과 군집 편입 실행, `answer`는 답변 회차, `service`는 공유 유스케이스, `repository`는 질문·군집 등 데이터 접근을 담당합니다. |
+| `question` | `api`는 질문 조회와 호스트 요청, `classifier`는 AI 분석과 군집 편입 실행, `answer`는 답변 상태 전이, `service`는 공유 유스케이스, `repository`는 질문·군집 등 데이터 접근을 담당합니다. |
 | `notify` | `api`는 알림 조회, `push`는 Web Push 발송 실행, `service`는 알림 생성, `repository`는 알림·구독 데이터 접근을 담당합니다. |
 | `ops` | Redis 장애 등 운영·복구 유스케이스를 담당합니다. 실제 실행 경로와 권한은 해당 운영 작업을 설계할 때 정합니다. |
 

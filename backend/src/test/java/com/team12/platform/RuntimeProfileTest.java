@@ -42,6 +42,8 @@ class RuntimeProfileTest {
 			assertThat(app.getBeansOfType(ApiExceptionHandler.class)).hasSize("api".equals(role) ? 1 : 0);
 			assertChatAcceptance(app, "chat".equals(role));
 			assertRoomQuery(app, true);
+			assertThat(app.containsBean("answerService")).isEqualTo("api".equals(role));
+			assertThat(app.containsBean("answerRepository")).isEqualTo("api".equals(role));
 			assertThat(app.containsBean("chatWebSocketConfiguration")).isEqualTo("chat".equals(role));
 			assertThat(app.containsBean("chatSessionRegistry")).isEqualTo("chat".equals(role));
 			assertThat(app.containsBean("chatSessionExpiryExecutor")).isEqualTo("chat".equals(role));
@@ -109,6 +111,8 @@ class RuntimeProfileTest {
 		assertThat(app.getBeansOfType(ApiExceptionHandler.class)).isEmpty();
 		assertChatAcceptance(app, false);
 		assertRoomQuery(app, false);
+		assertThat(app.containsBean("answerService")).isFalse();
+		assertThat(app.containsBean("answerRepository")).isFalse();
 		assertThat(app.containsBean("chatWebSocketConfiguration")).isFalse();
 		assertThat(app.containsBean("chatSessionRegistry")).isFalse();
 		assertThat(app.containsBean("chatSessionExpiryExecutor")).isFalse();

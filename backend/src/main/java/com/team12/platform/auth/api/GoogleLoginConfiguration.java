@@ -118,6 +118,8 @@ class GoogleLoginConfiguration {
 				ROUTES.matcher(HttpMethod.POST, "/api/events/{id}/join"),
 				ROUTES.matcher(HttpMethod.POST, "/api/events/{id}/start"),
 				ROUTES.matcher(HttpMethod.POST, "/api/events"),
+				ROUTES.matcher(HttpMethod.POST, "/api/question-groups/{id}/answer-start"),
+				ROUTES.matcher(HttpMethod.POST, "/api/question-groups/{id}/answer-end"),
 				ROUTES.matcher(HttpMethod.GET, UNVERIFIED_PATH),
 				ROUTES.matcher(HttpMethod.HEAD, UNVERIFIED_PATH),
 				ROUTES.matcher(HttpMethod.GET, UNGROUPED_PATH),
