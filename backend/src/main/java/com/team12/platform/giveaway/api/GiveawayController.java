@@ -1,0 +1,39 @@
+package com.team12.platform.giveaway.api;
+
+import java.security.Principal;
+
+import org.springframework.context.annotation.Profile;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+
+import com.team12.platform.giveaway.service.GiveawayService;
+
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
+
+/**
+ * 호스트의 경품 준비(PRIZE-01).
+ */
+@Profile("api")
+@RestController
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
+public class GiveawayController {
+	private final GiveawayService giveawayService;
+
+	@PostMapping("/api/events/{id}/giveaways")
+	@ResponseStatus(HttpStatus.CREATED)
+	public PrepareGiveawayResponse prepare(Principal principal,
+		@PathVariable("id")
+		long roomId,
+		@RequestBody
+		PrepareGiveawayRequest request) {
+		long userId = GiveawayApiPrincipal.userId(principal);
+		var prepared = giveawayService.prepare(userId, roomId, request.type(), request.prizeName(),
+			request.capacity());
+		return new PrepareGiveawayResponse(prepared.id(), prepared.status());
+	}
+}

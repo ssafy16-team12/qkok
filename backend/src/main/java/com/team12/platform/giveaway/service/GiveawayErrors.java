@@ -25,6 +25,14 @@ public final class GiveawayErrors {
 		return new ApiException(HttpStatus.FORBIDDEN, "FORBIDDEN", "행사 호스트만 쿠폰을 관리할 수 있습니다.");
 	}
 
+	public static ApiException notEventHost() {
+		return new ApiException(HttpStatus.FORBIDDEN, "FORBIDDEN", "행사 호스트만 경품을 준비할 수 있습니다.");
+	}
+
+	public static ApiException activeFirstComeExists() {
+		return new ApiException(HttpStatus.CONFLICT, "ACTIVE_FIRST_COME_EXISTS", "준비 중이거나 진행 중인 선착순 경품이 이미 있습니다.");
+	}
+
 	public static ApiException invalidState(String message) {
 		return new ApiException(HttpStatus.CONFLICT, "INVALID_STATE", message);
 	}

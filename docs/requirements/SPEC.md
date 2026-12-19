@@ -800,7 +800,7 @@ CREATE INDEX idx_notifications_event ON notifications (event_id);
 **경품**
 | 메서드 · 경로 | 권한 | 요청 | 응답 / 비고 |
 | --- | --- | --- | --- |
-| POST /api/events/{id}/giveaways | 호스트 | `{type, prizeName, capacity}` | `{id, status}`. 선착순은 `SCHEDULED`(시작 전 준비, `opensAt` 없음), 랜덤은 `OPEN`. 이미 준비 중이거나 열린 선착순이 있으면 409. 커밋 뒤 `GIVEAWAY_ANNOUNCED` 방 화면 상태 제공(중계 방식은 7.3 검토) |
+| POST /api/events/{id}/giveaways | 호스트 | `{type, prizeName, capacity}`. `prizeName`은 앞뒤 공백을 뺀 1~100자, `capacity`는 1 이상 | `201 {id, status}`. 선착순은 `SCHEDULED`(시작 전 준비, `opensAt` 없음), 랜덤은 `OPEN`. 행사 행을 `FOR SHARE`로 잠가 `LIVE`를 확인한 뒤 만들어 행사 종료와 순서를 맞춘다. 입력 오류 `400 VALIDATION_FAILED`, 행사 없음 404, 호스트가 아니면 403, `LIVE`가 아니면 `409 INVALID_STATE`, 이미 준비 중이거나 열린 선착순이 있으면 `409 ACTIVE_FIRST_COME_EXISTS`(부분 UNIQUE 인덱스로 동시 요청도 한 건만 생성). 랜덤(`type=RANDOM`)은 PRIZE-03에서 추가하며 그 전에는 400. 커밋 뒤 `GIVEAWAY_ANNOUNCED` 방 화면 상태 제공(중계 방식은 7.3 검토) |
 | POST /api/giveaways/{id}/start | 호스트 | — | `SCHEDULED → OPEN`. 경품 잠금 안에서 유효 재고 0이면 409 재고 부족(오류 코드명은 구현 계약에서 고정). 시작 경계와 당첨 상한을 저장하고 중복 시작 시 둘 다 유지한다(16.3). |
 | GET /api/events/{id}/giveaways | 참여자 | — | 기존 운영 화면·현황판의 경품 카드에 필요한 정보. `[{id, type, prizeName, capacity, effectiveCapacity, winnerCount, status, opensAt}]`는 조회 계약 제안이며 별도 페이지는 요구하지 않는다. 시작이 확정된 선착순은 실제 상한을 표시한다. |
 | **[추후 구현 PRIZE-06]** POST /api/giveaways/{id}/cancel | 호스트 | — | `SCHEDULED/OPEN → CANCELLED`. 이미 확정된 당첨은 유지 |

@@ -127,6 +127,7 @@ class GoogleLoginConfiguration {
 				ROUTES.matcher(HttpMethod.HEAD, UNGROUPED_PATH),
 				ROUTES.matcher(HttpMethod.GET, QUESTION_GROUPS_PATH),
 				ROUTES.matcher(HttpMethod.HEAD, QUESTION_GROUPS_PATH),
+				ROUTES.matcher(HttpMethod.POST, "/api/events/{id}/giveaways"),
 				ROUTES.matcher(HttpMethod.POST, COUPONS_PATH),
 				ROUTES.matcher(HttpMethod.GET, COUPONS_PATH),
 				ROUTES.matcher(HttpMethod.HEAD, COUPONS_PATH),
