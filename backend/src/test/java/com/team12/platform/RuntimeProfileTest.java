@@ -17,6 +17,13 @@ import org.springframework.context.ConfigurableApplicationContext;
 import com.team12.platform.chat.lua.ChatAcceptanceService;
 import com.team12.platform.chat.ws.TestJwt;
 import com.team12.platform.common.exception.ApiExceptionHandler;
+import com.team12.platform.giveaway.api.CouponController;
+import com.team12.platform.giveaway.api.WinnerCouponController;
+import com.team12.platform.giveaway.coupon.CouponImageRetentionWorker;
+import com.team12.platform.giveaway.service.CouponRetentionService;
+import com.team12.platform.persist.ChatBatchPersister;
+import com.team12.platform.persist.ChatPersistProgress;
+import com.team12.platform.persist.ChatPersistWorker;
 import com.team12.platform.question.classifier.QuestionClassificationBatchService;
 import com.team12.platform.question.repository.QuestionGroupRepository;
 import com.team12.platform.question.repository.UnassignedQuestionRepository;
@@ -38,10 +45,16 @@ class RuntimeProfileTest {
 			assertThat(app.getEnvironment().getActiveProfiles()).containsExactly(role, "local");
 			assertThat(app.getEnvironment().getProperty("local.server.port")).isNotBlank();
 			assertThat(app.getBeansOfType(Flyway.class)).isEmpty();
+			assertThat(app.containsBean("questionRecoveryRunner")).isFalse();
 			assertThat(app.containsBean("springSecurityFilterChain")).isFalse();
 			assertThat(app.getBeansOfType(ApiExceptionHandler.class)).hasSize("api".equals(role) ? 1 : 0);
+			assertThat(app.getBeansOfType(ChatBatchPersister.class)).isEmpty();
+			assertThat(app.getBeansOfType(ChatPersistWorker.class)).isEmpty();
+			assertThat(app.getBeansOfType(ChatPersistProgress.class)).isEmpty();
 			assertChatAcceptance(app, "chat".equals(role));
 			assertRoomQuery(app, true);
+			assertThat(app.containsBean("answerService")).isEqualTo("api".equals(role));
+			assertThat(app.containsBean("answerRepository")).isEqualTo("api".equals(role));
 			assertEndServices(app, "api".equals(role));
 			assertThat(app.containsBean("chatWebSocketConfiguration")).isEqualTo("chat".equals(role));
 			assertThat(app.containsBean("chatSessionRegistry")).isEqualTo("chat".equals(role));
@@ -54,6 +67,9 @@ class RuntimeProfileTest {
 			assertThat(app.getBeansOfType(UnassignedQuestionRepository.class)).hasSize("api".equals(role) ? 1 : 0);
 			assertThat(app.getBeansOfType(UnassignedQuestionService.class)).hasSize("api".equals(role) ? 1 : 0);
 			assertThat(app.getBeansOfType(QuestionGroupService.class)).hasSize("api".equals(role) ? 1 : 0);
+			assertThat(app.getBeansOfType(CouponController.class)).hasSize("api".equals(role) ? 1 : 0);
+			assertThat(app.getBeansOfType(WinnerCouponController.class)).hasSize("api".equals(role) ? 1 : 0);
+			assertThat(app.getBeansOfType(CouponRetentionService.class)).isEmpty();
 			assertNoLocalAiModels(app);
 		}
 	}
@@ -107,9 +123,15 @@ class RuntimeProfileTest {
 		assertThat(profiles).contains("persister", "push").doesNotContain("api", "chat");
 		assertThat(app.getEnvironment().getProperty("local.server.port")).isNull();
 		assertThat(app.getBeansOfType(Flyway.class)).isEmpty();
+		assertThat(app.containsBean("questionRecoveryRunner")).isFalse();
 		assertThat(app.getBeansOfType(ApiExceptionHandler.class)).isEmpty();
+		assertThat(app.getBeansOfType(ChatBatchPersister.class)).hasSize(1);
+		assertThat(app.getBeansOfType(ChatPersistWorker.class)).hasSize(1);
+		assertThat(app.getBeansOfType(ChatPersistProgress.class)).hasSize(1);
 		assertChatAcceptance(app, false);
 		assertRoomQuery(app, false);
+		assertThat(app.containsBean("answerService")).isFalse();
+		assertThat(app.containsBean("answerRepository")).isFalse();
 		assertEndServices(app, false);
 		assertThat(app.containsBean("chatWebSocketConfiguration")).isFalse();
 		assertThat(app.containsBean("chatSessionRegistry")).isFalse();
@@ -120,6 +142,11 @@ class RuntimeProfileTest {
 		assertThat(app.getBeansOfType(UnassignedQuestionRepository.class)).isEmpty();
 		assertThat(app.getBeansOfType(UnassignedQuestionService.class)).isEmpty();
 		assertThat(app.getBeansOfType(QuestionGroupService.class)).isEmpty();
+		assertThat(app.getBeansOfType(CouponController.class)).isEmpty();
+		assertThat(app.getBeansOfType(WinnerCouponController.class)).isEmpty();
+		assertThat(app.getBeansOfType(CouponRetentionService.class)).hasSize(1);
+		// 쿠폰 저장소를 켜지 않은 Worker는 정리 작업을 예약하지 않는다.
+		assertThat(app.getBeansOfType(CouponImageRetentionWorker.class)).isEmpty();
 	}
 
 	private void assertNoLocalAiModels(ConfigurableApplicationContext app) {

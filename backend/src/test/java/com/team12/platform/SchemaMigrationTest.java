@@ -44,7 +44,9 @@ class SchemaMigrationTest {
 	void flywayAppliesCoreSchema() {
 		assertThat(flyway.info().applied())
 			.anyMatch(migration -> migration.getScript().equals("V2__create_core_schema.sql"))
-			.anyMatch(migration -> migration.getScript().equals("V3__add_question_classification_claims.sql"));
+			.anyMatch(migration -> migration.getScript().equals("V3__add_question_classification_claims.sql"))
+			.anyMatch(migration -> migration.getScript().equals("V7__add_answer_notifications.sql"))
+			.anyMatch(migration -> migration.getScript().equals("V8__finish_active_answers.sql"));
 
 		var tables = database.queryForList("""
 			SELECT table_name FROM information_schema.tables
@@ -250,10 +252,12 @@ class SchemaMigrationTest {
 	}
 
 	@Test
-	void answerStartedNotificationCanRepeatForSameGroup() {
+	void answerStartedNotificationIsUniquePerAskerAndGroup() {
 		insertNotification("ANSWER_STARTED", 20L);
 
-		assertThatCode(() -> insertNotification("ANSWER_STARTED", 20L)).doesNotThrowAnyException();
+		insertNotification("ANSWER_STARTED", 21L);
+		assertThatThrownBy(() -> insertNotification("ANSWER_STARTED", 20L))
+			.isInstanceOf(DataIntegrityViolationException.class);
 	}
 
 	private long insertUser(String subject) {

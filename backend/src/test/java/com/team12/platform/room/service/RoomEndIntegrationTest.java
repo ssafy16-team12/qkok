@@ -30,6 +30,7 @@ import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
+import org.springframework.jdbc.datasource.init.ScriptUtils;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -38,6 +39,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import com.team12.platform.chat.lua.ChatKeys;
 import com.team12.platform.common.exception.ApiException;
+import com.team12.platform.question.answer.AnswerService;
 
 @ActiveProfiles("api")
 @EnabledIfEnvironmentVariable(named = "TEAM12_RUN_INFRA_TESTS", matches = "true")
@@ -47,6 +49,9 @@ class RoomEndIntegrationTest {
 
 	@Autowired
 	private RoomEndService rooms;
+
+	@Autowired
+	private AnswerService answers;
 
 	@Autowired
 	private RoomCreationService creation;
@@ -79,6 +84,13 @@ class RoomEndIntegrationTest {
 		DataSource source) {
 		jdbc.execute("CREATE SCHEMA " + SCHEMA);
 		new ResourceDatabasePopulator(new ClassPathResource("db/migration/V2__create_core_schema.sql"),
+			new ClassPathResource("db/migration/V3__add_question_classification_claims.sql"),
+			new ClassPathResource("db/migration/V7__add_answer_notifications.sql")).execute(source);
+		var triggers = new ResourceDatabasePopulator(
+			new ClassPathResource("db/migration/V8__finish_active_answers.sql"));
+		triggers.setSeparator(ScriptUtils.EOF_STATEMENT_SEPARATOR);
+		triggers.execute(source);
+		new ResourceDatabasePopulator(
 			new ClassPathResource("db/migration/V9__add_room_end_stream_id.sql")).execute(source);
 		// 다른 통합 테스트의 Redis 행사 키와 겹치지 않게 한다.
 		jdbc.execute("ALTER TABLE chat_rooms ALTER COLUMN id RESTART WITH "
@@ -104,6 +116,19 @@ class RoomEndIntegrationTest {
 	@AfterEach
 	void clean() {
 		redis.delete(List.of(ChatKeys.ended(room), ChatKeys.seq(room), ChatKeys.chat(room)));
+	}
+
+	@Test
+	void completesOnlyTheActiveAnswerAtTheFirstRoomEndTime() {
+		long manual = startAnswer();
+		var completed = answers.end(manual, host);
+		long active = startAnswer();
+
+		var ended = rooms.end(room, host);
+		assertCompletedAt(active, ended.endedAt());
+		assertThat(rooms.end(room, host)).isEqualTo(ended);
+		assertThat(answers.end(active, host).endedAt()).isEqualTo(ended.endedAt());
+		assertThat(answers.end(manual, host)).isEqualTo(completed);
 	}
 
 	@Test
@@ -183,6 +208,7 @@ class RoomEndIntegrationTest {
 
 	@Test
 	void databaseFailureKeepsChatClosedAndRetryFinishesAtTheSameBoundary() {
+		long active = startAnswer();
 		assertThat(accept()).isEqualTo("OK");
 		var last = redis.opsForStream().range(ChatKeys.chat(room), Range.unbounded()).getLast().getId();
 		long prize = giveaway(room, "RANDOM", "OPEN");
@@ -190,6 +216,9 @@ class RoomEndIntegrationTest {
 		try {
 			assertThatThrownBy(() -> rooms.end(room, host)).isInstanceOf(DataIntegrityViolationException.class);
 			assertThat(roomStatus()).isEqualTo("LIVE");
+			assertThat(jdbc.queryForObject("""
+				SELECT status = 'ANSWERING' AND answered_at IS NULL FROM question_groups WHERE id = ?
+				""", Boolean.class, active)).isTrue();
 			assertThat(boundary()).isNull();
 			assertThat(status(prize)).isEqualTo("OPEN");
 			assertThat(accept()).isEqualTo("ENDED");
@@ -198,11 +227,26 @@ class RoomEndIntegrationTest {
 			jdbc.execute("ALTER TABLE giveaways DROP CONSTRAINT fail_close");
 		}
 		var result = rooms.end(room, host);
+		assertCompletedAt(active, result.endedAt());
 		assertThat(boundary()).isEqualTo(last.getValue());
 		assertThat(status(prize)).isEqualTo("CANCELLED");
 		redis.delete(ChatKeys.chat(room));
 		assertThat(rooms.end(room, host)).isEqualTo(result);
 		assertThat(boundary()).isEqualTo(last.getValue());
+	}
+
+	private long startAnswer() {
+		long group = jdbc.queryForObject("""
+			INSERT INTO question_groups (chat_room_id, representative_text) VALUES (?, '질문') RETURNING id
+			""", Long.class, room);
+		assertThat(answers.start(group, host).status()).isEqualTo("ANSWERING");
+		return group;
+	}
+
+	private void assertCompletedAt(long group, OffsetDateTime endedAt) {
+		assertThat(jdbc.queryForObject("""
+			SELECT status = 'ANSWERED' AND answered_at = ? FROM question_groups WHERE id = ?
+			""", Boolean.class, endedAt, group)).isTrue();
 	}
 
 	private String accept() {

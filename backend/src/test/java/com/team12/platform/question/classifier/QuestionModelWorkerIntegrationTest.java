@@ -425,7 +425,8 @@ class QuestionModelWorkerIntegrationTest {
 			new ResourceDatabasePopulator(
 				new ClassPathResource("db/migration/V2__create_core_schema.sql"),
 				new ClassPathResource("db/migration/V3__add_question_classification_claims.sql"),
-				new ClassPathResource("db/migration/V4__add_question_group_embeddings.sql")).execute(source);
+				new ClassPathResource("db/migration/V4__add_question_group_embeddings.sql"),
+				new ClassPathResource("db/migration/V6__add_room_cursor.sql")).execute(source);
 			return () -> jdbc.execute("DROP SCHEMA IF EXISTS " + SCHEMA + " CASCADE");
 		}
 	}
