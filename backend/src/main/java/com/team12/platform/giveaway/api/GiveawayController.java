@@ -16,7 +16,7 @@ import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 
 /**
- * 호스트의 경품 준비(PRIZE-01).
+ * 호스트의 경품 생성(PRIZE-01 선착순 준비, PRIZE-03 랜덤 생성).
  */
 @Profile("api")
 @RestController

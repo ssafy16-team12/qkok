@@ -80,6 +80,23 @@ public class GiveawayRepository {
 			.optional();
 	}
 
+	/**
+	 * 랜덤 경품은 만들 때부터 응모를 받는 {@code OPEN}이다. 행사당 개수 제한은 없다.
+	 * 마감 경계({@code cutoff_seq})는 마감(PRIZE-08)에서 기록한다.
+	 */
+	public long insertOpenRandom(long roomId, String prizeName, int capacity) {
+		return jdbc.sql("""
+			INSERT INTO giveaways (chat_room_id, type, prize_name, capacity, status)
+			VALUES (:roomId, 'RANDOM', :prizeName, :capacity, 'OPEN')
+			RETURNING id
+			""")
+			.param("roomId", roomId)
+			.param("prizeName", prizeName)
+			.param("capacity", capacity)
+			.query(Long.class)
+			.single();
+	}
+
 	public record RoomForGiveaway(long hostId, String status) {
 	}
 

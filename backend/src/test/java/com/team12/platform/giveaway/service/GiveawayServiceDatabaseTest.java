@@ -26,7 +26,7 @@ import org.springframework.test.context.ActiveProfiles;
 import com.team12.platform.common.exception.ApiException;
 
 /**
- * 실제 PostgreSQL의 부분 UNIQUE 인덱스와 행사 잠금으로 선착순 경품 준비(PRIZE-01)를 검증한다.
+ * 실제 PostgreSQL의 부분 UNIQUE 인덱스와 행사 잠금으로 선착순 준비(PRIZE-01)와 랜덤 생성(PRIZE-03)을 검증한다.
  */
 @ActiveProfiles("api")
 @EnabledIfEnvironmentVariable(named = "TEAM12_RUN_INFRA_TESTS", matches = "true")
@@ -79,8 +79,10 @@ class GiveawayServiceDatabaseTest {
 
 	@ParameterizedTest
 	@CsvSource(nullValues = "NULL", value = {
-		"RANDOM, 커피, 1, type",
+		"LOTTERY, 커피, 1, type",
 		"NULL, 커피, 1, type",
+		"RANDOM, '   ', 1, prizeName",
+		"RANDOM, 커피, 0, capacity",
 		"FIRST_COME, '   ', 1, prizeName",
 		"FIRST_COME, NULL, 1, prizeName",
 		"FIRST_COME, 커피, 0, capacity",
@@ -93,6 +95,42 @@ class GiveawayServiceDatabaseTest {
 				assertThat(error.code()).isEqualTo("VALIDATION_FAILED");
 				assertThat(error.getMessage()).startsWith(field + " ");
 			});
+		assertThat(countGiveaways(roomId)).isZero();
+	}
+
+	@Test
+	void createsOpenRandomGiveawayWithoutCutoff() {
+		var created = service.prepare(hostId, roomId, "RANDOM", "  추첨 선물  ", 3);
+
+		assertThat(created.status()).isEqualTo("OPEN");
+		Map<String, Object> row = database.queryForMap("""
+			SELECT type, prize_name, capacity, winner_count, status, opens_at, cutoff_seq
+			FROM giveaways WHERE id = ?
+			""", created.id());
+		assertThat(row).containsEntry("type", "RANDOM").containsEntry("prize_name", "추첨 선물")
+			.containsEntry("capacity", 3).containsEntry("winner_count", 0).containsEntry("status", "OPEN")
+			.containsEntry("opens_at", null).containsEntry("cutoff_seq", null);
+	}
+
+	@Test
+	void allowsSeveralRandomGiveawaysAlongsideAnActiveFirstCome() {
+		service.prepare(hostId, roomId, "FIRST_COME", "선착순", 1);
+
+		var first = service.prepare(hostId, roomId, "RANDOM", "랜덤 1", 1);
+		var second = service.prepare(hostId, roomId, "RANDOM", "랜덤 2", 2);
+
+		assertThat(first.id()).isNotEqualTo(second.id());
+		assertThat(countGiveaways(roomId)).isEqualTo(3);
+		assertError(() -> service.prepare(hostId, roomId, "FIRST_COME", "두 번째 선착순", 1),
+			"ACTIVE_FIRST_COME_EXISTS");
+	}
+
+	@Test
+	void appliesSameHostAndEventChecksToRandom() {
+		long other = insertUser("participant");
+		assertError(() -> service.prepare(other, roomId, "RANDOM", "랜덤", 1), "FORBIDDEN");
+		assertError(() -> service.prepare(hostId, Long.MAX_VALUE, "RANDOM", "랜덤", 1), "NOT_FOUND");
+		assertError(() -> service.prepare(hostId, insertRoom(hostId, "ENDED"), "RANDOM", "랜덤", 1), "INVALID_STATE");
 		assertThat(countGiveaways(roomId)).isZero();
 	}
 

@@ -49,6 +49,20 @@ class GiveawayControllerTest {
 	}
 
 	@Test
+	void createsOpenRandomGiveaway() throws Exception {
+		when(service.prepare(42, 3, "RANDOM", "추첨", 2)).thenReturn(new PreparedGiveaway(12, "OPEN"));
+
+		mvc.perform(post(GIVEAWAYS).contentType(MediaType.APPLICATION_JSON)
+			.content("""
+				{"type":"RANDOM","prizeName":"추첨","capacity":2}
+				""").principal(() -> "42"))
+			.andExpect(status().isCreated())
+			.andExpect(content().json("""
+				{"id":12,"status":"OPEN"}
+				""", JsonCompareMode.STRICT));
+	}
+
+	@Test
 	void passesServiceErrorsThrough() throws Exception {
 		when(service.prepare(anyLong(), anyLong(), any(), any(), any()))
 			.thenThrow(GiveawayErrors.activeFirstComeExists());
