@@ -1,6 +1,7 @@
 package com.team12.platform.room.repository;
 
 import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.Optional;
 
 import org.springframework.context.annotation.Profile;
@@ -115,6 +116,26 @@ public class RoomRepository {
 			.param("roomId", roomId)
 			.param("userId", userId)
 			.update();
+	}
+
+	public List<ActiveGiveaway> findActiveGiveaways(long roomId) {
+		return jdbc.sql("""
+			SELECT g.id, g.type, g.prize_name, g.capacity, g.winner_count, g.status, g.opens_at,
+				CASE WHEN g.type = 'FIRST_COME' AND g.status = 'OPEN'
+					THEN LEAST(g.capacity, g.winner_count + (
+						SELECT count(*) FROM coupons c
+						WHERE c.giveaway_id = g.id AND c.status = 'AVAILABLE'
+							AND (c.expires_at IS NULL OR c.expires_at > statement_timestamp())
+					))::integer
+					ELSE g.capacity END AS effective_capacity
+			FROM giveaways g
+			WHERE g.chat_room_id = :roomId AND g.status IN ('SCHEDULED', 'OPEN')
+			ORDER BY g.id
+			""").param("roomId", roomId).query(ActiveGiveaway.class).list();
+	}
+
+	public record ActiveGiveaway(long id, String type, String prizeName, int capacity, int effectiveCapacity,
+		int winnerCount, String status, OffsetDateTime opensAt) {
 	}
 
 	public record RoomDetails(long id, String title, String status, long hostId) {

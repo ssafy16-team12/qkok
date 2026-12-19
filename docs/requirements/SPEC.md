@@ -754,11 +754,11 @@ CREATE INDEX idx_notifications_event ON notifications (event_id);
 | --- | --- | --- | --- |
 | POST /api/events | 로그인 | `{title}` | `201 Created`, `{id, joinCode}`; `joinUrl`은 [추후 구현 ROOM-09]. `SCHEDULED` 상태의 행사와 호스트의 입장 기록을 같은 PostgreSQL 트랜잭션에서 생성한다. Redis 분류 그룹의 초기화 책임과 실행 시점은 QA-12와 연동해 확정한다. [ROOM-01 상세 설계](../design/room-01-event-creation.md) |
 | GET /api/events/by-code/{joinCode} | 누구나 | — | `{id, title, status}` (입장 화면용) |
-| GET /api/events/{id} | 기존 참여자 | — | `200 OK`, `{id, title, status, myRole}`. `ENDED` 행사도 입장 기록이 있는 사용자만 이 경로에서 조회할 수 있다. 미입장 사용자는 `403 NOT_JOINED`. 활성 경품 응답은 ROOM-06 후속 연동에서 추가한다. |
+| GET /api/events/{id} | 기존 참여자 | — | `200 OK`, `{id, title, status, myRole, activeGiveaways}`. `ENDED` 행사도 입장 기록이 있는 사용자만 이 경로에서 조회할 수 있다. 미입장 사용자는 `403 NOT_JOINED`. 활성 경품은 입장 응답과 같은 기준으로 복원한다. |
 | **[추후 구현 ROOM-07]** PATCH /api/events/{id} | 호스트 | `{title}` | |
 | POST /api/events/{id}/start | 호스트 | — | `200 OK`, `{id, status, startedAt}`. `SCHEDULED`에서 `LIVE`로 바꿀 때만 서버의 시작 시각을 기록한다. 이미 `LIVE`이면 기존 시작 시각을 반환하고 `ENDED`이면 `409 INVALID_STATE`를 반환한다. |
 | POST /api/events/{id}/end | 호스트 | — | Redis 신규 채팅 접수를 차단하고 경계를 기록. DB `LIVE → ENDED` 및 준비·진행 경품 종료. 확정 당첨·배정·알림은 보존하며 `CLOSED` 랜덤은 계속 추첨. 16.11의 정리 순서 적용, 멱등 |
-| POST /api/events/{id}/join | 로그인 | — | `200 OK`, `{id, title, status, myRole}`. `SCHEDULED`·`LIVE` 행사에 입장한다. 반복 요청은 최초 입장 시각을 유지한다. `ENDED` 행사는 입장 기록에 관계없이 `409 INVALID_STATE`를 반환한다. |
+| POST /api/events/{id}/join | 로그인 | — | `200 OK`, `{id, title, status, myRole, activeGiveaways}`. `SCHEDULED`·`LIVE` 행사에 입장한다. 반복 요청은 최초 입장 시각을 유지한다. 두 응답의 `activeGiveaways`는 LIVE 행사에서만 같은 행사의 SCHEDULED·OPEN 경품을 ID순으로 제공하며 없으면 빈 배열이다. 항목은 `{id, type, prizeName, capacity, effectiveCapacity, winnerCount, status, opensAt}`이다. 열린 선착순의 effectiveCapacity는 설정 정원과 (당첨 수 + 만료되지 않은 AVAILABLE 쿠폰 수) 중 작은 값이며 나머지는 설정 정원이다. 공개 코드 조회에는 포함하지 않는다. `ENDED` 행사는 입장 기록에 관계없이 `409 INVALID_STATE`를 반환한다. |
 | **[추후 구현 CHAT-04·CHAT-14]** GET /api/events/{id}/messages | 해당 행사 호스트·참여자 | 과거로: `?before={seq}&limit=50` / 앞으로: `?afterSeq={seq}&limit=100` | 둘 다 `seq` 오름차순 `{items:[{seq, userId, nickname, text, acceptedAt}], nextBefore, nextAfter}`. 아무 커서도 없으면 최신 50건. 재접속 때 `afterSeq`로 끝까지 이어 받는다 |
 
 **질문 (호스트 화면)**
