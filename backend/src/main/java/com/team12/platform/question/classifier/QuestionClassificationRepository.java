@@ -5,6 +5,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.function.BiFunction;
 
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Profile;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.support.SqlArrayValue;
@@ -17,6 +18,7 @@ import com.team12.platform.question.classifier.AiBatchProcessor.ItemResult;
 import com.team12.platform.question.classifier.AiCallException.Reason;
 import com.team12.platform.question.classifier.AiRetryPolicy.Decision;
 import com.team12.platform.question.classifier.AiRetryPolicy.Stage;
+import com.team12.platform.question.classifier.QuestionFailureAlerts.TerminalFailure;
 
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
@@ -29,6 +31,7 @@ public class QuestionClassificationRepository {
 	private static final String EXCLUDED_STATUS = "EXCLUDED";
 
 	private final JdbcClient jdbc;
+	private final ApplicationEventPublisher events;
 	private final AiRetryPolicy retryPolicy = new AiRetryPolicy();
 
 	// 실행 중인 작업이 가장 적은 행사부터, 같은 수라면 직전 행사 다음부터 순환합니다.
@@ -124,7 +127,7 @@ public class QuestionClassificationRepository {
 	}
 
 	private void closeExhaustedClaims(long roomId, Stage stage, String questionStage) {
-		jdbc.sql("""
+		int expired = jdbc.sql("""
 			UPDATE questions
 			SET stage = :failedStage, attempts = 0, claim_token = NULL, lease_until = NULL,
 				next_attempt_at = clock_timestamp(), last_error_code = 'LEASE_EXPIRED', retry_batch_limit = NULL
@@ -134,6 +137,9 @@ public class QuestionClassificationRepository {
 			.param("failedStage", stage.failureState().name()).param("roomId", roomId).param("stage", questionStage)
 			.param("excluded", EXCLUDED_STATUS).param("maxAttempts", stage.maxAttempts())
 			.update();
+		if (expired > 0) {
+			events.publishEvent(new TerminalFailure(roomId, stage, "LEASE_EXPIRED", expired));
+		}
 	}
 
 	/**
@@ -161,7 +167,7 @@ public class QuestionClassificationRepository {
 					checkSuccessStage(batch.stage(), next);
 					moveToStage(question.id(), next.name(), null);
 				}
-				case ItemResult.Failure<O> failure -> applyFailure(batch.stage(), question, failure.reason());
+				case ItemResult.Failure<O> failure -> applyFailure(batch, question, failure.reason());
 				case ItemResult.Deferred<O> deferred -> defer(question.id(), deferred.nextBatchLimit());
 			}
 			applied++;
@@ -181,9 +187,12 @@ public class QuestionClassificationRepository {
 			.update() == 1;
 	}
 
-	private void applyFailure(Stage stage, ClaimedQuestion question, Reason reason) {
-		switch (retryPolicy.decide(stage, question.attempts(), reason)) {
-			case Decision.Stop stop -> moveToStage(question.id(), stop.state().name(), reason.name());
+	private void applyFailure(ClaimedBatch batch, ClaimedQuestion question, Reason reason) {
+		switch (retryPolicy.decide(batch.stage(), question.attempts(), reason)) {
+			case Decision.Stop stop -> {
+				moveToStage(question.id(), stop.state().name(), reason.name());
+				events.publishEvent(new TerminalFailure(batch.roomId(), batch.stage(), reason.name(), 1));
+			}
 			case Decision.Retry retry -> jdbc.sql("""
 				UPDATE questions
 				SET next_attempt_at = clock_timestamp() + :delaySeconds * INTERVAL '1 second',
