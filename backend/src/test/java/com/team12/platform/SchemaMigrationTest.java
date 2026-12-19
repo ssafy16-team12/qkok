@@ -58,6 +58,12 @@ class SchemaMigrationTest {
 	}
 
 	@Test
+	void roomHasNoEndBoundaryBeforeClosure() {
+		assertThat(database.queryForObject("SELECT end_stream_id FROM chat_rooms WHERE id = ?", String.class, roomId))
+			.isNull();
+	}
+
+	@Test
 	void roomAllowsOnlyOnePreparedOrOpenFirstComeGiveaway() {
 		insertGiveaway("FIRST_COME", "SCHEDULED");
 

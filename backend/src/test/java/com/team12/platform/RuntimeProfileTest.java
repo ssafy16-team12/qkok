@@ -55,6 +55,7 @@ class RuntimeProfileTest {
 			assertRoomQuery(app, true);
 			assertThat(app.containsBean("answerService")).isEqualTo("api".equals(role));
 			assertThat(app.containsBean("answerRepository")).isEqualTo("api".equals(role));
+			assertEndServices(app, "api".equals(role));
 			assertThat(app.containsBean("chatWebSocketConfiguration")).isEqualTo("chat".equals(role));
 			assertThat(app.containsBean("chatSessionRegistry")).isEqualTo("chat".equals(role));
 			assertThat(app.containsBean("chatSessionExpiryExecutor")).isEqualTo("chat".equals(role));
@@ -131,6 +132,7 @@ class RuntimeProfileTest {
 		assertRoomQuery(app, false);
 		assertThat(app.containsBean("answerService")).isFalse();
 		assertThat(app.containsBean("answerRepository")).isFalse();
+		assertEndServices(app, false);
 		assertThat(app.containsBean("chatWebSocketConfiguration")).isFalse();
 		assertThat(app.containsBean("chatSessionRegistry")).isFalse();
 		assertThat(app.containsBean("chatSessionExpiryExecutor")).isFalse();
@@ -160,5 +162,11 @@ class RuntimeProfileTest {
 	private void assertRoomQuery(ConfigurableApplicationContext app, boolean registered) {
 		assertThat(app.getBeansOfType(RoomQueryService.class)).hasSize(registered ? 1 : 0);
 		assertThat(app.getBeansOfType(RoomQueryRepository.class)).hasSize(registered ? 1 : 0);
+	}
+
+	private void assertEndServices(ConfigurableApplicationContext app, boolean enabled) {
+		assertThat(app.containsBean("roomEndService")).isEqualTo(enabled);
+		assertThat(app.containsBean("chatClosureService")).isEqualTo(enabled);
+		assertThat(app.containsBean("giveawayClosureService")).isEqualTo(enabled);
 	}
 }
