@@ -38,10 +38,10 @@ import tools.jackson.databind.json.JsonMapper;
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class GmsQuestionModels {
 	static final String CHAT_MODEL = "gpt-4o-mini";
-	static final String EMBEDDING_MODEL = "text-embedding-3-small";
+	static final GmsEmbeddingProfile DEFAULT_PROFILE = GmsEmbeddingProfile.SMALL;
 	static final int MAX_BATCH_SIZE = 5;
 	static final int EMBEDDING_DIMENSIONS = 1536;
-	static final String EMBEDDING_PROFILE = "oai-te3s-1536-sym-v1";
+	static final String EMBEDDING_PROFILE = DEFAULT_PROFILE.getProfileId();
 
 	private static final Pattern REPEATED_JAMO = Pattern
 		.compile("([\\p{InHangul_Jamo}\\p{InHangul_Compatibility_Jamo}])\\1{2,}");
@@ -63,7 +63,8 @@ class GmsQuestionModels {
 
 	private final ChatModel chatModel;
 	private final EmbeddingModel embeddingModel;
-	private final JsonMapper json = JsonMapper.builder().enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).build();
+	private final JsonMapper json = JsonMapper.builder().enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
+		.enable(DeserializationFeature.FAIL_ON_READING_DUP_TREE_KEY).build();
 	private final QuestionTextMasker masker = new QuestionTextMasker();
 
 	List<Boolean> classify(List<String> texts, Duration timeout) {
@@ -72,27 +73,7 @@ class GmsQuestionModels {
 		for (int index = 0; index < texts.size(); index++) {
 			items.addObject().put("id", index + 1).put("text", prepare(texts.get(index)));
 		}
-		var options = OpenAiChatOptions.builder().model(CHAT_MODEL).timeout(timeout).temperature(0.0)
-			.responseFormat(CLASSIFIER_FORMAT).build();
-		var prompt = new Prompt(List.of(new SystemMessage(CLASSIFIER_PROMPT.formatted(texts.size())),
-			new UserMessage(json.writeValueAsString(items))), options);
-		var response = call(() -> chatModel.call(prompt));
-		if (response.getResults().size() != 1) {
-			throw invalidResponse();
-		}
-		var result = response.getResult();
-		if (!"STOP".equals(result.getMetadata().getFinishReason())
-			|| !"".equals(result.getOutput().getMetadata().get("refusal"))
-			|| result.getOutput().getText().isBlank()) {
-			throw invalidResponse();
-		}
-
-		JsonNode rows;
-		try {
-			rows = json.readTree(result.getOutput().getText()).path("results");
-		} catch (JacksonException exception) {
-			throw invalidResponse();
-		}
+		var rows = ask(CLASSIFIER_PROMPT.formatted(texts.size()), items, CLASSIFIER_FORMAT, timeout).path("results");
 		if (!rows.isArray() || rows.size() != texts.size()) {
 			throw invalidResponse();
 		}
@@ -110,17 +91,45 @@ class GmsQuestionModels {
 		return List.of(sorted);
 	}
 
+	JsonNode ask(String instruction, JsonNode items, OpenAiChatModel.ResponseFormat format, Duration timeout) {
+		var options = OpenAiChatOptions.builder().model(CHAT_MODEL).timeout(timeout).temperature(0.0)
+			.responseFormat(format).build();
+		var prompt = new Prompt(List.of(new SystemMessage(instruction),
+			new UserMessage(items.toString())), options);
+		var response = call(() -> chatModel.call(prompt));
+		if (response.getResults().size() != 1) {
+			throw invalidResponse();
+		}
+		var result = response.getResult();
+		if (!"STOP".equals(result.getMetadata().getFinishReason())
+			|| !"".equals(result.getOutput().getMetadata().get("refusal"))
+			|| result.getOutput().getText() == null || result.getOutput().getText().isBlank()) {
+			throw invalidResponse();
+		}
+
+		try {
+			return json.readTree(result.getOutput().getText());
+		} catch (JacksonException exception) {
+			throw invalidResponse();
+		}
+	}
+
 	List<float[]> embed(List<String> texts, Duration timeout) {
+		return embed(texts, timeout, DEFAULT_PROFILE);
+	}
+
+	List<float[]> embed(List<String> texts, Duration timeout, GmsEmbeddingProfile profile) {
 		validateBatch(texts, timeout);
 		List<String> inputs = texts.stream().map(this::prepare).toList();
 		if (inputs.stream().anyMatch(String::isBlank)) {
 			throw new AiCallException(Reason.INPUT_ERROR);
 		}
-		var options = OpenAiEmbeddingOptions.builder().model(EMBEDDING_MODEL).timeout(timeout)
+		var options = OpenAiEmbeddingOptions.builder().model(profile.getModel()).timeout(timeout)
 			.dimensions(EMBEDDING_DIMENSIONS)
 			.encodingFormat(OpenAiEmbeddingOptions.EncodingFormat.FLOAT).build();
 		var response = call(() -> embeddingModel.call(new EmbeddingRequest(inputs, options)));
-		if (response.getResults().size() != texts.size()) {
+		if (response.getResults().size() != texts.size()
+			|| !profile.getModel().equals(response.getMetadata().getModel())) {
 			throw invalidResponse();
 		}
 		float[][] sorted = new float[texts.size()][];
@@ -148,7 +157,7 @@ class GmsQuestionModels {
 		}
 	}
 
-	private String prepare(String text) {
+	String prepare(String text) {
 		String normalized = Normalizer.normalize(text, Normalizer.Form.NFKC);
 		String withoutLinks = QuestionRuleClassifier.removeUrls(normalized);
 		return masker.mask(REPEATED_JAMO.matcher(withoutLinks).replaceAll("$1")).strip();

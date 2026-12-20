@@ -11,16 +11,23 @@ import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
 class GmsModelConfigurationTest {
 	private final ApplicationContextRunner context = new ApplicationContextRunner()
-		.withUserConfiguration(GmsModelConfiguration.class)
+		.withUserConfiguration(GmsModelConfiguration.class, GmsQuestionModels.class, SemanticReviewService.class)
 		.withPropertyValues("qkok.ai.gms.base-url=http://127.0.0.1:1/v1", "qkok.ai.gms.api-key=test-key");
 
 	@Test
 	void loadsModelsOnlyForEnabledClassifier() {
 		context.withPropertyValues("spring.profiles.active=classifier", "qkok.ai.gms.enabled=true")
 			.run(app -> {
+				assertThat(app).hasSingleBean(SemanticReviewService.class);
 				assertThat(app).hasSingleBean(ChatModel.class);
 				assertThat(app).hasSingleBean(EmbeddingModel.class);
 			});
+	}
+
+	@Test
+	void skipsSemanticReviewWhenGmsIsOff() {
+		context.withPropertyValues("spring.profiles.active=classifier")
+			.run(app -> assertThat(app).doesNotHaveBean(SemanticReviewService.class));
 	}
 
 	@ParameterizedTest
@@ -28,6 +35,7 @@ class GmsModelConfigurationTest {
 	void skipsOtherRolesEvenWhenEnabled(String profile) {
 		context.withPropertyValues("spring.profiles.active=" + profile, "qkok.ai.gms.enabled=true")
 			.run(app -> {
+				assertThat(app).doesNotHaveBean(SemanticReviewService.class);
 				assertThat(app).doesNotHaveBean(ChatModel.class);
 				assertThat(app).doesNotHaveBean(EmbeddingModel.class);
 			});
