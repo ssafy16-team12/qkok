@@ -47,7 +47,8 @@ def compile_rules(folder):
         file = Path(folder, name + ".java")
         file.write_text(source(RULES, f"{DIRECTORY}/{file.name}"), encoding="utf8")
         files.append(file)
-    subprocess.run(["javac", "-proc:none", "-d", folder, *files, Path(__file__).with_name("Matcher.java")],
+    subprocess.run(["javac", "-proc:none", "-d", folder, *files,
+                    Path(__file__).with_name("Matcher.java"), Path(__file__).with_name("Rejection.java")],
                    check=True)
 
 
@@ -131,21 +132,25 @@ def embed(client, size, texts, offset):
     return vectors, info
 
 
+def candidates(java, texts, scores, groups, i):
+    # 대표는 최초 질문이다. 네 번째 후보는 Java의 점수 차이 비교에만 쓴다.
+    nearest = {g: max(scores[j] for j in members) for g, members in groups.items()}
+    ranked = sorted(groups, key=lambda g: -nearest[g])[:4]
+    fields = [(g, nearest[g], scores[g], texts[g]) for g in ranked]
+    chosen = int(java(texts[i], *(v for row in fields for v in row))) if fields else -1
+    return ranked, nearest, chosen
+
+
 def replay(folder, client, model, texts, matrix, indices):
     groups = {}
     decisions = []
     with matcher(folder) as java:
         start = monotonic()
         for i in indices:
-            scores = matrix[i]
-            # 대표는 최초 질문이다. 네 번째 후보는 Java의 점수 차이 비교에만 쓴다.
-            nearest = {g: max(scores[j] for j in members) for g, members in groups.items()}
-            ranked = sorted(groups, key=lambda g: -nearest[g])[:4]
-            fields = [(g, nearest[g], scores[g], texts[g]) for g in ranked]
-            chosen = int(java(texts[i], *(v for row in fields for v in row))) if fields else -1
+            ranked, nearest, chosen = candidates(java, texts, matrix[i], groups, i)
             log = {"i": i, "top": ranked[:3], "rule": chosen}
             # Java가 보류한 경우만 모델에 위임한다. 0.30은 실험용 호출 하한이다.
-            if model and chosen == -1 and fields and fields[0][1] >= 0.30:
+            if model and chosen == -1 and ranked and nearest[ranked[0]] >= 0.30:
                 choice, log["call"] = review(client, model, texts[i], [texts[g] for g in ranked[:3]])
                 if choice:
                     chosen = ranked[choice - 1]

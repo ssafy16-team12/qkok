@@ -51,8 +51,10 @@ def report(data):
     print(data["case"], data["size"], "embedding", *usage(data["embedding"]))
     for model, rows in data["runs"].items():
         joins, pairs, wrong = quality(rows, data["rooms"])
-        calls = [r["call"] for r in rows if "call" in r]
+        calls = data.get("batches", {}).get(model, [r["call"] for r in rows if "call" in r])
         print(model, show(joins), show(pairs), *usage(calls), p95([r["elapsed"] for r in rows]), wrong)
+        if model in data.get("batches", {}):
+            print("batch sizes", [len(c["ids"]) for c in calls], "stale", [r["i"] for r in rows if r.get("stale")])
 
 
 if __name__ == "__main__":

@@ -3,6 +3,8 @@ package com.team12.platform.question.classifier;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.stream.Collectors;
 
 import com.team12.platform.question.classifier.QuestionGroupMatcher.Match;
 
@@ -15,6 +17,13 @@ final class Matcher {
 			var fields = line.split("\t");
 			if (fields.length == 1) {
 				System.out.println(masker.mask(line));
+				continue;
+			}
+			if (fields[0].equals("@guard") && fields[1].equals("v1")) {
+				var guards = Arrays.stream(fields).skip(2).map(Rejection::of).toList();
+				System.out.println(guards.stream().map(guard -> guards.stream()
+					.map(other -> guard.blocks(other) ? "1" : "0").collect(Collectors.joining()))
+					.collect(Collectors.joining(",")));
 				continue;
 			}
 			var candidates = new ArrayList<Match>();
