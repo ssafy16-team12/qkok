@@ -24,9 +24,6 @@ qkok:
   coupon-retention:
     # persister Worker의 쿠폰 이미지 보관 기한 정리 주기(SPEC 18장)
     interval: ${COUPON_RETENTION_INTERVAL:PT1H}
-  auth:
-    jwt:
-      revocation-enabled: ${QKOK_AUTH_JWT_REVOCATION_ENABLED:false}
   classifier:
     ai:
       max-concurrent-rooms: ${QKOK_CLASSIFIER_AI_MAX_CONCURRENT_ROOMS:4}

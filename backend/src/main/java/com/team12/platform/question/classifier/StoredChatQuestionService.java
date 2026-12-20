@@ -1,7 +1,9 @@
 package com.team12.platform.question.classifier;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Profile;
@@ -20,7 +22,13 @@ import lombok.RequiredArgsConstructor;
 @Profile({"classifier", "question-recovery"})
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class StoredChatQuestionService {
-	private static final int PAGE_SIZE = 200;
+	static final int PAGE_SIZE = 200;
+	private static final String READ_CHATS = """
+		SELECT m.id, m.chat_seq AS seq, m.content AS text, m.user_id,
+			m.deleted_at IS NOT NULL OR m.user_id = r.host_id AS ignored
+		FROM chat_messages m JOIN chat_rooms r ON r.id = m.chat_room_id
+		WHERE m.chat_room_id = :roomId
+		""";
 	private final JdbcClient jdbc;
 	private final ObjectProvider<ChatPersistProgress> progress;
 	private final QuestionRuleClassifier rules = new QuestionRuleClassifier();
@@ -30,15 +38,29 @@ public class StoredChatQuestionService {
 	 */
 	@Transactional
 	public boolean register(long roomId, long chatSeq) {
-		if (readAndRegister(roomId, chatSeq, chatSeq).scanned() != 0) {
-			return true;
+		return registerBatch(roomId, Set.of(chatSeq)).contains(chatSeq);
+	}
+
+	/** 요청한 순번 중 커밋 후 ACK할 수 있는 순번만 반환한다. 재전달된 순번은 서로 떨어져 있을 수 있다. */
+	@Transactional
+	public Set<Long> registerBatch(long roomId, Set<Long> sequences) {
+		if (sequences.isEmpty()) {
+			return Set.of();
 		}
-		if (!progress.getObject().isPersisted(roomId, chatSeq)) {
-			return false;
+		if (sequences.size() > PAGE_SIZE || sequences.stream().anyMatch(seq -> seq < 1)) {
+			throw new IllegalArgumentException("한 번에 양수 순번 200개까지 처리할 수 있습니다.");
 		}
-		// 첫 조회와 커서 확인 사이에 채팅 저장이 커밋됐다면 ACK 전에 후보를 등록한다.
-		readAndRegister(roomId, chatSeq, chatSeq);
-		return true;
+		// 커서부터 읽어 두 조회 사이에 커밋된 행을 재전송 중복으로 오인하지 않는다.
+		long persisted = progress.getObject().lastPersistedSequence(roomId);
+		var messages = jdbc.sql(READ_CHATS + " AND m.chat_seq = ANY(:sequences) ORDER BY m.chat_seq")
+			.param("roomId", roomId)
+			.param("sequences", new SqlArrayValue("bigint", sequences.toArray()))
+			.query(StoredChat.class).list();
+		registerMessages(roomId, messages);
+		Set<Long> completed = new HashSet<>();
+		messages.forEach(message -> completed.add(message.seq()));
+		sequences.stream().filter(seq -> seq <= persisted).forEach(completed::add);
+		return completed;
 	}
 
 	/** 양 끝을 포함하며, 호출마다 최대 한 페이지를 커밋합니다. */
@@ -47,21 +69,16 @@ public class StoredChatQuestionService {
 		if (roomId < 1 || fromSeq < 1 || fromSeq > toSeq) {
 			throw new IllegalArgumentException("행사 ID와 채팅 순번 구간을 확인해 주세요.");
 		}
-		return readAndRegister(roomId, fromSeq, toSeq);
-	}
-
-	private RecoveryPage readAndRegister(long roomId, long fromSeq, long toSeq) {
-		var messages = jdbc.sql("""
-			SELECT m.id, m.chat_seq, m.content, m.user_id, m.deleted_at IS NOT NULL OR m.user_id = r.host_id AS ignored
-			FROM chat_messages m JOIN chat_rooms r ON r.id = m.chat_room_id
-			WHERE m.chat_room_id = :roomId AND m.chat_seq BETWEEN :fromSeq AND :toSeq
+		var messages = jdbc.sql(READ_CHATS + """
+			AND m.chat_seq BETWEEN :fromSeq AND :toSeq
 			ORDER BY m.chat_seq LIMIT :limit
 			""")
 			.param("roomId", roomId).param("fromSeq", fromSeq).param("toSeq", toSeq).param("limit", PAGE_SIZE)
-			.query((row, index) -> new StoredChat(row.getLong("id"), row.getLong("chat_seq"),
-				row.getString("content"), row.getLong("user_id"), row.getBoolean("ignored")))
-			.list();
+			.query(StoredChat.class).list();
+		return registerMessages(roomId, messages);
+	}
 
+	private RecoveryPage registerMessages(long roomId, List<StoredChat> messages) {
 		List<Candidate> candidates = new ArrayList<>();
 		for (var message : messages) {
 			if (message.ignored()) {

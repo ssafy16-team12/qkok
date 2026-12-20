@@ -24,14 +24,13 @@ public class ChatPersistProgress {
 	 * @return Persister가 이 순번까지 처리를 마쳤으면 true. 이 순번의 행이 없다면 재전송 중복으로 건너뛴 채팅이다.
 	 */
 	public boolean isPersisted(long roomId, long chatSeq) {
-		return jdbc.sql("""
-			SELECT EXISTS (
-				SELECT 1 FROM room_cursor WHERE chat_room_id = :roomId AND last_chat_seq >= :chatSeq
-			)
-			""")
+		return chatSeq > 0 && chatSeq <= lastPersistedSequence(roomId);
+	}
+
+	public long lastPersistedSequence(long roomId) {
+		return jdbc.sql("SELECT last_chat_seq FROM room_cursor WHERE chat_room_id = :roomId")
 			.param("roomId", roomId)
-			.param("chatSeq", chatSeq)
-			.query(Boolean.class)
-			.single();
+			.query(Long.class)
+			.optional().orElse(0L);
 	}
 }

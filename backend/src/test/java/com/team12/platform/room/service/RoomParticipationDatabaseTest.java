@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.sql.SQLException;
 import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
@@ -105,11 +106,55 @@ class RoomParticipationDatabaseTest {
 		updateStatus(status);
 
 		assertThat(participation.join(room, attendee))
-			.isEqualTo(new RoomVisit(room, "큐콕 행사", status, Role.PARTICIPANT));
+			.isEqualTo(new RoomVisit(room, "큐콕 행사", status, Role.PARTICIPANT, List.of()));
 
 		assertThat(participantCount(attendee)).isEqualTo(1);
 		assertThat(participation.findJoinedRoom(room, attendee))
-			.isEqualTo(new RoomVisit(room, "큐콕 행사", status, Role.PARTICIPANT));
+			.isEqualTo(new RoomVisit(room, "큐콕 행사", status, Role.PARTICIPANT, List.of()));
+	}
+
+	@Test
+	void restoresOnlyActiveGiveawaysAndRecomputesTheOpenFirstComeLimit() throws Exception {
+		updateStatus("LIVE");
+		long other = creation.create(host, "다른 행사").id();
+		long first = jdbc.queryForObject("""
+			INSERT INTO giveaways (chat_room_id, type, prize_name, capacity, status)
+			VALUES (?, 'FIRST_COME', '커피', 5, 'SCHEDULED') RETURNING id
+			""", Long.class, room);
+		jdbc.update("""
+			INSERT INTO giveaways (chat_room_id, type, prize_name, capacity, status)
+			SELECT ?, 'RANDOM', state, 10, state FROM unnest(ARRAY['OPEN','CLOSED','DRAWN','CANCELLED','OPEN']) state
+			""", room);
+		jdbc.update("""
+			INSERT INTO giveaways (chat_room_id, type, prize_name, capacity, status)
+			VALUES (?, 'RANDOM', '다른 행사 경품', 3, 'OPEN')
+			""", other);
+		var mvc = MockMvcBuilders.standaloneSetup(controller).setControllerAdvice(apiErrors).build();
+		mvc.perform(get("/api/events/{id}", room).principal(() -> Long.toString(attendee)))
+			.andExpect(status().isForbidden());
+		mvc.perform(post("/api/events/{id}/join", room).principal(() -> Long.toString(attendee)))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.activeGiveaways.length()").value(3))
+			.andExpect(jsonPath("$.activeGiveaways[0].status").value("SCHEDULED"))
+			.andExpect(jsonPath("$.activeGiveaways[0].effectiveCapacity").value(5))
+			.andExpect(jsonPath("$.activeGiveaways[2].type").value("RANDOM"));
+
+		jdbc.update("UPDATE giveaways SET status='OPEN', opens_at=now(), winner_count=1 WHERE id=?", first);
+		jdbc.update("""
+			INSERT INTO coupons (giveaway_id, code, image_key, expires_at, status)
+			VALUES (?, 'a', 'private', NULL, 'AVAILABLE'), (?, 'b', 'expired', now() - interval '1 day', 'AVAILABLE'),
+				(?, 'c', NULL, NULL, 'VOID')
+			""", first, first, first);
+		mvc.perform(get("/api/events/{id}", room).principal(() -> Long.toString(attendee)))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.activeGiveaways[0].prizeName").value("커피"))
+			.andExpect(jsonPath("$.activeGiveaways[0].winnerCount").value(1))
+			.andExpect(jsonPath("$.activeGiveaways[0].effectiveCapacity").value(2))
+			.andExpect(jsonPath("$.activeGiveaways[0].imageKey").doesNotExist());
+		assertThat(participation.findJoinedRoom(room, host).activeGiveaways())
+			.isEqualTo(participation.join(room, attendee).activeGiveaways());
+		updateStatus("ENDED");
+		assertThat(participation.findJoinedRoom(room, host).activeGiveaways()).isEmpty();
 	}
 
 	@Test
@@ -193,7 +238,7 @@ class RoomParticipationDatabaseTest {
 				return participation.join(room, anotherAttendee);
 			});
 			start.countDown();
-			var expected = new RoomVisit(room, "큐콕 행사", "SCHEDULED", Role.PARTICIPANT);
+			var expected = new RoomVisit(room, "큐콕 행사", "SCHEDULED", Role.PARTICIPANT, List.of());
 			assertThat(first.get(10, TimeUnit.SECONDS)).isEqualTo(expected);
 			assertThat(duplicate.get(10, TimeUnit.SECONDS)).isEqualTo(expected);
 			assertThat(another.get(10, TimeUnit.SECONDS)).isEqualTo(expected);

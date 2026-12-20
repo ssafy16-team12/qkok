@@ -17,7 +17,6 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Date;
 import java.util.List;
-import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
 
@@ -34,6 +33,7 @@ import org.springframework.core.io.ByteArrayResource;
 import org.springframework.data.redis.RedisConnectionFailureException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.security.authentication.AuthenticationServiceException;
 import org.springframework.security.oauth2.jwt.BadJwtException;
 
 import com.nimbusds.jose.JOSEException;
@@ -153,6 +153,7 @@ class JwtAuthenticationTest {
 		String token = sign(currentKey, validClaims(Instant.now()).build());
 
 		contextFor(role)
+			.withBean(StringRedisTemplate.class, () -> mock(StringRedisTemplate.class))
 			.withPropertyValues(
 				"qkok.auth.jwt.enabled=true",
 				"qkok.auth.jwt.issuer=" + ISSUER,
@@ -191,7 +192,6 @@ class JwtAuthenticationTest {
 			.withBean(StringRedisTemplate.class, () -> redis)
 			.withPropertyValues(
 				"qkok.auth.jwt.enabled=true",
-				"qkok.auth.jwt.revocation-enabled=true",
 				"qkok.auth.jwt.issuer=" + ISSUER,
 				"qkok.auth.jwt.audience=" + AUDIENCE,
 				"qkok.auth.jwt.public-keys=" + keyFile.toUri(),
@@ -212,7 +212,8 @@ class JwtAuthenticationTest {
 				when(redis.hasKey("auth:jwt:revoked:other-session"))
 					.thenThrow(new RedisConnectionFailureException("테스트용 Redis 연결 장애"));
 				assertThatThrownBy(() -> cookieAuth.authenticate(request(accessCookie(otherToken))))
-					.isInstanceOf(RedisConnectionFailureException.class);
+					.isInstanceOf(AuthenticationServiceException.class)
+					.hasCauseInstanceOf(RedisConnectionFailureException.class);
 			});
 	}
 
@@ -265,7 +266,7 @@ class JwtAuthenticationTest {
 			Duration.ofMinutes(10), Duration.ofSeconds(5));
 		return new JwtCookieAuthenticator(new JwtVerifier(
 			JwtVerificationConfiguration.decoder(resource), settings, Clock.fixed(NOW, ZoneOffset.UTC)),
-			Optional.empty());
+			mock(JwtRevocations.class));
 	}
 
 	private static String publicKeys(RSAKey... keys) {

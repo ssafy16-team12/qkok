@@ -35,6 +35,7 @@ import org.springframework.web.socket.WebSocketHttpHeaders;
 import org.springframework.web.socket.client.standard.StandardWebSocketClient;
 import org.springframework.web.socket.messaging.WebSocketStompClient;
 
+import com.team12.platform.common.security.CsrfCookie;
 import com.team12.platform.common.security.JwtCookieAuthenticator;
 
 @ActiveProfiles("chat")
@@ -153,9 +154,13 @@ class RoomAccessIntegrationTest {
 	private StompSession connect(WebSocketStompClient client, long userId, CompletableFuture<String> error)
 		throws Exception {
 		var headers = new WebSocketHttpHeaders();
-		headers.add(WebSocketHttpHeaders.COOKIE, JwtCookieAuthenticator.COOKIE_NAME + "=" + JWT.valid(userId));
+		String csrf = UUID.randomUUID().toString();
+		headers.add(WebSocketHttpHeaders.COOKIE,
+			JwtCookieAuthenticator.COOKIE_NAME + "=" + JWT.valid(userId) + "; " + CsrfCookie.NAME + "=" + csrf);
 		headers.setOrigin(ORIGIN);
-		return client.connectAsync(endpoint(), headers, new StompHeaders(), new StompSessionHandlerAdapter() {
+		var connectHeaders = new StompHeaders();
+		connectHeaders.set(CsrfCookie.HEADER, csrf);
+		return client.connectAsync(endpoint(), headers, connectHeaders, new StompSessionHandlerAdapter() {
 			@Override
 			public void handleFrame(StompHeaders headers, Object payload) {
 				error.complete(String.valueOf(headers.getFirst("message")));
