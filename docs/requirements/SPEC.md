@@ -884,7 +884,7 @@ CREATE INDEX idx_notifications_event ON notifications (event_id);
 **현황판·알림·푸시**
 | 메서드 · 경로 | 권한 | 요청 | 응답 / 비고 |
 | --- | --- | --- | --- |
-| GET /api/events/{id}/board | 해당 행사 참여자 | — | 경품 카드와 `{giveaways:[{giveawayId, prizeName, type, status, winners:[{maskedNickname, deliveryStatus, claimStatus}]}]}`. `claimRate`는 [추후 구현 RES-03]. 1초 캐시는 9.10의 참고안 |
+| GET /api/events/{id}/board | 해당 행사 호스트·입장한 참여자 | — | `{giveaways:[{giveawayId, prizeName, type, status, winners:[{maskedNickname, deliveryStatus, claimStatus}]}]}`, 경품 ID 순·당첨 순위 순. 당첨자가 없는 경품도 포함. `deliveryStatus`는 `DELIVERED`(지급 대기 `PENDING`은 추후), `claimStatus`는 `CLAIMED`·`UNCLAIMED`. 쿠폰 코드·이미지·사용자 ID는 주지 않는다. 행사 종료 뒤에도 조회 가능. 미입장 `403 NOT_JOINED`, 없는 행사 404. 입장 권한은 매 요청 확인하고 내용은 방별 1초 캐시(9.10). `claimRate`는 [추후 구현 RES-03] |
 | GET /api/me/notifications | 로그인 | `?before=&limit=` | 본인 `{items:[{id, type, payload, createdAt}], nextBefore}` 최신순. 앱에서 3종 발생 시각과 대상 화면을 확인. Push 미구독·기기 미표시와 무관. `readAt`은 [추후 구현 NOTI-12] |
 | **[추후 구현 NOTI-12]** POST /api/me/notifications/{id}/read | 로그인 | — | `read_at` 기록 |
 | GET /api/push/vapid-public-key | 누구나 | — | `{publicKey}` |
@@ -1088,6 +1088,7 @@ PENDING_EMBED ─[3단계 임베딩 최대 5건 → 벡터 저장 → 필요 시
 - **현황판 짧은 캐시 [원문 참고안]:** API 컨테이너가 현황판 응답을 경품별로 약 1초 메모리에 캐시하면, 1만 명이 동시에 열어도 DB 조회는 초당 컨테이너 수만큼이다. 현황판은 몇 초 늦어도 되는 화면이라는 원문 전제다. 캐시 적용·방식·TTL·조회 최적화는 담당 구현자가 판단한다.
 - **내 당첨 조회는 본인 행만** 읽는다 (`giveaway_winners`의 `(giveaway_id, user_id)` UK).
 - 측정: 발표 직후 현황판 p99, DB 조회 수.
+- **구현과 실측 (RESULT-117):** API가 방별 현황판 내용을 1초(`qkok.board.cache-ttl`) 메모리에 보관한다. 보관 시간은 조회가 끝난 시각부터 세고, 조회가 끝나기 전에 들어온 요청은 보관 시간이 지났어도 진행 중인 조회 한 번을 함께 기다린다(DB가 느려질 때 같은 방 조회가 겹쳐 쌓이지 않게). 조회 실패는 보관하지 않는다. 입장 권한은 15장대로 매 요청 DB로 확인한다. 로컬 PostgreSQL에서 당첨자 100명·참여자 200명 행사에 40개 스레드로 현황판과 본인 당첨 조회(`GET /api/me/wins`)를 1,000건씩 번갈아 보낸 서비스 계층 측정(5회): 보관 1초는 현황판 p99 85~198ms(p50 약 5ms), 본인 당첨 p99 115~211ms(p50 약 1.5ms), DB 현황판 조회 1회. 보관 0초(진행 중 조회 공유만)는 현황판 p99 32~55ms, 본인 당첨 p99 33~42ms, 현황판 조회 52~60회. 권한 확인·본인 당첨 조회·읽기 전용 트랜잭션 설정을 포함한 JDBC 문장 수는 두 경우 모두 약 4,000건(요청당 약 2건)으로, 캐시는 현황판 쿼리만 줄인다. 모든 경로가 목표 p99 1초 이하다. 보관 1초 쪽 p99가 높은 것은 첫 조회를 기다리는 요청과 커넥션 풀 경합으로 본다. (이전 구현에서 공유 없이 매번 조회하면 현황판 조회가 요청 수와 거의 같았다.) HTTP·네트워크와 여러 API 인스턴스는 포함하지 않았다(OPS-03 부하 테스트에서 확인).
 
 ---
 
@@ -1718,7 +1719,7 @@ then (worker, every 10s):
 | `push.sendTimeout`, `push.lease` | 10초, 30초 | 16.9 |
 | `room.endedFlagTtl` | 7일 | 16.11 |
 | `push.maxAttempts` | 3회 | 16.9 |
-| `board.cacheTtl` | 1초 (원문 참고. 적용과 값은 구현자 판단) | 9.10 |
+| `qkok.board.cache-ttl` | 1초 (실측 결과 9.10) | 9.10 |
 | `qkok.coupon-storage.presign-ttl`, `spring.servlet.multipart.max-file-size`·`max-request-size`, 요청당 쿠폰 수 | 60초, 5MB·101MB, 20장 | 8.2 |
 | `qkok.giveaway.draw.interval`, `qkok.giveaway.draw.alert-after` | 1초, 30초 | 16.4 |
 | `qkok.coupon-retention.interval` | 1시간 (미배정 경품 50개·쿠폰 200장·객체 삭제 500개씩) | 18장 |

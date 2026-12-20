@@ -18,6 +18,7 @@ import com.team12.platform.chat.lua.ChatAcceptanceService;
 import com.team12.platform.chat.ws.TestJwt;
 import com.team12.platform.common.exception.ApiExceptionHandler;
 import com.team12.platform.common.realtime.RoomEventPublisher;
+import com.team12.platform.giveaway.api.BoardController;
 import com.team12.platform.giveaway.api.CouponController;
 import com.team12.platform.giveaway.api.GiveawayController;
 import com.team12.platform.giveaway.api.WinnerCouponController;
@@ -87,6 +88,7 @@ class RuntimeProfileTest {
 			assertThat(app.getBeansOfType(GiveawayController.class)).hasSize("api".equals(role) ? 1 : 0);
 			assertThat(app.getBeansOfType(FirstComeJudge.class)).isEmpty();
 			assertThat(app.getBeansOfType(RandomDrawWorker.class)).isEmpty();
+			assertThat(app.getBeansOfType(BoardController.class)).hasSize("api".equals(role) ? 1 : 0);
 			assertThat(app.getBeansOfType(WinnerCouponController.class)).hasSize("api".equals(role) ? 1 : 0);
 			assertThat(app.getBeansOfType(CouponRetentionService.class)).isEmpty();
 			assertThat(app.getBeansOfType(RoomEventPublisher.class)).hasSize("api".equals(role) ? 1 : 0);
@@ -200,6 +202,7 @@ class RuntimeProfileTest {
 		assertThat(app.getBeansOfType(GiveawayController.class)).isEmpty();
 		assertThat(app.getBeansOfType(FirstComeJudge.class)).hasSize(1);
 		assertThat(app.getBeansOfType(RandomDrawWorker.class)).hasSize(1);
+		assertThat(app.getBeansOfType(BoardController.class)).isEmpty();
 		assertThat(app.getBeansOfType(WinnerCouponController.class)).isEmpty();
 		assertThat(app.getBeansOfType(CouponRetentionService.class)).hasSize(1);
 		assertThat(app.getBeansOfType(RoomEventPublisher.class)).hasSize(1);
