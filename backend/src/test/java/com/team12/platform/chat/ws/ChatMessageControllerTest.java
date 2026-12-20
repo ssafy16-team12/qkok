@@ -18,6 +18,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.QueryTimeoutException;
 import org.springframework.messaging.simp.SimpMessageHeaderAccessor;
 import org.springframework.messaging.simp.SimpMessageSendingOperations;
 import org.springframework.messaging.simp.SimpMessageType;
@@ -73,6 +74,26 @@ class ChatMessageControllerTest {
 		controller.send(7L, new ChatSendRequest(CLIENT_MSG_ID, "안녕"), USER, accessor("session-1"));
 
 		verify(acceptance).accept(7L, 42L, "철수", "안녕", CLIENT_MSG_ID, true);
+	}
+
+	@Test
+	@DisplayName("방 상태를 조회하지 못해도 이미 접수한 재전송에는 처음 결과를, 새 채팅에는 일시 장애를 보낸다")
+	void answersResendWhenStatusLookupFails() {
+		when(statuses.status(7L)).thenThrow(new QueryTimeoutException("db"));
+		var acceptedAt = Instant.parse("2026-12-20T01:02:03.123456Z");
+		when(acceptance.previousResult(7L, 42L, CLIENT_MSG_ID))
+			.thenReturn(Optional.of(new ChatAcceptResult.Accepted(3, acceptedAt)));
+		String newChat = "4a2b8c1e-9a4d-4e6f-8b7a-1c2d3e4f5a6b";
+		when(acceptance.previousResult(7L, 42L, newChat)).thenReturn(Optional.empty());
+
+		controller.send(7L, new ChatSendRequest(CLIENT_MSG_ID, "안녕"), USER, accessor("session-1"));
+		controller.send(7L, new ChatSendRequest(newChat, "새 채팅"), USER, accessor("session-1"));
+
+		verify(messaging).convertAndSend("/queue/events-user" + "session-1",
+			new ChatReply("CHAT_ACCEPTED", CLIENT_MSG_ID, 3L, acceptedAt.toString(), null, null));
+		verify(messaging).convertAndSend("/queue/events-user" + "session-1",
+			new ChatReply("CHAT_REJECTED", newChat, null, null, "TEMPORARILY_UNAVAILABLE", null));
+		verify(acceptance, never()).accept(anyLong(), anyLong(), any(), any(), any(), anyBoolean());
 	}
 
 	private static SimpMessageHeaderAccessor accessor(String sessionId) {

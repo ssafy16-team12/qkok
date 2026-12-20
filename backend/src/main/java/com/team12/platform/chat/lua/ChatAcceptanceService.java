@@ -2,6 +2,7 @@ package com.team12.platform.chat.lua;
 
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.regex.Pattern;
 
 import org.springframework.context.annotation.Profile;
@@ -30,6 +31,28 @@ public class ChatAcceptanceService {
 	private final RedisScript<List> acceptChatScript;
 
 	private final ChatAcceptSettings settings;
+
+	/**
+	 * 이미 접수한 채팅이면 처음 접수 결과를 돌려준다. 방 상태를 확인할 수 없을 때 재전송에만 답하려고 쓴다. Redis도
+	 * 쓸 수 없으면 비어 있다.
+	 */
+	public Optional<ChatAcceptResult> previousResult(long roomId, long userId, String clientMsgId) {
+		if (clientMsgId == null || !UUID_FORMAT.matcher(clientMsgId).matches()) {
+			return Optional.empty();
+		}
+		String previous;
+		try {
+			previous = redis.opsForValue().get(ChatKeys.dedup(roomId, userId, clientMsgId.toLowerCase(Locale.ROOT)));
+		} catch (RedisConnectionFailureException | QueryTimeoutException e) {
+			return Optional.empty();
+		}
+		int separator = previous == null ? -1 : previous.indexOf(':');
+		if (separator < 0) {
+			return Optional.empty();
+		}
+		return Optional.of(ChatAcceptResultParser.parse(
+			List.of("DUP", previous.substring(0, separator), previous.substring(separator + 1))));
+	}
 
 	public ChatAcceptResult accept(long roomId, long userId, String nickname, String text, String clientMsgId) {
 		return accept(roomId, userId, nickname, text, clientMsgId, false);

@@ -45,7 +45,10 @@ class ChatMessageController {
 		try {
 			status = statuses.status(roomId);
 		} catch (DataAccessException e) {
-			return ChatReply.rejected(request.clientMsgId(), ChatRejectReason.TEMPORARILY_UNAVAILABLE);
+			// 방 상태를 몰라도 이미 접수한 채팅의 재전송에는 처음 결과를 돌려주고, 새 채팅은 받지 않는다
+			return acceptance.previousResult(roomId, principal.userId(), request.clientMsgId())
+				.map(previous -> ChatReply.of(request.clientMsgId(), previous))
+				.orElseGet(() -> ChatReply.rejected(request.clientMsgId(), ChatRejectReason.TEMPORARILY_UNAVAILABLE));
 		}
 		if (status.isEmpty() || status.get() == RoomStatus.SCHEDULED) {
 			return ChatReply.rejected(request.clientMsgId(), ChatRejectReason.EVENT_NOT_LIVE);

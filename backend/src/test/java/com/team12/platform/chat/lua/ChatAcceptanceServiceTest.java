@@ -3,11 +3,13 @@ package com.team12.platform.chat.lua;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 
@@ -21,6 +23,7 @@ import org.springframework.dao.QueryTimeoutException;
 import org.springframework.data.redis.RedisConnectionFailureException;
 import org.springframework.data.redis.RedisSystemException;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.ValueOperations;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
 
 @ExtendWith(MockitoExtension.class)
@@ -178,5 +181,29 @@ class ChatAcceptanceServiceTest {
 
 	private void givenLuaReturns(List<String> result) {
 		when(redis.execute(eq(script), eq(KEYS), any(Object[].class))).thenReturn(result);
+	}
+
+	@Test
+	@DisplayName("처음 접수 결과가 남아 있으면 그대로 돌려주고, 없거나 Redis를 쓸 수 없으면 비어 있다")
+	void readsPreviousResult() {
+		@SuppressWarnings("unchecked") ValueOperations<String, String> values = mock(ValueOperations.class);
+		when(redis.opsForValue()).thenReturn(values);
+		String key = ChatKeys.dedup(ROOM_ID, USER_ID, CLIENT_MSG_ID);
+		when(values.get(key)).thenReturn("3:1765350000123456", null).thenThrow(new QueryTimeoutException("x"));
+
+		assertThat(service.previousResult(ROOM_ID, USER_ID, CLIENT_MSG_ID.toUpperCase()))
+			.contains(ChatAcceptResultParser.parse(List.of("OK", "3", "1765350000123456")));
+		assertThat(service.previousResult(ROOM_ID, USER_ID, CLIENT_MSG_ID)).isEmpty();
+		assertThat(service.previousResult(ROOM_ID, USER_ID, CLIENT_MSG_ID)).isEmpty();
+		assertThat(service.previousResult(ROOM_ID, USER_ID, "not-a-uuid")).isEmpty();
+	}
+
+	@Test
+	@DisplayName("중복 키 보관 시간은 클라이언트 재전송 기간 60초보다 짧게 설정할 수 없다")
+	void rejectsDedupTtlShorterThanResendWindow() {
+		assertThatThrownBy(() -> new ChatAcceptSettings(null, null, Duration.ofSeconds(59)))
+			.isInstanceOf(IllegalArgumentException.class);
+		assertThat(new ChatAcceptSettings(null, null, Duration.ofSeconds(60)).dedupTtl())
+			.isEqualTo(Duration.ofSeconds(60));
 	}
 }
