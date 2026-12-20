@@ -12,4 +12,13 @@ enum GmsEmbeddingProfile {
 
 	private final String model;
 	private final String profileId;
+
+	static GmsEmbeddingProfile forModel(String name) {
+		for (var profile : values()) {
+			if (profile.model.equals(name)) {
+				return profile;
+			}
+		}
+		throw new IllegalArgumentException("지원하지 않는 임베딩 모델입니다.");
+	}
 }

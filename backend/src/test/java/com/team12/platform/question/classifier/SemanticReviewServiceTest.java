@@ -34,6 +34,37 @@ class SemanticReviewServiceTest {
 		server.close();
 	}
 
+	@Test
+	void reviewUsesSamePermitAndDeadlineAsClassificationAndEmbedding() throws Exception {
+		models.configureLimit(1);
+		var started = new CountDownLatch(1);
+		var gate = new CountDownLatch(1);
+		server.pauseChatUntil(body -> {
+			started.countDown();
+			return gate;
+		});
+		server.respondToReview(body -> "{\"q1\":1}");
+		var input = List.of("어디에서 신청하나요?");
+		var timeout = Duration.ofMillis(100);
+		try (var service = new SemanticReviewService(models, 1);
+			var tasks = Executors.newVirtualThreadPerTaskExecutor()) {
+			var pending = tasks.submit(() -> service.review(window(1, 1), LIMIT));
+			try {
+				assertThat(started.await(5, TimeUnit.SECONDS)).isTrue();
+				assertThatThrownBy(() -> models.classify(input, timeout)).isInstanceOf(AiCallException.class)
+					.hasMessage("TRANSIENT");
+				assertThatThrownBy(() -> models.embed(input, timeout)).isInstanceOf(AiCallException.class)
+					.hasMessage("TRANSIENT");
+				assertThat(server.requests()).hasSize(1);
+			} finally {
+				gate.countDown();
+			}
+			assertSelections(pending.get(5, TimeUnit.SECONDS), window(1, 1));
+			assertThat(models.classify(input, LIMIT)).containsExactly(true);
+			assertThat(models.embed(input, LIMIT)).hasSize(1);
+		}
+	}
+
 	@ParameterizedTest
 	@ValueSource(ints = {2, 4, 8})
 	void sharesTheLimitAcrossRoomsAndKeepsInputOrder(int configured) throws Exception {

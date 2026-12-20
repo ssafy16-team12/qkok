@@ -133,7 +133,7 @@ final class GmsTestServer implements AutoCloseable {
 	}
 
 	private JsonNode classifications(JsonNode body) {
-		if (reviewResponse != null) {
+		if (reviewResponse != null && body.path("messages").get(1).path("content").stringValue().contains("\"q1\"")) {
 			return completion(reviewResponse.apply(body));
 		}
 		var inputs = chatInputs(body);
@@ -169,7 +169,11 @@ final class GmsTestServer implements AutoCloseable {
 			int hot = inputs.get(index).stringValue().contains("주차") ? 1 : 0;
 			int dimensions = invalidEmbedding ? 2 : 1536;
 			for (int coordinate = 0; coordinate < dimensions; coordinate++) {
-				embedding.add(hot == coordinate ? 1.0 : 0.0);
+				if (inputs.get(index).stringValue().contains("공유 일정") && coordinate < 2) {
+					embedding.add(coordinate == 0 ? 0.4 : Math.sqrt(0.84));
+				} else {
+					embedding.add(hot == coordinate ? 1.0 : 0.0);
+				}
 			}
 		}
 		return response;

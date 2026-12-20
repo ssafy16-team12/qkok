@@ -3,7 +3,9 @@ package com.team12.platform.question.classifier;
 import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
-import java.util.function.Supplier;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Function;
 
 import org.springframework.ai.chat.messages.SystemMessage;
 import org.springframework.ai.chat.messages.UserMessage;
@@ -14,6 +16,8 @@ import org.springframework.ai.embedding.EmbeddingRequest;
 import org.springframework.ai.openai.OpenAiChatModel;
 import org.springframework.ai.openai.OpenAiChatOptions;
 import org.springframework.ai.openai.OpenAiEmbeddingOptions;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
@@ -57,6 +61,18 @@ class GmsQuestionModels {
 		.strict(true)
 		.build();
 
+	private Semaphore permits = new Semaphore(4, true);
+
+	@Autowired
+	void configureLimit(
+		@Value("${qkok.classifier.ai.max-concurrent-rooms:4}")
+		int limit) {
+		if (limit < 1) {
+			throw new IllegalArgumentException("동시 호출 한도는 양수여야 합니다.");
+		}
+		permits = new Semaphore(Math.min(4, limit), true);
+	}
+
 	private final ChatModel chatModel;
 	private final EmbeddingModel embeddingModel;
 	private final JsonMapper json = JsonMapper.builder().enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
@@ -88,11 +104,13 @@ class GmsQuestionModels {
 	}
 
 	JsonNode ask(String instruction, JsonNode items, OpenAiChatModel.ResponseFormat format, Duration timeout) {
-		var options = OpenAiChatOptions.builder().model(CHAT_MODEL).timeout(timeout).temperature(0.0)
-			.responseFormat(format).build();
-		var prompt = new Prompt(List.of(new SystemMessage(instruction),
-			new UserMessage(items.toString())), options);
-		var response = call(() -> chatModel.call(prompt));
+		var response = call(timeout, remaining -> {
+			var options = OpenAiChatOptions.builder().model(CHAT_MODEL).timeout(remaining).temperature(0.0)
+				.responseFormat(format).build();
+			var prompt = new Prompt(List.of(new SystemMessage(instruction),
+				new UserMessage(items.toString())), options);
+			return chatModel.call(prompt);
+		});
 		if (response.getResults().size() != 1) {
 			throw invalidResponse();
 		}
@@ -120,10 +138,12 @@ class GmsQuestionModels {
 		if (inputs.stream().anyMatch(String::isBlank)) {
 			throw new AiCallException(Reason.INPUT_ERROR);
 		}
-		var options = OpenAiEmbeddingOptions.builder().model(profile.getModel()).timeout(timeout)
-			.dimensions(EMBEDDING_DIMENSIONS)
-			.encodingFormat(OpenAiEmbeddingOptions.EncodingFormat.FLOAT).build();
-		var response = call(() -> embeddingModel.call(new EmbeddingRequest(inputs, options)));
+		var response = call(timeout, remaining -> {
+			var options = OpenAiEmbeddingOptions.builder().model(profile.getModel()).timeout(remaining)
+				.dimensions(EMBEDDING_DIMENSIONS)
+				.encodingFormat(OpenAiEmbeddingOptions.EncodingFormat.FLOAT).build();
+			return embeddingModel.call(new EmbeddingRequest(inputs, options));
+		});
 		if (response.getResults().size() != texts.size()
 			|| !profile.getModel().equals(response.getMetadata().getModel())) {
 			throw invalidResponse();
@@ -139,9 +159,23 @@ class GmsQuestionModels {
 		return List.copyOf(Arrays.asList(sorted));
 	}
 
-	private static <T> T call(Supplier<T> request) {
+	// 대기 시간도 호출 예산에 포함한다. 재판정 묶음을 기다리는 동안에는 허가를 점유하지 않는다.
+	private <T> T call(Duration timeout, Function<Duration, T> request) {
+		long start = System.nanoTime();
 		try {
-			return request.get();
+			if (!permits.tryAcquire(timeout.toNanos(), TimeUnit.NANOSECONDS)) {
+				throw new AiCallException(Reason.TRANSIENT);
+			}
+		} catch (InterruptedException interrupted) {
+			Thread.currentThread().interrupt();
+			throw new AiCallException(Reason.TRANSIENT);
+		}
+		try {
+			Duration remaining = timeout.minusNanos(System.nanoTime() - start);
+			if (remaining.toMillis() < 1) {
+				throw new AiCallException(Reason.TRANSIENT);
+			}
+			return request.apply(remaining);
 		} catch (OpenAIServiceException exception) {
 			boolean contextLengthExceeded = exception.statusCode() == 400
 				&& exception.code().filter("context_length_exceeded"::equals).isPresent();
@@ -150,6 +184,8 @@ class GmsQuestionModels {
 			// 세부 예외와 응답에는 요청 본문이 포함될 수 있어 전달하지 않습니다.
 			throw new AiCallException(exception instanceof OpenAIIoException
 				? Reason.TRANSIENT : Reason.RESPONSE_FORMAT);
+		} finally {
+			permits.release();
 		}
 	}
 

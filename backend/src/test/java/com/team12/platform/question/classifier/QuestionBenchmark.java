@@ -19,7 +19,7 @@ import tools.jackson.databind.json.JsonMapper;
 final class QuestionBenchmark {
 	private static final JsonMapper JSON = JsonMapper.builder().build();
 	private static final int BATCH = GmsQuestionModels.MAX_BATCH_SIZE;
-	static final List<String> MODELS = List.of(GmsQuestionModels.EMBEDDING_MODEL, "text-embedding-3-large");
+	static final List<String> MODELS = List.of(GmsQuestionModels.DEFAULT_PROFILE.getModel(), "text-embedding-3-large");
 
 	private QuestionBenchmark() {
 		// 평가 전용 진입점
@@ -95,7 +95,8 @@ final class QuestionBenchmark {
 				for (var id : order) {
 					calls.add(batch(id, i, questions, data.get(id), times,
 						texts -> clients.get(id).embed(texts,
-							QuestionClassificationBatchService.EMBEDDING_CALL_LIMIT)));
+							QuestionClassificationBatchService.EMBEDDING_CALL_LIMIT,
+							GmsEmbeddingProfile.forModel(id.substring(0, id.lastIndexOf('-'))))));
 				}
 			}
 			execute(pool, calls);

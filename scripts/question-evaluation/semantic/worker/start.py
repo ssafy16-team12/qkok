@@ -15,7 +15,15 @@ def docker(*args):
 def start(build, output):
     if not os.getenv("GMS_KEY"):
         raise RuntimeError("GMS_KEY required")
-    cp = (build / "backend/build/worker.cp").read_text().strip()
+    runtime = "--runtime" in sys.argv
+    if runtime:
+        jar = build / "backend/build/libs/platform.jar"
+        if not jar.is_file():
+            raise FileNotFoundError(jar)
+        entry = ["-jar", str(jar)]
+    else:
+        cp = (build / "backend/build/worker.cp").read_text().strip()
+        entry = ["-cp", cp, "com.team12.platform.PlatformApplication"]
     output.mkdir()
     password = secrets.token_hex(16)
     containers = []
@@ -44,7 +52,7 @@ def start(build, output):
             options.extend([f"-Dhttps.proxyHost={proxy.hostname}", f"-Dhttps.proxyPort={proxy.port}"])
         if Path("/etc/ssl/certs/java/cacerts").is_file():
             options.append("-Djavax.net.ssl.trustStore=/etc/ssl/certs/java/cacerts")
-        command = ["java", "-Xmx768m", *options, "-cp", cp, "com.team12.platform.PlatformApplication",
+        command = ["java", "-Xmx768m", *options, *entry,
                    "--spring.profiles.active=persister,classifier", "--spring.main.web-application-type=none",
                    "--spring.flyway.enabled=true", "--logging.level.root=WARN",
                    "--logging.level.com.team12.platform.PlatformApplication=INFO"]
@@ -59,6 +67,8 @@ def start(build, output):
                     time.sleep(.5)
                 else:
                     raise TimeoutError("Worker startup")
+                if runtime:
+                    (output / "runtime").touch()
                 print("Ready", flush=True)
                 (output / "containers").write_text(pg + "\n" + redis + "\n")
                 while not (output / "stop").exists() and worker.poll() is None:
