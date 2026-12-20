@@ -12,7 +12,7 @@ import org.springframework.data.redis.core.script.RedisScript;
 
 @Configuration
 @Profile("chat")
-@EnableConfigurationProperties(ChatRateLimitSettings.class)
+@EnableConfigurationProperties(ChatAcceptSettings.class)
 class ChatLuaConfiguration {
 
 	@Bean

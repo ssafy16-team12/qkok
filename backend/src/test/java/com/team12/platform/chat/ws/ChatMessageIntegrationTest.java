@@ -194,6 +194,21 @@ class ChatMessageIntegrationTest {
 		assertThat(limited.getFirst().get("retryAfterSeconds").asInt()).isBetween(1, 5);
 	}
 
+	@Test
+	@DisplayName("응답을 못 받아 같은 clientMsgId로 다시 보내면 처음과 같은 순번으로 CHAT_ACCEPTED를 받는다")
+	void resendReturnsFirstResult() throws Exception {
+		long roomId = roomWithParticipant("LIVE", "chat-resend", "MSG00004");
+		String clientMsgId = UUID.randomUUID().toString();
+
+		JsonNode first = sendAndAwaitReply(roomId, clientMsgId);
+		JsonNode resend = sendAndAwaitReply(roomId, clientMsgId);
+
+		assertThat(resend.get("type").asString()).isEqualTo("CHAT_ACCEPTED");
+		assertThat(resend.get("seq").asLong()).isEqualTo(first.get("seq").asLong());
+		assertThat(resend.get("acceptedAt").asString()).isEqualTo(first.get("acceptedAt").asString());
+		assertThat(redis.opsForStream().size(ChatKeys.chat(roomId))).isEqualTo(1);
+	}
+
 	private long roomWithParticipant(String status, String subject, String joinCode) {
 		long hostId = insertUser(subject + "-host", subject + "호스트");
 		long userId = insertUser(subject + "-user", subject + "참여자");
@@ -206,6 +221,7 @@ class ChatMessageIntegrationTest {
 		// 스키마는 매번 새로 만들어 방 id가 다시 1부터 시작하지만 Redis는 이전 실행의 키가 남아 있다
 		redis.delete(List.of(ChatKeys.seq(roomId), ChatKeys.chat(roomId), ChatKeys.ended(roomId),
 			ChatKeys.rateLimit(roomId, userId)));
+		redis.delete(redis.keys("room:{" + roomId + "}:dedup:*"));
 		return roomId;
 	}
 

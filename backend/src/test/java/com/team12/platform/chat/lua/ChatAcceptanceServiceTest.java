@@ -3,11 +3,13 @@ package com.team12.platform.chat.lua;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 
@@ -21,6 +23,7 @@ import org.springframework.dao.QueryTimeoutException;
 import org.springframework.data.redis.RedisConnectionFailureException;
 import org.springframework.data.redis.RedisSystemException;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.ValueOperations;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
 
 @ExtendWith(MockitoExtension.class)
@@ -32,7 +35,8 @@ class ChatAcceptanceServiceTest {
 	private static final String TEXT = "안녕하세요";
 	private static final String CLIENT_MSG_ID = "3f2b8c1e-9a4d-4e6f-8b7a-1c2d3e4f5a6b";
 	private static final List<String> KEYS = List.of(ChatKeys.seq(ROOM_ID), ChatKeys.chat(ROOM_ID),
-		ChatKeys.ended(ROOM_ID), ChatKeys.rateLimit(ROOM_ID, USER_ID));
+		ChatKeys.ended(ROOM_ID), ChatKeys.rateLimit(ROOM_ID, USER_ID), ChatKeys.dedup(ROOM_ID, USER_ID, CLIENT_MSG_ID),
+		ChatKeys.paused(ROOM_ID));
 
 	@Mock
 	private StringRedisTemplate redis;
@@ -44,7 +48,7 @@ class ChatAcceptanceServiceTest {
 
 	@BeforeEach
 	void setUp() {
-		service = new ChatAcceptanceService(redis, script, new ChatRateLimitSettings(null, null));
+		service = new ChatAcceptanceService(redis, script, new ChatAcceptSettings(null, null, null));
 	}
 
 	@Test
@@ -106,7 +110,9 @@ class ChatAcceptanceServiceTest {
 		for (String text : List.of(emojis, mixed, blank)) {
 			service.accept(ROOM_ID, USER_ID, NICKNAME, text, CLIENT_MSG_ID);
 
-			verify(redis).execute(script, KEYS, String.valueOf(USER_ID), NICKNAME, text, CLIENT_MSG_ID, "5", "5000");
+			verify(redis).execute(script, KEYS, String.valueOf(USER_ID), NICKNAME, text, CLIENT_MSG_ID, "5", "5000",
+				"600000",
+				"0");
 		}
 
 	}
@@ -118,7 +124,9 @@ class ChatAcceptanceServiceTest {
 
 		service.accept(ROOM_ID, USER_ID, NICKNAME, TEXT, CLIENT_MSG_ID.toUpperCase());
 
-		verify(redis).execute(script, KEYS, String.valueOf(USER_ID), NICKNAME, TEXT, CLIENT_MSG_ID, "5", "5000");
+		verify(redis).execute(script, KEYS, String.valueOf(USER_ID), NICKNAME, TEXT, CLIENT_MSG_ID, "5", "5000",
+			"600000",
+			"0");
 	}
 
 	@Test
@@ -130,7 +138,9 @@ class ChatAcceptanceServiceTest {
 
 		assertThat(result).isEqualTo(
 			new ChatAcceptResult.Accepted(3, Instant.parse("2025-12-10T07:00:00.123456Z")));
-		verify(redis).execute(script, KEYS, String.valueOf(USER_ID), NICKNAME, TEXT, CLIENT_MSG_ID, "5", "5000");
+		verify(redis).execute(script, KEYS, String.valueOf(USER_ID), NICKNAME, TEXT, CLIENT_MSG_ID, "5", "5000",
+			"600000",
+			"0");
 	}
 
 	@Test
@@ -154,7 +164,7 @@ class ChatAcceptanceServiceTest {
 		assertThat(service.accept(ROOM_ID, USER_ID, NICKNAME, TEXT, CLIENT_MSG_ID)).isEqualTo(unavailable);
 		assertThat(service.accept(ROOM_ID, USER_ID, NICKNAME, TEXT, CLIENT_MSG_ID)).isEqualTo(unavailable);
 		verify(redis, times(2)).execute(script, KEYS, String.valueOf(USER_ID), NICKNAME, TEXT, CLIENT_MSG_ID, "5",
-			"5000");
+			"5000", "600000", "0");
 	}
 
 	@Test
@@ -172,5 +182,29 @@ class ChatAcceptanceServiceTest {
 
 	private void givenLuaReturns(List<String> result) {
 		when(redis.execute(eq(script), eq(KEYS), any(Object[].class))).thenReturn(result);
+	}
+
+	@Test
+	@DisplayName("처음 접수 결과가 남아 있으면 그대로 돌려주고, 없거나 Redis를 쓸 수 없으면 비어 있다")
+	void readsPreviousResult() {
+		@SuppressWarnings("unchecked") ValueOperations<String, String> values = mock(ValueOperations.class);
+		when(redis.opsForValue()).thenReturn(values);
+		String key = ChatKeys.dedup(ROOM_ID, USER_ID, CLIENT_MSG_ID);
+		when(values.get(key)).thenReturn("3:1765350000123456", null).thenThrow(new QueryTimeoutException("x"));
+
+		assertThat(service.previousResult(ROOM_ID, USER_ID, CLIENT_MSG_ID.toUpperCase()))
+			.contains(ChatAcceptResultParser.parse(List.of("OK", "3", "1765350000123456")));
+		assertThat(service.previousResult(ROOM_ID, USER_ID, CLIENT_MSG_ID)).isEmpty();
+		assertThat(service.previousResult(ROOM_ID, USER_ID, CLIENT_MSG_ID)).isEmpty();
+		assertThat(service.previousResult(ROOM_ID, USER_ID, "not-a-uuid")).isEmpty();
+	}
+
+	@Test
+	@DisplayName("중복 키 보관 시간은 클라이언트 재전송 기간 60초보다 짧게 설정할 수 없다")
+	void rejectsDedupTtlShorterThanResendWindow() {
+		assertThatThrownBy(() -> new ChatAcceptSettings(null, null, Duration.ofSeconds(59)))
+			.isInstanceOf(IllegalArgumentException.class);
+		assertThat(new ChatAcceptSettings(null, null, Duration.ofSeconds(60)).dedupTtl())
+			.isEqualTo(Duration.ofSeconds(60));
 	}
 }
