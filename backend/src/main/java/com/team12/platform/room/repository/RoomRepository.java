@@ -57,6 +57,21 @@ public class RoomRepository {
 			.single();
 	}
 
+	public Optional<RoomEndState> lockForEnd(long roomId) {
+		return jdbc.sql("""
+			SELECT host_id, status, ended_at FROM chat_rooms
+			WHERE id = :roomId FOR NO KEY UPDATE
+			""").param("roomId", roomId).query(RoomEndState.class).optional();
+	}
+
+	public OffsetDateTime markEnded(long roomId, String boundary) {
+		return jdbc.sql("""
+			UPDATE chat_rooms SET status = 'ENDED', ended_at = clock_timestamp(), end_stream_id = :boundary
+			WHERE id = :roomId AND status = 'LIVE'
+			RETURNING ended_at
+			""").param("roomId", roomId).param("boundary", boundary).query(OffsetDateTime.class).single();
+	}
+
 	public Optional<Long> insertRoom(long hostId, String title, String joinCode) {
 		return jdbc.sql("""
 			INSERT INTO chat_rooms (host_id, title, join_code)
@@ -142,6 +157,9 @@ public class RoomRepository {
 	}
 
 	public record RoomSummary(long id, String title, String status) {
+	}
+
+	public record RoomEndState(long hostId, String status, OffsetDateTime endedAt) {
 	}
 
 	public record RoomStartState(long id, long hostId, String status, OffsetDateTime startedAt) {

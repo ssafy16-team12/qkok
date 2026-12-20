@@ -1,0 +1,6 @@
+# 테스트 전용 설정. classpath:/config/ 위치라 본 application.yml에 덧붙는다.
+spring:
+  datasource:
+    hikari:
+      # 캐시된 테스트 컨텍스트가 쓰지 않는 커넥션을 미리 열어 두지 않는다. 최대 개수는 기본값을 유지한다.
+      minimum-idle: 0
