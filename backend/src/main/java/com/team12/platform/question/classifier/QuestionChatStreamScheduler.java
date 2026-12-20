@@ -2,6 +2,7 @@ package com.team12.platform.question.classifier;
 
 import java.time.Duration;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
 
@@ -30,6 +31,8 @@ class QuestionChatStreamScheduler {
 	private static final Duration CHECK_PERSISTED_AFTER = Duration.ofMillis(250);
 	private static final Duration RECOVER_ABANDONED_AFTER = Duration.ofSeconds(30);
 
+	static final int MAX_ROUNDS = 8;
+
 	private final QuestionChatStreamConsumer consumer;
 	private final Map<RoomStream, String> ownCursors = new LinkedHashMap<>();
 	private final Map<RoomStream, String> recoveryCursors = new LinkedHashMap<>();
@@ -53,15 +56,22 @@ class QuestionChatStreamScheduler {
 		if (stopped) {
 			return;
 		}
-		var current = rooms;
-		ownCursors.keySet().retainAll(current);
-		for (var room : current) {
-			try {
-				consumer.readNew(room);
-				retry(room, ownCursors, CHECK_PERSISTED_AFTER, true);
-			} catch (DataAccessException exception) {
-				logRedisFailure(room, exception);
-			}
+		ownCursors.keySet().retainAll(rooms);
+		var active = new LinkedHashSet<>(rooms);
+		for (int round = 0; round < MAX_ROUNDS && !active.isEmpty(); round++) {
+			// 한 방에 새 항목이 몰려도 다른 방과 차례를 나눈다. 밀린 PEL도 같은 방식으로 소진한다.
+			active.removeIf(room -> !readRound(room));
+		}
+	}
+
+	private boolean readRound(RoomStream room) {
+		try {
+			boolean more = consumer.readNew(room);
+			retry(room, ownCursors, CHECK_PERSISTED_AFTER, true);
+			return more || ownCursors.containsKey(room);
+		} catch (DataAccessException exception) {
+			logRedisFailure(room, exception);
+			return false;
 		}
 	}
 

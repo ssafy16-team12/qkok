@@ -105,15 +105,16 @@ class PersistedResendClassificationIntegrationTest {
 	}
 
 	@Test
-	void classifiesChatCommittedBetweenTheRowLookupAndTheProgressCheck() throws Exception {
+	void classifiesChatCommittedBetweenTheProgressCheckAndTheRowLookup() throws Exception {
 		accept(UUID.randomUUID().toString(), "질문 있어요?");
-		// 분류기가 행을 찾지 못한 직후, 저장 완료를 확인하기 전에 다른 Worker의 Persister가 커밋하는 순간을 만든다.
+		// 커서를 읽고 행을 조회하기 전에 다른 워커가 저장을 커밋한다.
 		try (var otherWorker = Executors.newSingleThreadExecutor()) {
 			doAnswer(call -> {
+				Object before = call.callRealMethod();
 				assertThat(otherWorker.submit(() -> persister.persistNext(roomId)).get(10, TimeUnit.SECONDS))
 					.isEqualTo(BatchResult.PERSISTED);
-				return call.callRealMethod();
-			}).when(progress).isPersisted(roomId, 1);
+				return before;
+			}).when(progress).lastPersistedSequence(roomId);
 
 			assertThat(storedChats.register(roomId, 1)).isTrue();
 		}
