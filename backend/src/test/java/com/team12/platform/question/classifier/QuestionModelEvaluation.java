@@ -17,7 +17,7 @@ import tools.jackson.databind.json.JsonMapper;
 final class QuestionModelEvaluation {
 	private static final JsonMapper JSON = JsonMapper.builder().build();
 	static final String GMS = "https://gms.ssafy.io/gmsapi/api.openai.com/v1";
-	private static final List<QuestionMatchPolicy> POLICIES = List.of(QuestionMatchPolicy.CURRENT,
+	private static final List<QuestionMatchPolicy> POLICIES = List.of(QuestionMatchPolicy.BASELINE,
 		new QuestionMatchPolicy(0.75, 0.70, 0.03), new QuestionMatchPolicy(0.85, 0.70, 0.03),
 		new QuestionMatchPolicy(0.80, 0.70, 0.05), new QuestionMatchPolicy(0.80, 0.80, 0.03));
 
@@ -99,7 +99,7 @@ final class QuestionModelEvaluation {
 			comparisons.add(new Comparison(policy, placements));
 		}
 		return new Report(mode, GmsQuestionModels.CHAT_MODEL, GmsQuestionModels.EMBEDDING_MODEL, calls,
-			questions, comparisons);
+			questions, comparisons, dataset.groupCases().stream().map(c -> runtime(c, vectors, texts)).toList());
 	}
 
 	private static <T> Map<String, T> predict(List<String> ids, Map<String, String> texts, String stage,
@@ -120,7 +120,30 @@ final class QuestionModelEvaluation {
 	}
 
 	static Placement place(GroupCase sample, Map<String, float[]> vectors, QuestionMatchPolicy policy) {
-		var matches = sample.candidateIds().stream()
+		var matches = ranked(sample, vectors);
+		if (matches.isEmpty()) {
+			return new Placement(sample.id(), null);
+		}
+		var best = matches.getFirst();
+		Double second = matches.size() >= 2 ? matches.get(1).score() : null;
+		boolean attach = policy.accepts(best.score(), best.anchor(), second);
+		return new Placement(sample.id(), attach ? best.id() : null);
+	}
+
+	static Placement runtime(GroupCase sample, Map<String, float[]> vectors, Map<String, String> texts) {
+		var matches = ranked(sample, vectors);
+		var candidates = new ArrayList<QuestionGroupMatcher.Match>();
+		for (var match : matches) {
+			// 표본은 문자열 ID를 쓰므로 이 비교 안에서만 유효한 순번으로 매핑한다.
+			candidates.add(new QuestionGroupMatcher.Match(candidates.size(), match.score(), match.anchor(),
+				texts.get(match.id())));
+		}
+		var selected = QuestionGroupMatcher.choose(texts.get(sample.chatId()), candidates);
+		return new Placement(sample.id(), selected == null ? null : matches.get(Math.toIntExact(selected.id())).id());
+	}
+
+	private static List<Match> ranked(GroupCase sample, Map<String, float[]> vectors) {
+		return sample.candidateIds().stream()
 			.filter(id -> sample.closedCandidateIds() == null || !sample.closedCandidateIds().contains(id))
 			.map(id -> {
 				var target = vectors.get(sample.chatId());
@@ -133,14 +156,7 @@ final class QuestionModelEvaluation {
 				}
 				return new Match(id, best, anchor);
 			})
-			.sorted(Comparator.comparingDouble(Match::score).reversed()).limit(2).toList();
-		if (matches.isEmpty()) {
-			return new Placement(sample.id(), null);
-		}
-		var best = matches.getFirst();
-		Double second = matches.size() == 2 ? matches.getLast().score() : null;
-		boolean attach = policy.accepts(best.score(), best.anchor(), second);
-		return new Placement(sample.id(), attach ? best.id() : null);
+			.sorted(Comparator.comparingDouble(Match::score).reversed()).limit(4).toList();
 	}
 
 	static double cosine(float[] left, float[] right) {
@@ -181,6 +197,6 @@ final class QuestionModelEvaluation {
 	}
 
 	record Report(String mode, String chatModel, String embeddingModel, List<Call> calls,
-		List<Prediction> questions, List<Comparison> comparisons) {
+		List<Prediction> questions, List<Comparison> comparisons, List<Placement> runtimePlacements) {
 	}
 }

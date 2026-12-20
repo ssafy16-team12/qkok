@@ -1033,7 +1033,7 @@ PENDING_EMBED ─[3단계 임베딩 최대 5건 → 벡터 저장 → 방 잠금
 ```
 - **규칙:** URL 제거·정규화 후 `?` 포함 → 질문(짧아도), 문장 끝 의문형 어미 → 질문, 의문사·요청 표현·그 밖 5자 이상 → LLM, 기호·자모뿐 → 버림.
 - **외부 호출은 트랜잭션 밖:** 짧게 가져오기(임대·토큰·시도 횟수 커밋) → API 호출 → 짧게 반영(토큰·버전 재확인). 한 방에서도 서로 다른 질문 묶음을 병렬 호출한다. 그룹 편입은 방별로 한 번에 하나의 트랜잭션에서 처리한다(16.8).
-- **편입 조건 셋 모두 만족 시에만:** 최근접 질문 유사도 ≥ τ, 그룹 대표 질문 유사도 ≥ τ_rep, 1등과 2등 그룹 차이 ≥ δ. 아니면 새 그룹. 기준값은 평가로 정한다.
+- **편입 조건** 같은 행사에서 답변 가능한 그룹 중 대표와 답변 조건이 충돌하는 후보를 먼저 제외한다. 최근접 및 대표 유사도, 다음 후보와의 격차를 모두 확인한다. 동일 유형과 공통 표현 또는 정규화한 단일 대상이 확인되면 보조 기준을 적용한다. 모호하면 새 그룹을 만든다(16.8).
 - **방 잠금 계약:** 그룹 편입, 질문 최초 저장, 답변 시작·완료 및 지원이 결정될 경우 군집 편입 전 실패 후보의 수동 판정은 같은 `pg_advisory_xact_lock(방 ID)`를 먼저 잡는다. `content_version` 검증으로 수동 판정 전에 시작한 워커 결과를 거절한다(16.6).
 - **실패:** LLM 실패 3회 → "확인 안 됨" 상태로 호스트에게만 보이기 [추천] (자동 편입·알림 없음. 원문 대안: 질문으로 올림). 조회·표시는 MVP다. 개별 판정은 8.2·16.6의 추후 설계를 적용한다. 임베딩 실패 5회 → `FAILED`, 묶이지 않은 질문으로 표시 + 알람.
 - **QA-17 운영 경보** · 분류 워커는 `UNVERIFIED` 또는 `FAILED` 전환이 커밋된 뒤 `QUESTION_CLASSIFICATION_FAILED` 경고와 `qkok.question.classification.failures` 누적 건수를 기록한다. 즉시 중단한 입력·요청 오류와 마지막 작업권 만료(`LEASE_EXPIRED`)도 포함한다. 재시도 대기, 무효 결과, 롤백은 세지 않는다.
@@ -1546,7 +1546,7 @@ UPDATE question_groups g
 | `embedding_profile` 이름 | `oai-te3s-1536-sym-v1` |
 | 임베딩 모델 / 차원 | OpenAI `text-embedding-3-small` / 1536 (DDL `vector(1536)`) |
 | 전처리 | NFKC 정규화 → URL 제거 → 같은 자모 3번 이상 반복은 1번으로(ㅋㅋㅋ→ㅋ) → 개인정보 마스킹(전화번호·이메일·6자리 이상 숫자) → 앞뒤 공백 제거 |
-| 기준값 | τ = 0.80, τ_rep = 0.70, δ = 0.03 |
+| 기준값 | 최근접·대표 기본 0.80·0.70, 공통 표현 0.60·0.55, 지정 대상 0.45·0.45, 최소 격차 0.03 |
 | LLM 판별 모델 | OpenAI `gpt-4o-mini` |
 | LLM 요청 | 시스템: "다음은 라이브 방송 채팅이다. 각 항목이 호스트에게 답을 바라는 질문이나 요청이면 true, 감탄·인사·응원·시청자끼리의 대화면 false." 사용자: `[{"id": 1, "text": "..."}, ...]` (최대 5건). 입력 건수와 1부터 시작하는 ID를 각각 한 번 반환하라고 지시 |
 | LLM 응답 (구조화 출력) | `{"results": [{"id": 1, "isQuestion": true}, ...]}`. 개수·id가 요청과 다르면 그 묶음 전체를 실패로 처리 |
@@ -1558,29 +1558,15 @@ UPDATE question_groups g
 - 임베딩 응답은 작업권을 검증한 뒤 벡터·프로필·내용 버전을 저장하고 `PENDING_EMBED`에 둔다. 저장 직후 워커가 중단돼도 스케줄러는 저장한 벡터부터 이어서 처리한다.
 - 행사 잠금 안에서 제외·재시도 대기 중인 행을 뺀 `CANDIDATE`와 `PENDING_EMBED`를 질문 ID 순으로 최대 5건 잠근다. 앞선 질문의 판별이나 벡터가 준비되지 않았으면 거기서 멈춘다. 뒤 질문의 벡터는 다음 편입 때 재사용한다. 질문 ID는 DB 등록 순서이며 Redis 재전달이나 실패 후 재시도에 따라 채팅 순번과 달라질 수 있다.
 - 각 질문의 그룹 선택·생성, `GROUPED` 전환, 질문자 수 갱신을 같은 트랜잭션에 반영한다. 최초 편입 질문을 대표로 유지한다.
-```sql
--- best two groups by their closest member
-SELECT q.group_id, max(1 - (q.embedding <=> :e)) AS best
-  FROM questions q
-  JOIN question_groups g ON g.id = q.group_id
- WHERE q.chat_room_id = :r AND q.stage = 'GROUPED'
-   AND g.status IN ('OPEN', 'ANSWERING')
-   AND q.embedding_profile = :profile AND q.embedding_version = q.content_version
- GROUP BY q.group_id
- ORDER BY best DESC
- LIMIT 2;
--- similarity to the representative of the best group (only a fresh vector of the same profile counts)
-SELECT 1 - (rq.embedding <=> :e) FROM question_groups g JOIN questions rq ON rq.id = g.representative_question_id
- WHERE g.id = :bestGroup
-   AND rq.embedding_profile = :profile AND rq.embedding_version = rq.content_version;
-```
+- 같은 행사의 `OPEN`·`ANSWERING` 그룹만 비교한다. 제외되지 않은 `GROUPED` 질문 중 현재 프로필·내용 버전과 일치하는 벡터의 코사인 유사도 최댓값을 그룹 점수로 사용한다. 점수 내림차순, 그룹 ID 오름차순으로 최대 네 그룹을 읽는다.
+- 상위 세 그룹의 대표를 순서대로 확인한다. 대표 원문이나 유효 벡터가 없으면 새 그룹을 만든다. 모델 입력과 같은 NFKC 정규화·URL 제거·반복 자모 정리 후 비교용 문장에서는 개인정보를 공백으로 바꾼다. 이어서 소문자와 공백을 정리한 뒤 순번, 이동 방향, 동의 표현을 통일한다. 한 대상에 붙은 독립된 시간·참여 방식 등 수식어는 순서와 반복을 무시한다. ‘온라인 1세션’과 ‘1세션 온라인’의 답은 같다. 숫자와 단위는 함께 비교하며, 여러 숫자나 방향·행위가 있으면 순서를 보존해 ‘1층에서 2층’과 반대 경로를 구분한다. 예를 들어 ‘첫 번째 세션’과 ‘1부 시작’, ‘참여 비용’과 ‘참가비’를 비교할 수 있다. 저장 원문·GMS 입력·벡터 프로필은 유지한다.
+- 숫자·시점·대상·방향 등 조건 목록이 다르거나 양쪽에서 찾은 지정 대상 목록이 모두 비어 있지 않고 서로 다르면 해당 후보를 제외한다. 서로 다른 질문 유형이 확인돼도 제외한다. 단, 양쪽 모두 쿠폰 한 종류만 인식되고 수령을 명시한 경우에는 수령 장소와 방법을 기본 점수로만 비교한다. 발급 절차·대상자·기한은 이 예외에 포함하지 않는다.
+- 충돌하지 않는 첫 후보에 다음 세 기준 중 하나를 적용한다. 최근접·대표 유사도 기본 하한은 0.80·0.70이다. 같은 유형이 확인되고 상투 표현 제거 후 연속 두 글자가 공통이면 0.60·0.55, 같은 유형에 지정 대상이 정확히 하나씩 일치하면 0.45·0.45를 허용한다. 세션은 추가 조건이 있어야 마지막 기준을 적용한다. 유형을 모르면 기본 하한을 쓴다. 모두 미달하면 하위 후보로 바꾸지 않는다.
+- 다음 비충돌 후보와의 점수 차가 0.03 미만이면 새 그룹을 만든다. 네 번째 후보는 제외 규칙을 적용하지 않고 격차 확인에만 사용한다. 비교할 차순위가 없으면 격차 검사를 생략한다. [판정 사례와 실제 GMS 평가](../design/qa-122-question-clustering.md)
+- OPS-05 군집 평가는 빈 행사에서 시작한다. 입력을 순차 등록하고 운영 편입 SQL이 생성한 묶음만 이후 질문의 후보로 쓴다. 판정에 정답 라벨을 제공하지 않는다. 같은 행사 내 질문 쌍 및 편입 건 각각의 정밀도·재현율을 기록한다. 편입 정밀도 목표는 95%다. 임베딩 호출 p95와 Redis 접수부터 묶음 반영까지의 p95(목표 5초)를 분리하고, GPT 판별 비중과 행사 수·순서를 명시한다. [평가 실행 방법](../../scripts/question-evaluation/README.md#qa-122-워커-군집화-평가)
 ```text
-no candidate group                      → create a new group
-only one candidate group                → skip the margin check (second = none)
-representative has no fresh vector      → create a new group (precision first)
-join best group  if best >= τ  and repSim >= τ_rep  and (second is none or best - second >= δ)
-else             create a new group (representative = this question, representative_text = its text)
--- ANSWERED groups are outside the eligible set; a repeated question with no eligible match opens a new group
+no eligible match → create a new group (representative = this question, representative_text = its text)
+eligible match → join the selected group
 set stage = GROUPED, group_id, joined_at = now(), match_similarity
 if joined group is ANSWERING → retain ANSWERING in the member's question view
 phase 2 only: same-group ANSWER_STARTED for a late join (ON CONFLICT DO NOTHING)
@@ -1700,7 +1686,7 @@ then (worker, every 10s):
 | `classifier.workLease` | 30초 | 16.8 |
 | 분류기 Stream 읽기 | 신규·재시도 각각 200건, 실행당 최대 8회 순회 | 16.8 |
 | 분류기 PEL 재확인·인계 및 지연 경고 | 담당 워커 250ms, 다른 워커 인계 30초, 지연 경고 20회 초과 | 16.8 |
-| `classifier.τ`, `τ_rep`, `δ` | 초기값 0.80, 0.70, 0.03 → 평가로 확정 | 16.8 |
+| `classifier.τ`, `τ_rep`, `δ` | 기본 0.80·0.70, 공통 표현 0.60·0.55, 지정 대상 0.45·0.45, 격차 0.03 | 16.8 |
 | `classifier.llmTimeout`, `classifier.embedTimeout` | 20초, 10초 | 16.8 |
 | `push.sendTimeout`, `push.lease` | 10초, 30초 | 16.9 |
 | `room.endedFlagTtl` | 7일 | 16.11 |

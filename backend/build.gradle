@@ -111,6 +111,26 @@ tasks.withType(SpotlessTask).configureEach {
     dependsOn prepareFormatter
 }
 
+// 실제 GMS 호출과 DB 재채점을 분리해 규칙을 바꿔도 같은 벡터를 반복 사용한다.
+def sampleSet = providers.gradleProperty('groupingSet').orElse('scores')
+def evaluationMode = providers.gradleProperty('useGms').map { it == 'true' ? 'gms' : 'simulation' }.orElse('simulation')
+def groupingTask = { taskName, entryPoint ->
+    tasks.register(taskName, JavaExec) {
+        dependsOn testClasses
+        classpath = sourceSets.test.runtimeClasspath
+        mainClass = "com.team12.platform.question.classifier.${entryPoint}"
+        def dataset = sampleSet.get()
+        if (!(dataset in ['scores', 'check', 'edge', 'final'])) {
+            throw new GradleException('groupingSet은 scores, check, edge, final 중 하나여야 합니다.')
+        }
+        def mode = evaluationMode.get()
+        args = [file("../scripts/question-evaluation/qa-122-${dataset}.tsv").absolutePath,
+                layout.buildDirectory.dir("grouping/${dataset}/${mode}").get().asFile.absolutePath, mode]
+    }
+}
+groupingTask('collectGroupingVectors', 'WorkerEmbeddings')
+groupingTask('replayGrouping', 'WorkerGroupingEvaluation')
+
 jib {
     from.image = 'eclipse-temurin:21-jre'
     to.image = 'team12-platform:local'

@@ -40,15 +40,26 @@ class QuestionModelEvaluationTest {
 		var sample = new GroupCase("case", "query", List.of("anchor"), List.of("anchor"), null, "",
 			Map.of("anchor", List.of("near")));
 		var vectors = Map.of("query", new float[] {1, 0}, "near", new float[] {1, 0}, "anchor", new float[] {3, 2.75f});
-		assertThat(QuestionModelEvaluation.place(sample, vectors, QuestionMatchPolicy.CURRENT).attachTo())
+		assertThat(QuestionModelEvaluation.place(sample, vectors, QuestionMatchPolicy.BASELINE).attachTo())
 			.isEqualTo("anchor");
 		var stricter = new QuestionMatchPolicy(0.80, 0.80, 0.03);
 		assertThat(QuestionModelEvaluation.place(sample, vectors, stricter).attachTo()).isNull();
 	}
 
 	@Test
+	void comparesTheRuntimeRulesAndScoreBaselineOnTheSameCandidates() {
+		var sample = new GroupCase("case", "query", List.of("closed", "wrong", "right"),
+			List.of("right"), List.of("closed"), "", null);
+		var vectors = Map.of("query", new float[] {1, 0}, "wrong", new float[] {1, 0}, "right", new float[] {4, 3});
+		var texts = Map.of("query", "참가비 얼마인가요?", "wrong", "참가비 결제 방법은?", "right", "참가비 얼마인가요?");
+		assertThat(QuestionModelEvaluation.place(sample, vectors, QuestionMatchPolicy.BASELINE).attachTo())
+			.isEqualTo("wrong");
+		assertThat(QuestionModelEvaluation.runtime(sample, vectors, texts).attachTo()).isEqualTo("right");
+	}
+
+	@Test
 	void rejectsWeakRepresentativesAndTies() {
-		var policy = QuestionMatchPolicy.CURRENT;
+		var policy = QuestionMatchPolicy.BASELINE;
 		assertThat(policy.accepts(0.90, 0.69, null)).isFalse();
 		assertThat(policy.accepts(0.90, 0.80, 0.89)).isFalse();
 		assertThat(policy.accepts(0.80, 0.70, 0.70)).isTrue();

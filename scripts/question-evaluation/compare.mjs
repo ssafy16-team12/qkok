@@ -12,5 +12,6 @@ const comparisons = report.comparisons.map(({ policy, placements }) => {
   const result = scoreEvaluation(dataset, { questions: report.questions, placements });
   return { policy, ...result };
 });
+const runtime = scoreEvaluation(dataset, { questions: report.questions, placements: report.runtimePlacements });
 const { mode, chatModel, embeddingModel } = report;
-console.log(JSON.stringify({ mode, chatModel, embeddingModel, timings, comparisons }, null, 2));
+console.log(JSON.stringify({ mode, chatModel, embeddingModel, timings, runtime, comparisons }, null, 2));
