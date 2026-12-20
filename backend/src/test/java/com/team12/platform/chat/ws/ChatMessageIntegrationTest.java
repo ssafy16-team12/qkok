@@ -39,6 +39,7 @@ import org.springframework.web.socket.client.standard.StandardWebSocketClient;
 import org.springframework.web.socket.messaging.WebSocketStompClient;
 
 import com.team12.platform.chat.lua.ChatKeys;
+import com.team12.platform.common.security.CsrfCookie;
 import com.team12.platform.common.security.JwtCookieAuthenticator;
 
 import tools.jackson.databind.JsonNode;
@@ -201,9 +202,13 @@ class ChatMessageIntegrationTest {
 
 	private StompSession connect(WebSocketStompClient client, long userId) throws Exception {
 		var headers = new WebSocketHttpHeaders();
-		headers.add(WebSocketHttpHeaders.COOKIE, JwtCookieAuthenticator.COOKIE_NAME + "=" + JWT.valid(userId));
+		String csrf = UUID.randomUUID().toString();
+		headers.add(WebSocketHttpHeaders.COOKIE,
+			JwtCookieAuthenticator.COOKIE_NAME + "=" + JWT.valid(userId) + "; " + CsrfCookie.NAME + "=" + csrf);
 		headers.setOrigin(ORIGIN);
-		return client.connectAsync(URI.create("ws://127.0.0.1:" + port + "/ws"), headers, new StompHeaders(),
+		var connectHeaders = new StompHeaders();
+		connectHeaders.set(CsrfCookie.HEADER, csrf);
+		return client.connectAsync(URI.create("ws://127.0.0.1:" + port + "/ws"), headers, connectHeaders,
 			new StompSessionHandlerAdapter() {
 				// 접수 응답은 구독 핸들러로 받으므로 세션 이벤트는 처리하지 않는다
 			}).get(5, TimeUnit.SECONDS);
