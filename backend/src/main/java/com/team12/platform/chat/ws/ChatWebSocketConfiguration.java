@@ -34,6 +34,7 @@ class ChatWebSocketConfiguration implements WebSocketMessageBrokerConfigurer {
 	private final ChatWebSocketSettings settings;
 	private final ChatSessionRegistry sessions;
 	private final RoomQueryService rooms;
+	private final ChatBroadcaster broadcaster;
 	private TaskScheduler heartbeatScheduler;
 
 	@Autowired
@@ -56,7 +57,8 @@ class ChatWebSocketConfiguration implements WebSocketMessageBrokerConfigurer {
 
 	@Override
 	public void configureClientInboundChannel(ChannelRegistration registration) {
-		registration.interceptors(new StompCsrfGuard(), new ClientDestinationGuard(), new RoomAccessGuard(rooms));
+		registration.interceptors(new StompCsrfGuard(), new ClientDestinationGuard(),
+			new RoomAccessGuard(rooms, broadcaster));
 	}
 
 	@Override
