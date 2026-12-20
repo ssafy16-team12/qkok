@@ -106,7 +106,7 @@
 
 ### 3.4 질문·알림 규칙 [확정]
 - 질문 여부는 서비스가 판별한다 (규칙 + 외부 LLM). 놓치지 않는 쪽(재현율) 우선.
-- 같은 질문은 임베딩 유사도로 묶는다. 기준은 **"하나의 답변으로 해결할 수 있는 질문끼리"**다. 잘못 묶지 않는 쪽(정밀도) 우선, 애매하면 새 그룹.
+- 같은 질문은 임베딩 유사도로 묶는다. 기준은 **"하나의 답변으로 해결할 수 있는 질문끼리"**다. 잘못 묶지 않는 쪽(정밀도)을 우선한다. large 행사에서는 규칙만으로 모호한 경우에 한해 적격 후보를 재판정한다. 편입 근거가 부족하면 새 그룹을 만든다(16.8).
 - **실시간 군집 갱신의 뜻:** 새 질문이 들어올 때마다 기존 그룹에 넣거나 새 그룹을 만든다. 이미 만든 그룹을 주기적으로 다시 합치거나 나누지는 않는다(호스트가 보는 목록이 흔들리지 않게). 호스트의 군집 수동 병합·분리·이동·수정·제외·복원과, 이미 군집에 편입된 질문의 수동 문구 수정·제외·복원은 제외한다.
 - **대표 질문:** 최초 질문의 문구를 그대로 대표로 보여 준다. 묶음의 원본 질문 펼치기는 [추후 구현].
 - 호스트가 "답변하기(답변 시작)"를 누르면 시작 시점 그룹의 질문자에게 **답변 시작 알림**. 호스트가 직접 완료하거나 같은 행사에서 다음 답변을 시작하거나 행사를 종료하면 현재 답변이 완료된다. 완료 알림은 보내지 않는다.
@@ -215,7 +215,7 @@
 
 | 영역 | 선택 | 상태 |
 | --- | --- | --- |
-| 언어·프레임워크 | Java 21, Spring Boot (버전 미정: Spring AI 2.0.x ↔ Boot 4.0/4.1, 1.1 ↔ Boot 3.5) | [확정] Java / [미정] 버전 |
+| 언어·프레임워크 | Java 21, Spring Boot 4.1.3, Spring AI 2.0.3 | [빌드 설정](../../backend/build.gradle) |
 | 실시간 | WebSocket + STOMP, Spring 메시지 브로커(노드별) | [확정] |
 | 메시지 버퍼 | Redis Stream | [확정] ADR-006 |
 | 채팅 전파 | Chat Server별 Redis Streams `XREAD` → WebSocket(STOMP) 배치 전송 | [확정] 채팅 전파 경로에는 Redis Pub/Sub·공유 Consumer Group 미사용 |
@@ -233,9 +233,9 @@
 
 ## 6. 데이터 모델 (PostgreSQL)
 
-현재 스키마는 Flyway `V2__create_core_schema.sql`(COMMON-31, 12/10)이다. 12/2 팀 ERD(MySQL 문법)를 기준으로 PostgreSQL 타입(`BIGINT GENERATED ALWAYS AS IDENTITY`, `TIMESTAMPTZ`)으로 옮기고, 키·UNIQUE·CHECK 제약과 MVP에 필요한 컬럼을 보강했다. "추가"는 ERD에 없던 항목이다.
+초기 핵심 스키마는 Flyway `V2__create_core_schema.sql`(COMMON-31, 12/10)이다. 12/2 팀 ERD(MySQL 문법)를 기준으로 PostgreSQL 타입(`BIGINT GENERATED ALWAYS AS IDENTITY`, `TIMESTAMPTZ`)으로 옮기고, 키·UNIQUE·CHECK 제약과 MVP에 필요한 컬럼을 보강했다. "추가"는 ERD에 없던 항목이다.
 
-ERD 이후 결정 중 아직 적용하지 않은 테이블·컬럼은 6.5에 담당 파트와 함께 둔다. 해당 기능을 구현할 때 새 마이그레이션 파일로 추가하며, 기존 마이그레이션 파일은 수정하지 않는다. 16장 등 다른 절의 의사 코드에 나오는 `room_cursor`, `cutoff_stream_id`, `lineage_id`, 알림 발송 컬럼은 6.5 적용 후의 구조다. `effective_capacity`는 두지 않는다(6.1 giveaways 참고).
+현재 구조는 V2와 [후속 마이그레이션](../../backend/src/main/resources/db/migration)을 함께 본다. 6.5에 `room_cursor`(V6), 답변 알림(V7), Web Push 발송 컬럼과 구독(V12), 신규 행사 임베딩 기본값(V13) 등 적용 내역을 기록한다. `giveaways.cutoff_stream_id`와 `lineage_id` 등 예정 항목은 별도 표에 둔다. 변경 시 기존 파일을 유지하고 새 마이그레이션을 추가한다. `effective_capacity`는 두지 않는다(6.1 giveaways 참고).
 
 ### 6.1 테이블
 
@@ -628,7 +628,7 @@ CREATE INDEX idx_notifications_event ON notifications (event_id);
 
 **Flyway V4 · GMS 임베딩과 그룹 편입**
 
-- `chat_rooms.embedding_profile`은 기본값 `oai-te3s-1536-sym-v1`으로 행사별 모델과 전처리를 고정한다.
+- `chat_rooms.embedding_profile`은 행사별 모델과 전처리를 고정한다. V4의 기본값 `oai-te3s-1536-sym-v1`은 기존 행사에 유지하고 V13부터 새 행사의 기본값만 변경한다.
 - `questions`에 판별 근거 `source`(`RULE` 또는 `LLM`), `embedding` VECTOR(1536), `embedding_profile`, `embedding_version`, `match_similarity`, `joined_at`을 저장한다. 임베딩 버전은 해당 질문의 내용 버전과 비교한다. `PENDING_EMBED` 중 현재 버전과 프로필에 맞는 벡터가 저장된 질문은 그룹 편입 순서를 기다리며 외부 호출에서 제외한다.
 - `question_groups.representative_question_id`는 새 묶음을 생성할 때 최초 편입 질문을 참조한다. 묶음이 이미 존재하는 V2 데이터에는 기존 대표 문구를 유지한다.
 - V4는 QA-16의 V3 적용을 전제로 한다.
@@ -663,7 +663,7 @@ CREATE INDEX idx_notifications_event ON notifications (event_id);
 
 - `notifications`에 `push_attempts` INT 기본 0, `push_claim_token` UUID, `push_lease_until`과 `PENDING` 발송 대기 부분 인덱스를 추가한다.
 - `push_subscriptions`: `id`, `user_id` FK, `endpoint` VARCHAR(2048) UK, `p256dh`, `auth`, `created_at`, `last_success_at`. 같은 `endpoint`는 마지막으로 등록한 사용자 한 명의 구독이다.
-- 번호는 병합 시점에 정한다: develop에 먼저 병합되는 마이그레이션부터 develop의 마지막 번호 다음 번호를 쓰고, 나중에 병합하는 브랜치는 병합 직전에 번호를 다시 매긴다. 그래야 이미 적용된 DB를 초기화하지 않고 순서대로 올라간다. [팀 확인 필요]
+- [V12 적용 SQL](../../backend/src/main/resources/db/migration/V12__add_push_delivery.sql) 기준이다. 후속 작업은 병합 전에 기준 브랜치의 최신 버전과 중복을 확인하고, 이미 적용한 파일을 변경하지 않는다.
 
 **[Flyway V13](../../backend/src/main/resources/db/migration/V13__default_new_room_embedding_profile.sql) · 신규 행사의 임베딩 기본값**
 
@@ -679,8 +679,6 @@ CREATE INDEX idx_notifications_event ON notifications (event_id);
 | `giveaways.replaces_giveaway_id`, `lineage_id` | BIGINT. 장애 뒤 대체 경품과 같은 계열 중복 당첨 방지 | OPS-02 | A·C |
 | `questions.match_detail` | 비교 세부 정보 JSONB | QA-01 | B |
 | `question_groups.created_at` | 묶음 생성 시각 | QA-01·02 | B |
-| `notifications` 발송 워커 컬럼 | `push_attempts`, `push_claim_token`, `push_lease_until` | NOTI-09 | A |
-| **push_subscriptions** (테이블) | `id`, `user_id`, `endpoint` UK, `p256dh`, `auth`, `created_at`, `last_success_at` (ADR-013) | NOTI-01·02·11 | A |
 | `coupons.voided_winner_id`, `void_reason` | 호스트 무효 처리 시 기존 배정 추적 | GIFT-12 [추후 구현] | C |
 
 - 방 잠금(advisory lock) 키는 **방 ID 하나(BIGINT)**다: `pg_advisory_xact_lock(:roomId::bigint)`. 이 서비스에서 advisory lock은 이 용도 하나만 쓴다.
@@ -708,7 +706,8 @@ CREATE INDEX idx_notifications_event ON notifications (event_id);
 | `room:{roomId}:chat` | Stream | 전파·저장·분류가 읽는 채팅: `seq, userId, nickname, text, clientMsgId, acceptedAt` | 기존 10초 정리 주기 참고. 각 소비자의 처리 위치를 고려한 안전 범위에서 `XTRIM MINID`(16.11) | 약 8MB(원문 버스트 10초 지연 기준). Chat Server 지연을 포함해 재측정 [가정] |
 | `room:{roomId}:dedup:{userId}:{clientMsgId}` | String | 처음 접수 결과 `"<seq>:<acceptedAt 마이크로초>"` | 600초 | 약 1MB |
 | `room:{roomId}:ended` | String | 행사 종료 표시(`"1"`). 존재하면 채팅 Lua가 신규 접수를 거절 | 종료 시 만료 없음. CHAT-10의 안전한 정리 후 7일 | 1KB 미만 |
-| `room:{roomId}:ratelimit:{userId}` | String | 시간 창 안 채팅 수 (고정 창 [추천]) | 창 길이 (예: 5초) | 약 1MB |
+| `room:{roomId}:paused` | String | 복구 중 신규 채팅 접수 중지. Lua는 키 존재 여부만 확인 | 복구 절차에서 관리(OPS-02) | 1KB 미만 |
+| `room:{roomId}:ratelimit:{userId}` | String | 행사·사용자별 고정 창 카운터 | 첫 요청부터 기본 5초 | 약 1MB |
 | `room:{roomId}:lease:persister` | String | 저장 담당 워커 ID | 3초, 1초마다 연장 | 1KB 미만 |
 | 컨슈머 그룹 `classifier` | (Stream 내부) | 분류기 읽은 위치, 처리 중 목록 | — | — |
 | **합계** | | | | 기존 약 12MB/40MB 추정에는 로그인 세션과 ticker가 포함됨. 제거 후 용량은 전체 전파 부하 테스트에서 다시 측정 [가정] |
@@ -728,13 +727,14 @@ CREATE INDEX idx_notifications_event ON notifications (event_id);
 
 ### 7.4 채팅 Lua (원자 실행) [확정]
 1. `GET room:{r}:dedup:<u>:<clientMsgId>` → 있으면 처음 접수 결과를 돌려주고 끝 (종료 직후의 재전송도 원래 결과를 받는다)
-1-1. `EXISTS room:{r}:ended` → 있으면 거절 (행사 종료 뒤 늦게 온 새 채팅이 순번·Stream을 다시 만들지 않게)
-2. 도배 제한 확인 (`room:{r}:ratelimit:<u>`) → 넘으면 거절
-3. `INCR room:{r}:seq`
-4. `XADD room:{r}:chat` (`acceptedAt` = `TIME`)
-5. `SET room:{r}:dedup:<u>:<clientMsgId> "<seq>:<acceptedAt>" EX 600`
+2. `room:{r}:ended`가 있거나 DB에서 종료를 확인했으면 `ENDED` 반환
+3. `room:{r}:paused`가 있으면 `PAUSED` 반환 (도배 횟수와 순번 유지)
+4. `room:{r}:ratelimit:{u}` 고정 창 카운터 증가 → 초과하면 `RATE_LIMITED` 반환
+5. `INCR room:{r}:seq`
+6. `XADD room:{r}:chat` (`acceptedAt` = `TIME`)
+7. `SET room:{r}:dedup:{u}:{clientMsgId} "<seq>:<acceptedAt>" PX 600000` (기본 600초)
 
-전체 코드는 16.1.
+인자 순서와 반환값은 16.1을 참고한다.
 
 ### 7.5 설정 [확정]
 `appendonly yes`, `appendfsync everysec`, `no-appendfsync-on-rewrite no`, `maxmemory-policy noeviction`, `maxmemory` ≈ 인스턴스 메모리의 50% (AOF 재작성 fork 여유), `/data`를 EBS에 마운트, 메모리 70% 알람.
@@ -973,8 +973,8 @@ CREATE INDEX idx_notifications_event ON notifications (event_id);
 
 ### 9.1 채팅 접수
 ```
-브라우저 → 채팅 컨테이너 → Redis 채팅 Lua (중복 확인 → 도배 제한 → 순번 → XADD → 중복 키)
-        ← {seq} 접수 응답
+브라우저 → 채팅 컨테이너 → Redis 채팅 Lua (중복 확인 → 종료 확인 → 복구 중지 확인 → 도배 제한 → 순번 → XADD → 중복 키)
+        ← CHAT_ACCEPTED {type, clientMsgId, seq, acceptedAt} 또는 CHAT_REJECTED
 ```
 - 응답을 못 받은 클라이언트는 같은 `clientMsgId`로 60초 안에서 재전송한다. 서버는 한 번만 접수한다.
 - 이 순간 정해진 `seq`와 `acceptedAt`이 선착순·랜덤의 기준이다. 저장 시각은 쓰지 않는다.
@@ -1035,17 +1035,17 @@ CREATE INDEX idx_notifications_event ON notifications (event_id);
 - [MVP] 본인 쿠폰 원본은 짧은 만료 서명 URL로 제공한다. 당첨자가 수령 확인하면 최초 claimed_at을 보존한다. 재고 추가 요청은 MVP에서 대기 당첨자 배정을 시작하지 않는다.
 - [추후 구현] 재고 부족에 따른 COUPON_PENDING, 재고 추가 시 win_rank순 배정, 실패분 다시 배정 및 호스트 수동 지급의 원래 설계를 16.5에 보존한다. 기존 설계는 Reconciler를 두지 않는다.
 
-### 9.7 질문 추출·묶기 [확정 구조, 세부는 다음 회의]
+### 9.7 질문 추출·묶기
 ```
-Stream ─XREADGROUP classifier→ [1단계 규칙 판별] ──확실히 질문──▶ PENDING_EMBED
+Stream ─XREADGROUP classifier→ [DB 저장 확인 → 1단계 규칙 판별] ──확실히 질문──▶ PENDING_EMBED
                                              ──애매함──────▶ CANDIDATE
                                              ──버림──────▶ (저장 안 함)
-CANDIDATE ─[2단계 LLM 판별, 최대 5건]→ PENDING_EMBED / REJECTED
-PENDING_EMBED ─[3단계 임베딩 최대 5건 → 벡터 저장 → 방 잠금 안에서 그룹 편입]→ GROUPED / FAILED
+CANDIDATE ─[2단계 LLM 판별, 최대 5건]→ PENDING_EMBED / REJECTED / UNVERIFIED
+PENDING_EMBED ─[3단계 임베딩 최대 5건 → 벡터 저장 → 필요 시 의미 재판정 → 방 잠금 안에서 그룹 편입]→ GROUPED / FAILED
 ```
 - **규칙:** URL 제거·정규화 후 `?` 포함 → 질문(짧아도), 문장 끝 의문형 어미 → 질문, 의문사·요청 표현·그 밖 5자 이상 → LLM, 기호·자모뿐 → 버림.
 - **외부 호출은 트랜잭션 밖:** 짧게 가져오기(임대·토큰·시도 횟수 커밋) → API 호출 → 짧게 반영(토큰·버전 재확인). 한 방에서도 서로 다른 질문 묶음을 병렬 호출한다. 그룹 편입은 방별로 한 번에 하나의 트랜잭션에서 처리한다(16.8).
-- **편입 조건** 같은 행사에서 답변 가능한 그룹 중 대표와 답변 조건이 충돌하는 후보를 먼저 제외한다. 최근접 및 대표 유사도, 다음 후보와의 격차를 모두 확인한다. 동일 유형과 공통 표현 또는 정규화한 단일 대상이 확인되면 보조 기준을 적용한다. 모호하면 새 그룹을 만든다(16.8).
+- **편입 조건** 같은 행사에서 답변 가능한 그룹 중 대표와 답변 조건이 충돌하는 후보를 먼저 제외한다. 최근접 및 대표 유사도, 다음 후보와의 격차를 모두 확인한다. 동일 유형과 공통 표현 또는 정규화한 단일 대상이 확인되면 보조 기준을 적용한다. 규칙으로 결정하지 못한 경우 small 행사는 새 그룹을 만든다. large 행사는 적격 후보가 있을 때만 GPT-4o mini로 재판정한다. 후보가 없거나 재판정으로도 편입할 수 없으면 새 그룹을 만든다(16.8).
 - **방 잠금 계약:** 그룹 편입, 질문 최초 저장, 답변 시작·완료 및 지원이 결정될 경우 군집 편입 전 실패 후보의 수동 판정은 같은 `pg_advisory_xact_lock(방 ID)`를 먼저 잡는다. `content_version` 검증으로 수동 판정 전에 시작한 워커 결과를 거절한다(16.6).
 - **실패:** LLM 실패 3회 → "확인 안 됨" 상태로 호스트에게만 보이기 [추천] (자동 편입·알림 없음. 원문 대안: 질문으로 올림). 조회·표시는 MVP다. 개별 판정은 8.2·16.6의 추후 설계를 적용한다. 임베딩 실패 5회 → `FAILED`, 묶이지 않은 질문으로 표시 + 알람.
 - **QA-17 운영 경보** · 분류 워커는 `UNVERIFIED` 또는 `FAILED` 전환이 커밋된 뒤 `QUESTION_CLASSIFICATION_FAILED` 경고와 `qkok.question.classification.failures` 누적 건수를 기록한다. 즉시 중단한 입력·요청 오류와 마지막 작업권 만료(`LEASE_EXPIRED`)도 포함한다. 재시도 대기, 무효 결과, 롤백은 세지 않는다.
@@ -1179,15 +1179,15 @@ PENDING_EMBED ─[3단계 임베딩 최대 5건 → 벡터 저장 → 방 잠금
 | 분류 | 항목 | 추천 |
 | --- | --- | --- |
 | AI 품질·성능 평가 | 기준값(τ, τ_rep, δ), 평가 데이터 출처·라벨링 담당, 외부 전송 데이터 정책, 목표 부하에서 p95·GMS 할당량 | 규칙 + Spring AI/외부 API. 원문 후보를 같은 평가 데이터로 비교, 편입 정밀도 ≥ 95% |
-| 질문 분류 세부 | 임대 세대 번호, 2등 그룹 계산, 상태 전이, 최초 저장의 방 잠금, LLM 실패 처리·수동 확인/판정과 편집·제외 경계, 질문자 수 재계산 비용, 편입 시각. 분류기 한 프로세스 및 LLM 실패 후보 호스트에게만 표시 | 반영 후 남은 세부는 구현 테스트 목록으로 |
+| 질문 분류 세부 | 부하에 따른 재시도·작업권 설정 검증, 실패 후보의 수동 판정과 편집·제외 경계, 질문자 수 재계산 비용과 편입 시각 | 작업 토큰과 내용 버전 검증, 후보 선택·재판정은 16.8 적용 |
 | 랜덤 추첨 | 16.4의 워터마크 비교·경계 예외, 대기 알람의 운영값 및 장기 지연 대응 | Persister 커서 기준. 저장 완료까지 대기 |
 | JWT | 쿠키 전달, Redis 폐기·연결 종료는 8장과 인증 설계에 따른다. 재발급은 추후 구현 | Rotation과 재발급 수단은 후속 범위 |
 | 전체 채팅 배치 전파 | 승인에 사용하는 경계의 기술적 구현, 묶음 전송 주기·최대 크기, 서버 커서·장애 복구, 각 소비자 위치를 고려한 Stream 정리, 느린 노드·클라이언트 역압, 수평 확장 Redis 읽기 부하 | 구독 승인 전 채팅 화면 제외는 확정. REST 백필 경계는 추후 범위 |
 | 실시간 화면 상태 | 질문 군집 갱신, 행사 시작·종료, 경품 이벤트·당첨 결과의 Pub/Sub 사용 여부 | 채팅 전파와 별도(7.3) |
 | 선착순 미당첨 결과 | [추후 구현] 닫히는 묶음의 개인 UI 결과 전달 방식 | `ENTRY_RESULT(CLOSED)`를 보존. Web Push 3종과 별개 |
-| Redis | 도배 방지 방식 | 고정 창(String) |
+| Redis | 실제 트래픽에 맞는 도배 제한 횟수와 창 길이 | 행사·사용자별 고정 창, 기본 5초에 5건(16.1) |
 | Stream 정리 | 행사 중에도 처리 끝난 부분을 정리한다는 기존 ADR-006 원칙. Chat Server 진행 위치의 반영 기준은 미정 | 기존 Persister·AI 경계를 보존하고 새 소비자 기준을 검토(16.11) |
-| 스택 | Spring Boot 버전 (Spring AI 호환), 웹 푸시 라이브러리, RDS 여부 | — |
+| 스택 | RDS 사용 여부 | 웹 푸시는 JDK HttpClient로 발송한다. 프레임워크 버전은 5장 빌드 설정 참고 |
 | 추후 구현 세부 | 8.11 사유 이력 범위, 신고 접수 후 처리·쿠폰 무효 및 대체 배정의 적용 범위·무효 사유, 수동 지급 권한·UI, 편입 전 후보 수동 판정 권한 | MVP는 표준 배정·수령·자동 분류·실패 표시 적용 |
 | 발표 | iOS 휴대폰 알림 조건(홈 화면 추가) 안내 방식과 시연 기기 | — |
 | 읽기 몰림 | 당첨 발표 직후 대책(9.10) 세부 구현 | 결과 상태 전파 및 1초 현황판 캐시는 원문 참고. 캐싱·조회 최적화는 구현자 판단 |
@@ -1237,34 +1237,19 @@ PENDING_EMBED ─[3단계 임베딩 최대 5건 → 벡터 저장 → 방 잠금
 
 ### 16.1 채팅 Lua (Redis 7.x)
 
-```lua
--- KEYS[1] room:{r}:dedup:{u}:{clientMsgId}   KEYS[2] room:{r}:ratelimit:{u}
--- KEYS[3] room:{r}:seq                        KEYS[4] room:{r}:chat
--- KEYS[5] room:{r}:ended
--- ARGV: userId, nickname, text, clientMsgId, rateMax, rateWindowSec, dedupTtlSec
--- returns {status, a, b}: OK/DUP → seq, acceptedAt | RATE_LIMITED → retryAfterSec, '' | ENDED → '', ''
-local prev = redis.call('GET', KEYS[1])                    -- "seq:acceptedAt"
-if prev then                                               -- resend of an accepted chat: answer it even after the end
-  local sep = string.find(prev, ':', 1, true)
-  return {'DUP', string.sub(prev, 1, sep - 1), string.sub(prev, sep + 1)}
-end
-if redis.call('EXISTS', KEYS[5]) == 1 then return {'ENDED', '', ''} end
+[채팅 접수 Lua 원본](../../backend/src/main/resources/lua/accept_chat.lua)과 [호출 서비스](../../backend/src/main/java/com/team12/platform/chat/lua/ChatAcceptanceService.java)를 함께 본다. 아래는 서비스가 넘기는 순서다. 검사 순서는 7.4를 따른다.
 
-local n = redis.call('INCR', KEYS[2])
-if n == 1 then redis.call('EXPIRE', KEYS[2], ARGV[6]) end
-if n > tonumber(ARGV[5]) then return {'RATE_LIMITED', tostring(redis.call('TTL', KEYS[2])), ''} end
+| 입력 | 순서대로 전달하는 값 |
+| --- | --- |
+| `KEYS[1..3]` | `room:{r}:seq`, `room:{r}:chat`, `room:{r}:ended` |
+| `KEYS[4..6]` | `room:{r}:ratelimit:{u}`, `room:{r}:dedup:{u}:{clientMsgId}`, `room:{r}:paused` |
+| `ARGV[1..4]` | `userId`, `nickname`, `text`, `clientMsgId` |
+| `ARGV[5..8]` | `rateMax`, `rateWindowMillis`, `dedupTtlMillis`, `knownEnded` (`1`이면 DB에서 종료 확인) |
 
-redis.call('INCR', KEYS[3])
-local seq = redis.call('GET', KEYS[3])                     -- integer as string, no %.14g conversion
-local t = redis.call('TIME')
-local acceptedAt = t[1] .. string.format('%06d', tonumber(t[2]))   -- epoch microseconds as string
-redis.call('XADD', KEYS[4], '*', 'seq', seq, 'userId', ARGV[1], 'nickname', ARGV[2],
-           'text', ARGV[3], 'clientMsgId', ARGV[4], 'acceptedAt', acceptedAt)
-redis.call('SET', KEYS[1], seq .. ':' .. acceptedAt, 'EX', ARGV[7])
-return {'OK', seq, acceptedAt}
-```
-- 채팅 노드는 Lua 호출 전에 메모리의 `joinedRooms`, 글자 수(1~500 코드포인트, 빈 문자열과 NUL 문자 포함 본문 거절, 공백만 있는 본문은 원문 그대로 허용. NUL은 PostgreSQL 텍스트 컬럼에 저장할 수 없어 Persister를 멈추게 한다), `clientMsgId`의 UUID 형식, 방이 **아직 시작 전(`SCHEDULED`)이 아닌지**만 확인한다. `clientMsgId`는 소문자로 정규화해 Lua에 넘긴다(같은 메시지가 대소문자 차이로 다른 키가 되지 않게). 종료 여부는 Lua의 `ended` 검사가 정한다 (그래야 종료 직후 재전송도 원래 결과를 받는다).
-- 결과에 따라 `/user/queue/events`로 `CHAT_ACCEPTED`(OK, DUP) 또는 `CHAT_REJECTED`(`RATE_LIMITED` + `retryAfterSeconds`, `ENDED` → `EVENT_NOT_LIVE`)를 같은 노드가 바로 보낸다. `acceptedAt`은 ISO-8601로 바꿔 보낸다.
+반환 형식은 문자열 3개다. `OK`·`DUP` 뒤에는 순번과 접수 시각(epoch 마이크로초), `RATE_LIMITED` 뒤에는 재시도까지 남은 초와 빈 문자열, `ENDED`·`PAUSED` 뒤에는 빈 문자열 두 개가 온다.
+
+- 채팅 노드는 Lua 호출 전에 메모리의 `joinedRooms`, 글자 수(1~500 코드포인트, 빈 문자열과 NUL 문자 포함 본문 거절, 공백만 있는 본문은 원문 그대로 허용. NUL은 PostgreSQL 텍스트 컬럼에 저장할 수 없어 Persister를 멈추게 한다), `clientMsgId`의 UUID 형식, 방이 **아직 시작 전(`SCHEDULED`)이 아닌지**만 확인한다. `clientMsgId`는 소문자로 정규화해 Lua에 넘긴다(같은 메시지가 대소문자 차이로 다른 키가 되지 않게). 종료 여부는 Lua가 중복 확인 후 `ended`와 `knownEnded`로 판단한다 (그래야 종료 직후 재전송도 원래 결과를 받는다).
+- 결과에 따라 `/user/queue/events`로 `CHAT_ACCEPTED`(OK, DUP) 또는 `CHAT_REJECTED`(`RATE_LIMITED` + `retryAfterSeconds`, `ENDED` → `EVENT_NOT_LIVE`, `PAUSED` → `TEMPORARILY_UNAVAILABLE`)를 같은 노드가 바로 보낸다. `acceptedAt`은 ISO-8601로 바꿔 보낸다.
 - **[구현, CHAT-07, CHAT-08]** 현재 키 순서는 `seq, chat, ended, ratelimit, dedup, paused`이고 ARGV에 `knownEnded`(DB가 ENDED면 `1`)를 더한다. 순서: 중복 확인(있으면 `DUP`, 종료 뒤에도) → 종료(`ended` 표시 또는 `knownEnded`) → 복구 중지(`room:{r}:paused`, OPS-02, 있으면 `TEMPORARILY_UNAVAILABLE`, 도배 횟수 쓰지 않음) → 도배 제한(`room:{r}:ratelimit:{u}` 고정 창, 초과 시 순번과 Stream 변화 없이 `RATE_LIMITED`와 남은 `PTTL` 밀리초를 초로 올림, 최소 1초) → 순번, XADD → 중복 키 `SET PX`. 기간은 밀리초로 넘긴다(`PEXPIRE`, `PX`). 방 상태 DB 조회가 실패하면 중복 키만 읽어 이미 접수한 재전송에는 처음 결과를 돌려주고, 새 채팅은 `TEMPORARILY_UNAVAILABLE`로 거절한다. `dedup-ttl`은 클라이언트 재전송 기간(9.2, 60초) 이상이어야 한다. 채팅 노드는 `SCHEDULED`와 없는 방만 Lua 전에 거절하고, `ENDED`인 방은 `knownEnded`로 Lua에 보낸다(종료 7일 뒤 `ended` 표시가 만료돼도 새 채팅은 거절, 재전송은 dedup 기간 안이면 처음 결과). 설정은 `qkok.chat.accept.rate-max`, `rate-window`, `dedup-ttl`(기본 5건, 5초, 600초). 재전송은 도배 제한 횟수에 들어가지 않는다.
 - Redis 연결 실패와 타임아웃(예: 500ms)이면 `CHAT_REJECTED(TEMPORARILY_UNAVAILABLE)`. 클라이언트는 같은 `clientMsgId`로 재시도하고, 서버는 직접 재실행하지 않는다(타임아웃이어도 Lua가 이미 실행됐을 수 있다). 그 밖의 Redis 명령 오류(예: WRONGTYPE)와 Lua 반환 형식 위반은 재시도로 낫지 않으므로 서버 내부에서 일시 장애로 분류하지 않고 경보 대상 오류로 남긴다. 이때 클라이언트가 받을 응답은 [미정]이다.
 - seq는 `INCR` 뒤 `GET`으로 문자열을 받아 Stream, dedup, 반환에 같은 값을 쓴다. Lua 숫자를 문자열로 이을 때 생기는 지수 표기를 피하고, 반환 원소가 모두 문자열이 되게 한다(정수로 반환하면 Java에는 `Long`으로 도착한다).
@@ -1693,8 +1678,8 @@ then (worker, every 10s):
 | 이름 | 값 | 쓰는 곳 |
 | --- | --- | --- |
 | `chat.maxLength` | 500자 | 채팅 길이 (유니코드 코드포인트 기준. DB `VARCHAR(500)`과 같은 단위) |
-| `chat.rateLimit` | 5건 / 5초 | 16.1 |
-| `chat.dedupTtl` | 600초 | 16.1 |
+| `qkok.chat.accept.rate-max` / `qkok.chat.accept.rate-window` | 5건 / 5초 | 16.1 |
+| `qkok.chat.accept.dedup-ttl` | 600초 (최소 60초) | 16.1 |
 | `chat.clientRetryWindow` | 60초 | 9.0 |
 | 전체 채팅 배치 전파 설정 | 전송 주기·최대 크기, 커서 저장·복구, 큐·역압 관련 설정 [미정] | 16.10 |
 | Chat Server 진행 위치의 Stream 정리 반영 | 진행 위치 확인 기준과 지연·장애 시 정리 정책 [미정] | 16.11 |
