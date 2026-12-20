@@ -25,6 +25,31 @@ public final class GiveawayErrors {
 		return new ApiException(HttpStatus.FORBIDDEN, "FORBIDDEN", "행사 호스트만 쿠폰을 관리할 수 있습니다.");
 	}
 
+	public static ApiException notEventHost() {
+		return new ApiException(HttpStatus.FORBIDDEN, "FORBIDDEN", "행사 호스트만 경품을 준비할 수 있습니다.");
+	}
+
+	public static ApiException notEventHostFor(String action) {
+		return new ApiException(HttpStatus.FORBIDDEN, "FORBIDDEN", "행사 호스트만 경품을 " + action + "할 수 있습니다.");
+	}
+
+	public static ApiException notJoined() {
+		return new ApiException(HttpStatus.FORBIDDEN, "NOT_JOINED", "행사에 먼저 입장해 주세요.");
+	}
+
+	public static ApiException noAvailableCoupon() {
+		return new ApiException(HttpStatus.CONFLICT, "NO_AVAILABLE_COUPON", "배정할 수 있는 쿠폰이 없어 시작할 수 없습니다.");
+	}
+
+	public static ApiException chatBoundaryUnavailable() {
+		return new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "CHAT_BOUNDARY_UNAVAILABLE",
+			"채팅 접수 경계를 확인하지 못했습니다. 잠시 뒤 다시 요청해 주세요.");
+	}
+
+	public static ApiException activeFirstComeExists() {
+		return new ApiException(HttpStatus.CONFLICT, "ACTIVE_FIRST_COME_EXISTS", "준비 중이거나 진행 중인 선착순 경품이 이미 있습니다.");
+	}
+
 	public static ApiException invalidState(String message) {
 		return new ApiException(HttpStatus.CONFLICT, "INVALID_STATE", message);
 	}

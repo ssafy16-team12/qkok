@@ -92,6 +92,10 @@ import com.team12.platform.common.security.ServiceJwtIssuer;
 import com.team12.platform.giveaway.service.CouponService;
 import com.team12.platform.giveaway.service.CouponService.CouponStock;
 import com.team12.platform.giveaway.service.CouponService.RegisteredCoupons;
+import com.team12.platform.giveaway.service.GiveawayService;
+import com.team12.platform.giveaway.service.GiveawayService.ClosedGiveaway;
+import com.team12.platform.giveaway.service.GiveawayService.PreparedGiveaway;
+import com.team12.platform.giveaway.service.GiveawayService.StartedGiveaway;
 import com.team12.platform.giveaway.service.WinnerCouponService;
 import com.team12.platform.giveaway.service.WinnerCouponService.ClaimedWin;
 import com.team12.platform.giveaway.service.WinnerCouponService.OpenedCoupon;
@@ -178,6 +182,9 @@ class GoogleLoginTest {
 
 	@MockitoBean
 	private WinnerCouponService winnerCoupons;
+
+	@MockitoBean
+	private GiveawayService giveaways;
 
 	@MockitoBean
 	private PlatformTransactionManager transactionManager;
@@ -373,6 +380,52 @@ class GoogleLoginTest {
 		when(rooms.findByJoinCode("QKQK2345")).thenReturn(Optional.of(new RoomSummary(17, "행사", "LIVE")));
 		mvc.perform(get("/api/events/by-code/QKQK2345"))
 			.andExpect(status().isOk()).andExpect(jsonPath("$.id").value(17));
+	}
+
+	@Test
+	void preparesGiveawayOnlyForVerifiedUserWithCsrf() throws Exception {
+		var issued = jwtIssuer.issueCookie(42);
+		var access = new Cookie(issued.getName(), issued.getValue());
+		var csrf = MockCookie.parse(mvc.perform(get("/api/csrf").cookie(access))
+			.andExpect(status().isOk()).andReturn().getResponse().getHeader(HttpHeaders.SET_COOKIE));
+		when(giveaways.prepare(42, 3, "FIRST_COME", "커피", 5)).thenReturn(new PreparedGiveaway(11, "SCHEDULED"));
+		String body = """
+			{"type":"FIRST_COME","prizeName":"커피","capacity":5}
+			""";
+
+		mvc.perform(post("/api/events/3/giveaways").contentType(MediaType.APPLICATION_JSON).content(body))
+			.andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
+		mvc.perform(post("/api/events/3/giveaways").contentType(MediaType.APPLICATION_JSON).content(body)
+			.cookie(access)).andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("FORBIDDEN"));
+		verifyNoInteractions(giveaways);
+
+		mvc.perform(post("/api/events/3/giveaways").contentType(MediaType.APPLICATION_JSON).content(body)
+			.cookie(access, csrf).header(CsrfCookie.HEADER, csrf.getValue()))
+			.andExpect(status().isCreated()).andExpect(jsonPath("$.id").value(11));
+	}
+
+	@Test
+	void connectsGiveawayLifecycleRoutesToTheVerifiedUser() throws Exception {
+		var issued = jwtIssuer.issueCookie(42);
+		var access = new Cookie(issued.getName(), issued.getValue());
+		var csrf = MockCookie.parse(mvc.perform(get("/api/csrf").cookie(access))
+			.andExpect(status().isOk()).andReturn().getResponse().getHeader(HttpHeaders.SET_COOKIE));
+		when(giveaways.start(42, 11)).thenReturn(new StartedGiveaway(11, "OPEN", null));
+		when(giveaways.close(42, 12)).thenReturn(new ClosedGiveaway(12, "CLOSED", 0L));
+		when(giveaways.findCards(42, 3)).thenReturn(List.of());
+
+		for (String path : List.of("/api/giveaways/11/start", "/api/giveaways/12/close")) {
+			mvc.perform(post(path)).andExpect(status().isUnauthorized());
+			mvc.perform(post(path).cookie(access)).andExpect(status().isForbidden());
+		}
+		mvc.perform(get("/api/events/3/giveaways")).andExpect(status().isUnauthorized());
+		verifyNoInteractions(giveaways);
+
+		mvc.perform(post("/api/giveaways/11/start").cookie(access, csrf).header(CsrfCookie.HEADER, csrf.getValue()))
+			.andExpect(status().isOk()).andExpect(jsonPath("$.status").value("OPEN"));
+		mvc.perform(post("/api/giveaways/12/close").cookie(access, csrf).header(CsrfCookie.HEADER, csrf.getValue()))
+			.andExpect(status().isOk()).andExpect(jsonPath("$.status").value("CLOSED"));
+		mvc.perform(get("/api/events/3/giveaways").cookie(access)).andExpect(status().isOk());
 	}
 
 	@Test
