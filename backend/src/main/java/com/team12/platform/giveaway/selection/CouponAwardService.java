@@ -6,6 +6,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.team12.platform.giveaway.repository.CouponAwardRepository;
+import com.team12.platform.persist.RetryableBatchException;
 
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
@@ -25,7 +26,9 @@ public class CouponAwardService {
 	 * 호출자는 경품 행을 잠그고, 재고({@link CouponAwardRepository#countAvailable})로 당첨 수를 이미 제한했다.
 	 *
 	 * @return 당첨 ID
-	 * @throws IllegalStateException 배정할 쿠폰이 없거나 배정이 경합으로 실패한 경우(트랜잭션 롤백)
+	 * @throws RetryableBatchException 배정 시각에 유효한 쿠폰이 없거나(만료 경합) 배정이 다른 작업과 겹친 경우. 트랜잭션을 롤백하고
+	 *     같은 묶음을 다시 판정하면 남은 재고 기준으로 풀린다(CHAT-11)
+	 * @throws IllegalStateException 알림을 기록하지 못한 경우(데이터 결함)
 	 */
 	@Transactional(propagation = Propagation.MANDATORY)
 	public long award(long roomId, long giveawayId, long userId, int rank) {
@@ -33,9 +36,9 @@ public class CouponAwardService {
 		// 잠금 대기나 앞선 당첨자 처리 중에 만료된 쿠폰을 주지 않도록 실제 배정 시각으로 확인한다.
 		var awardAt = awards.currentTime();
 		long couponId = awards.lockNextCoupon(giveawayId, awardAt)
-			.orElseThrow(() -> new IllegalStateException("당첨자에게 배정할 유효한 쿠폰이 없습니다."));
+			.orElseThrow(() -> new RetryableBatchException("당첨자에게 배정할 유효한 쿠폰이 없습니다."));
 		if (awards.assignCoupon(couponId, giveawayId, winnerId, awardAt) != 1) {
-			throw new IllegalStateException("쿠폰 배정이 다른 작업과 겹쳤습니다.");
+			throw new RetryableBatchException("쿠폰 배정이 다른 작업과 겹쳤습니다.");
 		}
 		if (awards.insertWinNotifications(roomId, giveawayId, userId, winnerId, rank, couponId) != 2) {
 			throw new IllegalStateException("당첨·지급 알림을 기록하지 못했습니다.");

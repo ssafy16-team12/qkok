@@ -61,6 +61,9 @@ class ChatBatchPersisterIntegrationTest {
 	@Autowired
 	private ChatPersistProgress progress;
 
+	@Autowired
+	private org.springframework.transaction.support.TransactionTemplate transactions;
+
 	private final RedisScript<List> accept = RedisScript.of(new ClassPathResource("lua/accept_chat.lua"), List.class);
 	private long hostId;
 	private long userId;
@@ -103,7 +106,8 @@ class ChatBatchPersisterIntegrationTest {
 			.containsEntry("content", "첫 채팅").containsEntry("client_msg_id", first);
 		assertThat(rows.get(1)).containsEntry("content", "   ");
 		var acceptedAt = ((java.sql.Timestamp)rows.get(0).get("received_at")).toInstant();
-		assertThat(acceptedAt).isBetween(Instant.now().minusSeconds(60), Instant.now());
+		// 접수 시각은 Redis(컨테이너) 시계라 테스트 JVM 시계와 조금 어긋날 수 있다.
+		assertThat(acceptedAt).isBetween(Instant.now().minusSeconds(60), Instant.now().plusSeconds(5));
 		assertThat(cursors.findLast(roomId)).contains(lastStreamId());
 		assertThat(handler.batches).singleElement().satisfies(chats -> assertThat(chats)
 			.extracting(PersistedChat::seq).containsExactly(1L, 2L));
@@ -209,6 +213,30 @@ class ChatBatchPersisterIntegrationTest {
 
 		assertThatThrownBy(() -> persister.persistNext(roomId)).isInstanceOf(DataIntegrityViolationException.class);
 		assertThat(cursors.findLast(roomId)).contains(RoomCursorRepository.START);
+	}
+
+	@Test
+	void reportsLockWaitTimeoutAsRetryableWithoutMovingTheCursor() throws Exception {
+		accept(UUID.randomUUID().toString(), "잠금 대기");
+		var locked = new CountDownLatch(1);
+		var release = new CountDownLatch(1);
+		try (var other = Executors.newSingleThreadExecutor()) {
+			// 다른 트랜잭션이 커서 행을 lock_timeout(2초)보다 오래 잡고 있게 한다.
+			var holder = other.submit(() -> transactions.executeWithoutResult(status -> {
+				database.queryForObject("SELECT chat_room_id FROM room_cursor WHERE chat_room_id = ? FOR UPDATE",
+					Long.class, roomId);
+				locked.countDown();
+				await(release);
+			}));
+			assertThat(locked.await(10, TimeUnit.SECONDS)).isTrue();
+
+			assertThatThrownBy(() -> persister.persistNext(roomId))
+				.satisfies(failure -> assertThat(BatchFailures.isRetryable(failure)).as("55P03 잠금 대기 초과").isTrue());
+			release.countDown();
+			holder.get(10, TimeUnit.SECONDS);
+		}
+		assertThat(cursors.findLast(roomId)).contains(RoomCursorRepository.START);
+		assertThat(persister.persistNext(roomId)).isEqualTo(BatchResult.PERSISTED);
 	}
 
 	@Test
