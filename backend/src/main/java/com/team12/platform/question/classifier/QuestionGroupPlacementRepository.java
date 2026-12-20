@@ -41,6 +41,9 @@ class QuestionGroupPlacementRepository {
 		if (!locked) {
 			return;
 		}
+		// 행사 종료로 묶음이 완료되는 동안 이전 상태를 기준으로 질문을 편입하지 않는다.
+		jdbc.sql("SELECT id FROM chat_rooms WHERE id = :roomId FOR SHARE")
+			.param("roomId", roomId).query(Long.class).optional();
 		var questions = jdbc.sql("""
 			SELECT id, CASE WHEN stage = 'PENDING_EMBED' AND embedding_version = content_version
 				AND embedding_profile = :profile AND claim_token IS NULL THEN embedding::text END AS ready_vector

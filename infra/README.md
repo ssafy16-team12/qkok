@@ -54,6 +54,8 @@ export S3_ENDPOINT="http://127.0.0.1:${MINIO_HOST_PORT:-9000}" S3_CREATE_BUCKET=
 export S3_ACCESS_KEY='MINIO_ROOT_USER 값' S3_SECRET_KEY='MINIO_ROOT_PASSWORD 값'
 ```
 
+보관 기한이 지난 쿠폰 이미지 정리(OPS-08)를 확인하려면 Worker 터미널에도 같은 값을 설정합니다. 정리 작업은 `persister` 역할에서 저장소가 켜졌을 때만 실행되며, 주기는 `COUPON_RETENTION_INTERVAL`(기본 `PT1H`)로 바꿀 수 있습니다. 버킷 생성은 API에서 하므로 Worker에는 `S3_CREATE_BUCKET`을 넣지 않아도 됩니다.
+
 ## 역할별 실행과 검사
 
 | 백엔드 역할 | `SPRING_PROFILES_ACTIVE` | 추가 환경 변수 |

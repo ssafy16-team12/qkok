@@ -23,7 +23,8 @@ import software.amazon.awssdk.services.s3.S3Configuration;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 
 @Configuration(proxyBeanMethods = false)
-@Profile("api")
+// API는 업로드·서명 URL, persister Worker는 보관 기한이 지난 이미지 정리(OPS-08)에 쓴다.
+@Profile({"api", "persister"})
 @ConditionalOnProperty(prefix = "qkok.coupon-storage", name = "enabled", havingValue = "true")
 @EnableConfigurationProperties(S3Config.Settings.class)
 class S3Config {
