@@ -39,6 +39,25 @@ git switch -c feat/CHAT-12-chat-ingestion
 - `main`과 `develop`에는 PR과 팀원 승인을 요구하는 브랜치 보호가 적용된다. GitHub Actions의 `Required CI`는 변경된 영역의 검사 결과를 모으며, 문서만 바뀐 PR에도 결과가 표시된다. 필수 상태 검사로 등록된 `Required CI`가 통과해야 병합할 수 있다.
 - 검토할 준비가 된 PR에 공식 Codex Code Review를 활용한다. Codex 리뷰 이후에도 팀원 승인과 CI 결과를 각각 확인한다.
 
+### 상세 SPEC 변경 경고
+
+`develop`·`main` 대상 PR의 [SPEC change warning](.github/workflows/spec-change-warning.yml)은 GitHub가 만든 임시 병합 커밋(`HEAD`)과 그 첫 부모(`HEAD^1`, 기준 브랜치)를 비교한다. 작업 브랜치가 뒤처져 있어도 병합 결과에 남는 내용은 삭제로 세지 않는다. 검사 대상은 `docs/requirements/SPEC.md` 한 파일이다.
+
+다음 중 하나라도 해당하면 Actions 경고와 실행 요약에 표시한다.
+
+- 파일이 사라지거나 경로가 바뀌거나 내용이 비었다.
+- 기존 내용 **10줄 이상**이 달라졌거나, 빈 줄로 나눈 **문단 3개 이상**에서 기존 줄이 하나도 남지 않았다.
+- **구현 기록 2개 이상**이 바뀌었다. `[구현, …]` 메모, `Flyway V…` 제목, `(QA-127)`처럼 작업 ID로 끝나는 제목을 센다.
+
+줄 끝 형식, 연속 공백, 줄 순서, 표 구분선과 코드 펜스는 무시한다. 같은 내용이 여러 곳에 있으면 등장 횟수로 비교한다. 줄을 고쳐 써도 기존 줄이 사라진 것으로 세므로 **경고만으로 유실 여부를 판단할 수 없다**. 요약에 나온 기준 문서의 절·행을 PR 변경 내역과 대조한다. 의도한 개정은 PR에 이유를 적고, 충돌 해결 중 빠진 기록은 복구한다. 경고는 성공으로 종료하며 `Required CI`에 포함하지 않는다. Git 조회나 검사 실행 자체가 실패하면 해당 워크플로 로그를 확인한다.
+
+로컬에서는 저장소 루트에서 아래 명령을 실행한다. 마지막 명령은 병합 커밋을 체크아웃한 경우에 사용하며, 두 인자에 비교할 커밋을 직접 지정할 수도 있다.
+
+```bash
+python3 -B -m unittest discover -s scripts/ci -p 'test_check_spec.py'
+python3 scripts/ci/check_spec.py HEAD^1 HEAD
+```
+
 ## 구현과 검증
 
 [상세 SPEC](docs/requirements/SPEC.md)과 [기능명세서](docs/requirements/기능명세서.md)의 요구를 Issue에 연결한다. 구현 전에 담당자가 계획을 검토하고, 복잡하거나 다른 기능에 영향을 주는 변경은 상세 설계에 기록한다. 주요 기술 결정은 ADR에 남긴다. 변경에 필요한 테스트를 실행하고 PR에 결과를 기록한다. 구현 방식을 결정하거나 SPEC을 갱신할 때는 [세부 구현과 SPEC 변경 규칙](AGENTS.md#세부-구현과-spec-변경)을 따른다.
