@@ -874,7 +874,7 @@ CREATE INDEX idx_notifications_event ON notifications (event_id);
 | 메서드 · 경로 | 권한 | 요청 | 응답 / 비고 |
 | --- | --- | --- | --- |
 | GET /api/events/{id}/board | 해당 행사 참여자 | — | 경품 카드와 `{giveaways:[{giveawayId, prizeName, type, status, winners:[{maskedNickname, deliveryStatus, claimStatus}]}]}`. `claimRate`는 [추후 구현 RES-03]. 1초 캐시는 9.10의 참고안 |
-| GET /api/me/notifications | 로그인 | `?before=&limit=` | 본인 `{items:[{id, type, payload, createdAt}], nextBefore}` 최신순. **[구현, NOTI-03]** 알림 ID 내림차순, `before`는 이전 응답의 `nextBefore`(이 ID보다 작은 알림), `limit` 기본 20 최대 50(범위 밖 400). 마지막 쪽이면 `nextBefore`는 null. `payload`는 기록된 JSON 객체 그대로, `createdAt`은 ISO-8601. 앱에서 3종 발생 시각과 대상 화면을 확인. Push 미구독·기기 미표시와 무관. `readAt`은 [추후 구현 NOTI-12] |
+| GET /api/me/notifications | 로그인 | `?before=&limit=` | 본인 `{items:[{id, type, payload, createdAt}], nextBefore}` 최신순. **[구현, NOTI-03]** `created_at` 내림차순, 같으면 ID 내림차순(`created_at`은 트랜잭션 시작 시각이라 ID 순서와 다를 수 있음). `before`는 이전 응답의 `nextBefore`(그 알림보다 오래된 알림, 다른 사용자 알림 ID면 빈 목록). 기존 `idx_notifications_user`를 사용, `limit` 기본 20 최대 50(범위 밖 400). 마지막 쪽이면 `nextBefore`는 null. `payload`는 기록된 JSON 객체 그대로, `createdAt`은 ISO-8601. 앱에서 3종 발생 시각과 대상 화면을 확인. Push 미구독·기기 미표시와 무관. `readAt`은 [추후 구현 NOTI-12] |
 | **[추후 구현 NOTI-12]** POST /api/me/notifications/{id}/read | 로그인 | — | `read_at` 기록 |
 | GET /api/push/vapid-public-key | 누구나 | — | `{publicKey}` |
 | POST /api/push/subscriptions | 로그인 | `{endpoint, keys:{p256dh, auth}}` | `endpoint` 기준 UPSERT |

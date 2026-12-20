@@ -47,6 +47,37 @@ class NotificationRepositoryTest {
 		assertThat(page.getFirst().createdAt()).isNotNull();
 	}
 
+	@Test
+	@DisplayName("ID가 커도 생성 시각이 이른 알림은 뒤에 오고, 이어 읽어도 빠지거나 겹치지 않는다")
+	void ordersByCreationTimeNotId() {
+		long me = user();
+		long room = room(me);
+		long late = notification(me, room, "WON", 1);
+		long early = notification(me, room, "ANSWER_STARTED", 2);
+		long latest = notification(me, room, "COUPON_ASSIGNED", 3);
+		// 먼저 시작해 늦게 INSERT된 트랜잭션처럼 ID는 크지만 시각은 이른 알림을 만든다
+		database.update("UPDATE notifications SET created_at = now() - interval '1 minute' WHERE id = ?", early);
+		database.update("UPDATE notifications SET created_at = now() + interval '1 minute' WHERE id = ?", latest);
+
+		var first = notifications.findMine(me, null, 2);
+		var rest = notifications.findMine(me, first.getLast().id(), 2);
+
+		assertThat(first).extracting(NotificationRow::id).containsExactly(latest, late);
+		assertThat(rest).extracting(NotificationRow::id).containsExactly(early);
+	}
+
+	@Test
+	@DisplayName("다른 사용자의 알림 ID를 before로 주면 빈 목록이다")
+	void foreignCursorReturnsNothing() {
+		long me = user();
+		long other = user();
+		long room = room(me);
+		notification(me, room, "WON", 1);
+		long foreign = notification(other, room, "WON", 2);
+
+		assertThat(notifications.findMine(me, foreign, 20)).isEmpty();
+	}
+
 	private long user() {
 		return database.queryForObject("""
 			INSERT INTO users (provider, provider_subject, nickname) VALUES ('google', ?, '사용자') RETURNING id
