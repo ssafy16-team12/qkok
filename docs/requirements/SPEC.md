@@ -88,6 +88,7 @@
 
 ### 3.2 기프티콘 관리 규칙
 - [MVP] 호스트는 경품별로 이미지와 직접 입력 코드를 등록한다. 동일 코드는 두 번 등록되지 않는다. 경품 화면에서 수량·만료·배정 상태를 확인한다. 가용 재고는 해당 경품의 유효한 미배정 쿠폰이며, 만료가 지정된 경우 배정 시점에 만료되지 않아야 한다.
+- [MVP] 경품 도메인은 호스트의 쿠폰 재고 조회와 행사 입장·재조회에 같은 가용 재고 기준을 적용한다. 조회문 실행 시작 시각을 기준으로 `AVAILABLE` 상태이고 만료일이 없거나 만료 시각이 아직 지나지 않은 쿠폰만 센다. 실제 배정 시에는 배정 시각을 기준으로 다시 확인한다.
 - [MVP] 배정 전 AVAILABLE 쿠폰의 삭제와 S3 정리를 지원한다. 단 진행 중 선착순의 쿠폰 추가·삭제는 배정 여부와 관계없이 거절한다. 배정 완료 쿠폰의 수정·삭제는 허용하지 않는다.
 - [MVP] 가용 쿠폰 한 장과 함께만 당첨을 커밋한다. 쿠폰이 없으면 당첨 행과 당첨·지급 알림을 남기지 않는다. 배정된 쿠폰 원본을 본인에게 제공하고 수령을 확인할 수 있다.
 - [추후 구현] 배정 전 이미지 교체·만료일 수정, 썸네일, 지급 대기, 재고 추가의 순위순 배정과 재시도, 호스트 수동 지급, 호스트 VOID·대체 배정, 사용 불가 신고. 수동 지급 권한·대기 순서, 사유 기록 및 신고 처리 방식은 [미정]. 보관 정책에 따른 미배정 쿠폰의 VOID는 18장의 MVP 운영 처리다.
@@ -144,10 +145,13 @@
 | 당첨 커밋 → 알림 전달 | ≤ 3초(초기 목표). 구독자의 Push 서비스 수락과 기기 수신을 구분해 관측 |
 | 랜덤 마감 → 추첨 가능(저장 완료) | p99 ≤ 3초 |
 | 질문: 규칙으로 확실한 질문의 호스트 화면 표시 | 저장 후 약 1초 |
-| 질문: 그룹 편입 | p95 ≤ 5초 |
+| 질문: 평상시 그룹 편입 (4.2 전체 약 3.3건/s) | p95 ≤ 5초 |
+| 질문: 대규모 트래픽 시 그룹 편입 (4.2 두 방 합계 3초간 1만 건) | p95 ≤ 10초 |
 | 질문 판별 재현율 | ≥ 90% |
 | 그룹 편입 정밀도 | ≥ 95% |
 | 당첨 발표 직후 현황판 조회 | p99 ≤ 1초 [추천] |
+
+그룹 편입 지연은 Redis 채팅 접수부터 PostgreSQL에 최초 묶음 배정이 커밋될 때까지 측정한다. 새 묶음 생성도 포함한다. 저장 대기·재시도·외부 호출 시간까지 합친 질문별 지연을 부하 조건별로 따로 집계한다. 시험 전 조건을 정하고 예상 질문 수, 실제 반영 수, 미반영 사유와 질문 판별 모델 호출 비율을 함께 보고한다. [판정 기준과 근거](../adr/0005-question-grouping-latency.md)
 
 ### 4.4 유실 허용 범위 [확정, ADR-005]
 - Redis가 도는 **기계가 죽을 때** 마지막 약 1초의 채팅 유실을 허용한다. 디스크가 밀리면 더 잃을 수 있고 보장된 상한은 없다 (Redis 공식 문서는 "1초 분량"이라고만 함).
@@ -216,7 +220,7 @@
 | 메시지 버퍼 | Redis Stream | [확정] ADR-006 |
 | 채팅 전파 | Chat Server별 Redis Streams `XREAD` → WebSocket(STOMP) 배치 전송 | [확정] 채팅 전파 경로에는 Redis Pub/Sub·공유 Consumer Group 미사용 |
 | 화면 상태 동기화 | 질문 군집 갱신, 행사·경품 이벤트 및 당첨 결과 상태의 중계 방식 | [미정] Redis Pub/Sub 사용 여부 별도 검토(7.3) |
-| 로그인 인증 | JWT와 기본 만료 검증. 수명·보관·전달·폐기와 WS 전달·검증 세부는 구현 검토. 토큰 재발급과 Rotation은 추후 구현 | [확정] JWT |
+| 로그인 인증 | 동일 출처 쿠키의 JWT 서명·만료·Redis 폐기 여부를 REST와 WebSocket에서 확인한다. 재발급과 Rotation은 추후 구현 | [확정] JWT |
 | DB | PostgreSQL + pgvector | [확정] ADR-009 |
 | AI | 외부 LLM·임베딩 API, Spring AI `ChatModel`·`EmbeddingModel`. 벡터 검색은 `JdbcTemplate` 직접 SQL | [확정] ADR-011 |
 | 평가 | Python 노트북 (운영과 같은 전처리·SQL) | [확정] |
@@ -688,6 +692,8 @@ CREATE INDEX idx_notifications_event ON notifications (event_id);
 
 | Key | 자료구조 | 저장 내용 | 만료 | 예상 용량 (방 1개) |
 | --- | --- | --- | --- | ---: |
+| `auth:jwt:revoked:<jti>` | String | 폐기 표시 `1` | JWT 원래 만료 시각 | 방과 무관 |
+| `auth:jwt:connections:<jti>` | Set | 서버별로 열린 연결의 UUID | 마지막 연결 종료 시 삭제. 잔여 키는 JWT 만료 30초 뒤 정리 | 방과 무관 |
 | `room:{roomId}:seq` | String | 마지막 발급 순번 (정수) | 행사 뒤 삭제 | 1KB 미만 |
 | `room:{roomId}:chat` | Stream | 전파·저장·분류가 읽는 채팅: `seq, userId, nickname, text, clientMsgId, acceptedAt` | 기존 10초 정리 주기 참고. 각 소비자의 처리 위치를 고려한 안전 범위에서 `XTRIM MINID`(16.11) | 약 8MB(원문 버스트 10초 지연 기준). Chat Server 지연을 포함해 재측정 [가정] |
 | `room:{roomId}:dedup:{userId}:{clientMsgId}` | String | 처음 접수 결과 `"<seq>:<acceptedAt 마이크로초>"` | 600초 | 약 1MB |
@@ -705,6 +711,7 @@ CREATE INDEX idx_notifications_event ON notifications (event_id);
 
 
 ### 7.3 Redis Pub/Sub 적용 범위
+- **로그아웃 종료 요청.** API가 폐기 기록 저장 후 열린 연결이 있으면 `auth:jwt:logout` 채널로 `jti`만 전파한다. 각 Chat은 해당 연결을 차단하고 종료 콜백에서 연결 ID를 제거한다. 구독자 수로 성공을 판단하지 않는다.
 - **채팅 전파 [확정].** Redis Pub/Sub 채널을 거치지 않는다. 각 Chat Server가 방 Stream에서 직접 읽어 자체 WebSocket 구독자에게 전달한다(9.2).
 - **실시간 화면 상태 동기화 [미정].** 질문 군집 갱신, 행사 시작·종료, 경품 생성·시작·마감·추첨, 당첨 결과 상태를 화면에 동기화하는 요구는 유지한다. 기존 API·Persister·추첨 Worker의 방 상태 이벤트와 Chat Server의 Redis 채널 구독 → 브라우저 STOMP 전달 구조는 Pub/Sub 채택 시의 참고안이다. Pub/Sub 사용 여부와 채널 계약은 별도 검토한다(8.3).
 - DB 변경에 따른 화면 상태는 커밋 뒤 전달한다. 개인 알림은 DB 커밋 뒤 Web Push 발송기로 전달한다(9.9). 같은 호스트·참여자의 채팅 접수 응답은 8.3을 따른다. `ENTRY_RESULT(CLOSED)`의 개인 UI 전달 방식은 범위 확인 항목(9.4)이다.
@@ -734,7 +741,7 @@ CREATE INDEX idx_notifications_event ON notifications (event_id);
 | 항목 | 규칙 |
 | --- | --- |
 | 형식 | JSON (UTF-8). 시각은 ISO-8601 UTC (`2026-12-24T10:00:00.123Z`). ID는 숫자 |
-| 인증 | Google OAuth 후 JWT 발급·검증 및 만료 거절 [확정]. 별도 재발급과 Kakao [추후 구현]. 토큰 수명·저장·전달·폐기와 OAuth 상태 저장은 설계 검토. Rotation은 재발급 구현에서 검토 |
+| 인증 | Google OAuth 후 JWT를 발급한다. 보호 요청은 서명·만료·폐기를 확인한다. 로그아웃 재시도만 이미 폐기된 유효 기간 내 JWT를 허용한다. 별도 재발급과 Kakao [추후 구현] |
 | CSRF | 로그인 쿠키를 쓰는 REST 변경 요청은 인증 후 CSRF를 검증한다. 로그인 후 `GET /api/csrf`의 토큰을 `X-XSRF-TOKEN` 헤더로 제출한다. 인증 실패는 401, CSRF 실패는 403이다. STOMP CONNECT는 같은 쿠키·헤더 계약과 WebSocket Origin 검사에 연동한다. |
 | 라우팅 | Nginx 경로 규칙: `/ws` → 채팅 컨테이너. `/api/**`, `/oauth2/**`, `/login/oauth2/**`와 그 밖(웹 화면 정적 파일) → API 컨테이너. 웹 화면(SPA)은 API 컨테이너가 정적 파일로 함께 서빙한다 [추천] |
 | 시각 | Redis 내부의 `acceptedAt`은 epoch 마이크로초 문자열이고, API·STOMP로 나갈 때는 ISO-8601로 바꾼다 |
@@ -760,6 +767,8 @@ CREATE INDEX idx_notifications_event ON notifications (event_id);
 | 415 | `UNSUPPORTED_MEDIA_TYPE` | 지원하지 않는 요청 데이터 형식 |
 | 429 | `RATE_LIMITED` | 요청 과다 |
 | 500 | `INTERNAL_SERVER_ERROR` | REST 요청 처리 중 발생한 예상 밖 서버 오류 |
+| 503 | `AUTH_UNAVAILABLE` | Redis에서 JWT 폐기 상태를 확인할 수 없음. 인증을 중단하고 쿠키는 유지 |
+| 503 | `LOGOUT_UNAVAILABLE` | 폐기 저장 또는 전체 연결 종료 확인 실패. 기존 쿠키와 CSRF 헤더로 로그아웃 재시도 |
 | 503 | `DRAW_NOT_READY` | 랜덤 마감 뒤 저장 대기 중 (재시도 가능, `Retry-After`) |
 | 503 | `CHAT_CLOSURE_UNAVAILABLE` | Redis에서 신규 접수 차단과 종료 경계를 확인하지 못함. 종료 재요청 가능 |
 | 기존 오류 상태 | `HTTP_ERROR` | 공통 또는 기능별 응답 코드가 지정되지 않은 오류 |
@@ -775,18 +784,25 @@ CREATE INDEX idx_notifications_event ON notifications (event_id);
 | GET /api/me | 로그인 | — | `{id, nickname, provider}` [추천 조회 경로]. 로그인 상태 복원에 필요한 응답을 재사용할 수 있음(AUTH-02) |
 | GET /api/csrf | 로그인 | — | `{headerName, token}`을 반환하고 호스트 전용 CSRF 쿠키를 발급한다. 응답은 캐시하지 않는다. |
 | **[추후 구현 AUTH-09]** PATCH /api/me | 로그인 | `{nickname}` (2~20자) | `{id, nickname}` |
-| POST /api/logout | 로그인 | — | [연동 예정] 현재 JWT의 `jti`를 원래 만료 시각까지 폐기하고 로그인 쿠키와 현재 기기 알림 구독을 정리한다. 같은 JWT로 연 채팅 연결을 종료한다. |
+| POST /api/logout | 로그인 + CSRF | 본문 없음 | 현재 JWT를 폐기하고 같은 JWT로 연 모든 채팅의 종료를 확인한 뒤 로그인·CSRF 쿠키를 삭제한다. `204 No Content`로 응답한다. 현재 기기 Web Push 구독 해제는 NOTI-11 연동에서 처리한다. |
+
+**로그아웃 처리 (AUTH-03·06)**
+
+1. `POST /api/logout`은 로그인 쿠키와 `X-XSRF-TOKEN` 헤더를 검증한다. 인증 실패는 401, CSRF 실패는 403이다. 동일 계정의 다른 JWT는 유지한다.
+2. 폐기된 JWT로 보호 API와 새 채팅 연결을 요청하면 401이다. 폐기 여부를 확인할 수 없으면 보호 API는 `503 AUTH_UNAVAILABLE`을 반환하고 새 채팅 연결은 업그레이드 전에 HTTP 503으로 거절한다. 핸드셰이크 뒤 실제 연결 등록 시에도 폐기·만료 검사와 등록을 Redis에서 원자적으로 처리한다.
+3. API는 종료 요청 후 50ms 간격으로 연결 목록을 최대 2초간 확인한다. 목록이 비면 두 쿠키를 `Max-Age=0`으로 지우고 `Cache-Control: no-store`로 응답한다. Redis 장애나 확인 시간 초과 시 503을 반환하며 기존 폐기 기록을 되돌리지 않는다.
+4. 503이나 응답 유실 시 프런트는 보관한 CSRF 값으로 같은 요청을 다시 보낸다. JWT가 이미 폐기되면 `GET /api/csrf`도 거절된다. JWT가 만료되면 재시도를 멈추고 로그인 화면으로 이동한다.
 
 **행사**
 | 메서드 · 경로 | 권한 | 요청 | 응답 / 비고 |
 | --- | --- | --- | --- |
 | POST /api/events | 로그인 | `{title}` | `201 Created`, `{id, joinCode}`; `joinUrl`은 [추후 구현 ROOM-09]. `SCHEDULED` 상태의 행사와 호스트의 입장 기록을 같은 PostgreSQL 트랜잭션에서 생성한다. Redis 분류 그룹의 초기화 책임과 실행 시점은 QA-12와 연동해 확정한다. [ROOM-01 상세 설계](../design/room-01-event-creation.md) |
 | GET /api/events/by-code/{joinCode} | 누구나 | — | `{id, title, status}` (입장 화면용) |
-| GET /api/events/{id} | 기존 참여자 | — | `200 OK`, `{id, title, status, myRole}`. `ENDED` 행사도 입장 기록이 있는 사용자만 이 경로에서 조회할 수 있다. 미입장 사용자는 `403 NOT_JOINED`. 활성 경품 응답은 ROOM-06 후속 연동에서 추가한다. |
+| GET /api/events/{id} | 기존 참여자 | — | `200 OK`, `{id, title, status, myRole, activeGiveaways}`. `ENDED` 행사도 입장 기록이 있는 사용자만 이 경로에서 조회할 수 있다. 미입장 사용자는 `403 NOT_JOINED`. 활성 경품은 입장 응답과 같은 기준으로 복원한다. |
 | **[추후 구현 ROOM-07]** PATCH /api/events/{id} | 호스트 | `{title}` | |
 | POST /api/events/{id}/start | 호스트 | — | `200 OK`, `{id, status, startedAt}`. `SCHEDULED`에서 `LIVE`로 바꿀 때만 서버의 시작 시각을 기록한다. 이미 `LIVE`이면 기존 시작 시각을 반환하고 `ENDED`이면 `409 INVALID_STATE`를 반환한다. |
 | POST /api/events/{id}/end | 호스트 | 본문 없음 | `200 OK`, `{id, status: "ENDED", endedAt}`. 채팅 접수를 차단하고 종료 경계·시각, 진행 중인 답변 자동 완료와 준비·진행 경품 취소를 함께 확정한다. 종료 재요청에는 최초 결과를 반환한다. 상세 규칙은 16.11을 따른다. |
-| POST /api/events/{id}/join | 로그인 | — | `200 OK`, `{id, title, status, myRole}`. `SCHEDULED`·`LIVE` 행사에 입장한다. 반복 요청은 최초 입장 시각을 유지한다. `ENDED` 행사는 입장 기록에 관계없이 `409 INVALID_STATE`를 반환한다. |
+| POST /api/events/{id}/join | 로그인 | — | `200 OK`, `{id, title, status, myRole, activeGiveaways}`. `SCHEDULED`·`LIVE` 행사에 입장한다. 반복 요청은 최초 입장 시각을 유지한다. 두 응답의 `activeGiveaways`는 LIVE 행사에서만 같은 행사의 SCHEDULED·OPEN 경품을 ID순으로 제공하며 없으면 빈 배열이다. 항목은 `{id, type, prizeName, capacity, effectiveCapacity, winnerCount, status, opensAt}`이다. 열린 선착순의 effectiveCapacity는 설정 정원과 (당첨 수 + 만료되지 않은 AVAILABLE 쿠폰 수) 중 작은 값이며 나머지는 설정 정원이다. 공개 코드 조회에는 포함하지 않는다. `ENDED` 행사는 입장 기록에 관계없이 `409 INVALID_STATE`를 반환한다. |
 | **[추후 구현 CHAT-04·CHAT-14]** GET /api/events/{id}/messages | 해당 행사 호스트·참여자 | 과거로: `?before={seq}&limit=50` / 앞으로: `?afterSeq={seq}&limit=100` | 둘 다 `seq` 오름차순 `{items:[{seq, userId, nickname, text, acceptedAt}], nextBefore, nextAfter}`. 아무 커서도 없으면 최신 50건. 재접속 때 `afterSeq`로 끝까지 이어 받는다 |
 
 **질문 (호스트 화면)**
@@ -865,6 +881,7 @@ CREATE INDEX idx_notifications_event ON notifications (event_id);
 - 연결 실패 응답: 쿠키 없음, 중복, 위조, 만료는 HTTP 401, 출처 불일치나 `Origin` 없음은 HTTP 403, 본문 없음. 브라우저 JS는 이 둘을 구분할 수 없으므로(onclose 1006) 클라이언트는 연결 실패 시 `GET /api/me`로 로그인 상태를 확인한다.
 - 연결 뒤 JWT 만료: 서버가 5초마다 열린 연결을 검사해 만료된 연결을 WebSocket 종료 코드 `4401`(이유 `SESSION_EXPIRED`)로 끊는다. 검사 전까지는 송수신이 가능하다. 클라이언트는 4401을 받으면 `/api/me`로 확인하고 다시 로그인한 뒤 재연결한다.
 - AUTH-07 · 로그인 확인 후 업그레이드에서 `__Host-qkok-csrf` 쿠키가 없거나 비어 있거나 중복되면 HTTP 403이다. 브라우저는 연결 전에 `GET /api/csrf` 응답의 token을 받아 STOMP `CONNECT` 또는 `STOMP` 프레임에 `X-XSRF-TOKEN` 헤더 하나로 제출한다. 쿠키와 불일치·누락·중복 또는 검증 전 송신·구독은 ERROR로 거절하고 연결을 닫는다. 재연결 시에도 검증한다.
+- 로그아웃 시 같은 JWT의 모든 연결을 `4401 LOGGED_OUT`으로, 만료 시 `4401 SESSION_EXPIRED`로 종료한다. 클라이언트는 같은 JWT로 자동 재접속하지 않는다. Chat은 5초 간격으로 폐기 상태를 묶어서 확인해 누락된 통지를 보완한다. 확인이 불가능하면 해당 연결을 차단하고 종료한다.
 - STOMP 하트비트 10초/10초. Nginx의 연결 유휴 타임아웃은 60초 이상을 원문 기준으로 검토 [추천].
 - `SUBSCRIBE /topic/events/{id}`는 그 행사에 입장(`chat_room_participants`)한 사용자만 허용 (인바운드 채널 인터셉터에서 확인). 구독할 때 한 번 DB로 확인하고, 승인한 방은 그 연결에 기록한다.
 - `SEND /app/events/{id}/chat`은 같은 연결에서 그 방의 구독이 승인된 경우만 허용한다(전송마다 DB를 다시 보지 않는다). 구독 주소는 `/topic/events/{id}`와 `/user/queue/events`만, SEND 주소는 `/app/events/{id}/chat`만 받고 그 밖의 주소는 거절한다.
@@ -1019,8 +1036,10 @@ PENDING_EMBED ─[3단계 임베딩 최대 5건 → 벡터 저장 → 방 잠금
 - **편입 조건 셋 모두 만족 시에만:** 최근접 질문 유사도 ≥ τ, 그룹 대표 질문 유사도 ≥ τ_rep, 1등과 2등 그룹 차이 ≥ δ. 아니면 새 그룹. 기준값은 평가로 정한다.
 - **방 잠금 계약:** 그룹 편입, 질문 최초 저장, 답변 시작·완료 및 지원이 결정될 경우 군집 편입 전 실패 후보의 수동 판정은 같은 `pg_advisory_xact_lock(방 ID)`를 먼저 잡는다. `content_version` 검증으로 수동 판정 전에 시작한 워커 결과를 거절한다(16.6).
 - **실패:** LLM 실패 3회 → "확인 안 됨" 상태로 호스트에게만 보이기 [추천] (자동 편입·알림 없음. 원문 대안: 질문으로 올림). 조회·표시는 MVP다. 개별 판정은 8.2·16.6의 추후 설계를 적용한다. 임베딩 실패 5회 → `FAILED`, 묶이지 않은 질문으로 표시 + 알람.
+- **QA-17 운영 경보** · 분류 워커는 `UNVERIFIED` 또는 `FAILED` 전환이 커밋된 뒤 `QUESTION_CLASSIFICATION_FAILED` 경고와 `qkok.question.classification.failures` 누적 건수를 기록한다. 즉시 중단한 입력·요청 오류와 마지막 작업권 만료(`LEASE_EXPIRED`)도 포함한다. 재시도 대기, 무효 결과, 롤백은 세지 않는다.
+- 지표 태그는 `stage`(LLM·EMBEDDING)와 `reason`(오류 분류)만 사용한다. 운영 로그에서 행사 ID와 실패 상태, 건수를 확인한다. 질문 원문·사용자 정보·작업 토큰은 기록하지 않는다. 지표는 프로세스 단위이며 외부 알림 채널과 집계는 OPS-13에서 연동한다.
 - **개인정보:** 외부 전송 전 전화번호·이메일·긴 숫자열 마스킹. 닉네임·사용자 ID는 보내지 않음.
-- **초기 모델:** SSAFY GMS의 `gpt-4o-mini`로 질문 후보를 판별하고 `text-embedding-3-small`로 1,536차원 벡터를 생성한다. 각 호출은 최대 5건이며 대기 항목이 더 적어도 처리한다. 질문 묶음 편입 p95 5초 이하 목표는 유지한다. 모델 선정 근거와 측정 범위는 [GMS 질문 판별·임베딩 설계](../design/qa-76-gms-question-models.md)를 참고한다.
+- **초기 모델:** SSAFY GMS의 `gpt-4o-mini`로 질문 후보를 판별하고 `text-embedding-3-small`로 1,536차원 벡터를 생성한다. 각 호출은 최대 5건이며 대기 항목이 더 적어도 처리한다. 질문 묶음 편입 p95는 4.3의 평상시 5초·대규모 트래픽 10초 기준으로 평가한다. 모델 선정 근거와 측정 범위는 [GMS 질문 판별·임베딩 설계](../design/qa-76-gms-question-models.md)를 참고한다.
 
 ### 9.8 답변과 알림 [확정]
 - 호스트가 답변을 시작하면 행사 잠금 안에서 묶음을 `ANSWERING`으로 바꾸고 유효 질문자마다 시작 알림을 기록한다. 커밋된 알림이 Web Push 대상이다.
@@ -1086,7 +1105,7 @@ PENDING_EMBED ─[3단계 임베딩 최대 5건 → 벡터 저장 → 방 잠금
 - **외부 AI 전송:** 본문만, 개인정보 마스킹. 업체별 데이터 보관·학습 사용 설정 확인 [미정]. 로그에는 본문 대신 ID·오류 코드.
 - **웹 푸시:** VAPID 비공개 키는 비밀 저장소에 보관. 푸시 내용에 쿠폰·개인정보 없음.
 - **공개 현황판:** 행사 참여자만, 당첨자 마스킹.
-- **인증:** JWT의 유효성·만료를 검증한다. API와 Chat의 공통 검증기는 폐기 검사가 활성화되면 Redis에서 JWT의 `jti`를 확인하고, 이미 폐기됐거나 폐기 상태를 확인할 수 없는 요청을 거절한다. 검사 기본값은 비활성이다. 로그아웃 요청과 열린 채팅 연결 종료를 연동하고 폐기 기록의 내구성을 확인한 뒤 두 역할에서 함께 활성화한다. 별도 재발급은 [추후 구현]이다. [JWT 상세 설계](../design/auth-04-jwt-validation.md#로그아웃과-탈취-대응)
+- **인증** · API와 Chat은 JWT 검증을 켜면 같은 Redis에서 폐기 여부를 반드시 확인한다. 폐기 상태를 확인할 수 없으면 인증을 중단한다. 폐기 기록은 원래 만료 시각까지 유지한다. 별도 재발급은 [추후 구현]이다. [JWT 상세 설계](../design/auth-04-jwt-validation.md#로그아웃과-탈취-대응)
 - **도배 방지:** 사용자별 채팅 속도 제한.
 
 ---
@@ -1150,7 +1169,7 @@ PENDING_EMBED ─[3단계 임베딩 최대 5건 → 벡터 저장 → 방 잠금
 | AI 품질·성능 평가 | 기준값(τ, τ_rep, δ), 평가 데이터 출처·라벨링 담당, 외부 전송 데이터 정책, 목표 부하에서 p95·GMS 할당량 | 규칙 + Spring AI/외부 API. 원문 후보를 같은 평가 데이터로 비교, 편입 정밀도 ≥ 95% |
 | 질문 분류 세부 | 임대 세대 번호, 2등 그룹 계산, 상태 전이, 최초 저장의 방 잠금, LLM 실패 처리·수동 확인/판정과 편집·제외 경계, 질문자 수 재계산 비용, 편입 시각. 분류기 한 프로세스 및 LLM 실패 후보 호스트에게만 표시 | 반영 후 남은 세부는 구현 테스트 목록으로 |
 | 랜덤 추첨 | 16.4의 워터마크 비교·경계 예외, 대기 알람의 운영값 및 장기 지연 대응 | Persister 커서 기준. 저장 완료까지 대기 |
-| JWT | MVP 인증의 기간·보관·전달·폐기·WS·CSRF 세부. 재발급은 추후 구현 | Rotation과 재발급 수단은 후속 범위 |
+| JWT | 쿠키 전달, Redis 폐기·연결 종료는 8장과 인증 설계에 따른다. 재발급은 추후 구현 | Rotation과 재발급 수단은 후속 범위 |
 | 전체 채팅 배치 전파 | 승인에 사용하는 경계의 기술적 구현, 묶음 전송 주기·최대 크기, 서버 커서·장애 복구, 각 소비자 위치를 고려한 Stream 정리, 느린 노드·클라이언트 역압, 수평 확장 Redis 읽기 부하 | 구독 승인 전 채팅 화면 제외는 확정. REST 백필 경계는 추후 범위 |
 | 실시간 화면 상태 | 질문 군집 갱신, 행사 시작·종료, 경품 이벤트·당첨 결과의 Pub/Sub 사용 여부 | 채팅 전파와 별도(7.3) |
 | 선착순 미당첨 결과 | [추후 구현] 닫히는 묶음의 개인 UI 결과 전달 방식 | `ENTRY_RESULT(CLOSED)`를 보존. Web Push 3종과 별개 |
@@ -1495,8 +1514,10 @@ UPDATE question_groups g
 **1단계: 저장된 채팅 등록 (Stream 컨슈머 그룹)**
 
 - `classifier` 프로필의 워커가 현재 Redis에 있는 `room:{roomId}:chat` Stream을 1초마다 찾는다. 최초 소비 시 그룹 `classifier`를 `0-0`부터 시작해 이미 접수된 항목도 읽는다. 삭제된 Stream은 그룹 초기화 시 다시 만들지 않는다.
-- `XREADGROUP`은 방당 최대 200건을 가져온다. 채팅 순번으로 PostgreSQL의 커밋된 행을 조회하고 그 행의 작성자와 내용으로 규칙을 적용한다. 규칙 판별 결과가 이미 저장됐거나 저장을 끝냈거나 저장된 채팅이 제외 대상이면 `XACK`한다. 질문 삽입은 `chat_message_id` 고유 제약으로 중복을 막는다.
-- 채팅이 미저장 상태이거나 DB 트랜잭션이 실패하면 Redis 처리 대기 목록(PEL)에 남긴다. 같은 워커가 가져온 항목은 250ms 간격으로 저장을 다시 확인하므로, 정상적인 저장 지연에 장애 복구 대기 시간이 추가되지 않는다. 다른 워커가 멈췄을 때는 10초마다 30초 이상 처리되지 않은 항목의 작업권을 넘겨받는다. 두 재전달 경로는 `XPENDING IDLE`과 `XCLAIM`을 사용하고, 처리 대기 목록을 200건씩 이어서 조회한다.
+- 250ms 고정 지연으로 시작하는 한 실행에서 행사마다 한 차례씩 돌아가며 신규 항목과 재시도 대상을 각각 최대 200건 읽는다. 신규 또는 재시도 페이지가 꽉 찬 행사만 다음 순회에 남긴다. 최대 8회 순회 후 스케줄러에 제어를 돌려준다. 외부 모델 호출 한도와는 독립적이다.
+- 페이지마다 순번별로 Stream ID를 모은다. 먼저 PostgreSQL의 행사 저장 커서를 읽고 전달된 순번에 해당하는 채팅 행만 일괄 조회한다. DB의 작성자와 내용으로 판별하고 후보는 순번순으로 함께 삽입한다. `chat_message_id` 고유 제약으로 중복을 막는다. OPS-04의 구간 복구와 달리 중간에 전달되지 않은 순번은 읽지 않는다.
+- 저장된 행(제외 대상 포함) 또는 이미 커서가 지나간 빈 순번의 모든 전달 ID는 트랜잭션 커밋 뒤에만 `XACK`한다. 제약 위반은 롤백 후 개별 등록으로 격리한다. 미저장·실패 항목은 Redis 처리 대기 목록(PEL)에 남긴다.
+- 담당 워커는 마지막 전달 후 250ms 이상 지난 항목부터 다시 확인한다. 다른 워커가 멈추면 10초마다 30초 이상 처리되지 않은 항목을 인계받는다. 두 경로 모두 `XPENDING IDLE`과 `XCLAIM`으로 200건씩 이어서 조회한다. [처리량 병목과 검증 결과](../design/qa-121-stream-throughput.md)
 - 채팅 순번을 해석할 수 없는 항목은 Stream ID를 기록하고 `XACK`한다. 정상 순번의 미저장 항목은 전달 횟수로 폐기하지 않는다. 20회 이후에도 저장되지 않으면 경고를 남기고 재시도한다. 저장 지연이 길어져도 나중에 커밋된 질문을 처리할 수 있다.
 
 **Redis 장애 시 저장된 채팅에서 후보 복구 (OPS-04)**
@@ -1512,7 +1533,7 @@ UPDATE question_groups g
 - 워커 한 대에서 LLM 판별과 임베딩이 **총 4자리**를 공유한다. 기존 설정 `QKOK_CLASSIFIER_AI_MAX_CONCURRENT_ROOMS`(기본 4, 1 이상)는 워커당 동시 실행 묶음 수를 지정한다. 한 자리에서 한 행사의 같은 단계 질문을 최대 5건 처리한다. 한 행사만 바쁘면 최대 4묶음을 동시에 호출한다. 워커를 여러 대 띄우면 각 워커에 한도가 적용되므로 GMS 호출 제한을 다시 확인한다.
 - 매 배정 시 해당 워커에서 실행 중인 묶음 수가 가장 적은 행사부터 고른다. 동률이면 직전 행사 다음 ID부터 순환한다. 실행 중인 호출은 취소하지 않는다. 선점이나 편입 시 행사 잠금을 즉시 얻지 못하면 그 행사를 건너뛰고 다시 순회한다. 두 행사가 충분한 작업을 가지고 함께 대기하면 기본 2자리씩, 한 행사가 4자리를 쓰던 중 새 행사가 오면 다음 빈자리를 새 행사에 배정한다.
 - [GMS 실측](../design/qa-76-gms-question-models.md#동시-처리-한도)에서 행사 4개에 후보 5건씩을 동시에 등록하고 한도별로 6회 반복했다. 후보 등록 커밋부터 행사별 묶음 반영까지 p95는 한도 1·2·4에서 각각 13.62초·7.47초·3.59초였다. 네 행사를 함께 처리한 경우에만 24개 표본 모두 5초 이내에 끝나 기본값을 4로 정했다. 채팅 접수·저장·후보 등록을 포함한 전체 지연은 별도 검증한다.
-- [단일 행사 후보 20건 시험](../design/qa-76-gms-question-models.md#한-행사에-후보-20건이-동시에-들어올-때)에서 기존 GMS 응답 시간을 재현했을 때, 후보 등록 완료부터 5건 단위 완료까지의 p95는 순차 처리 13.67초, 병렬 처리 4.33초였다. 실제 GMS 동시 호출과 채팅 접수부터의 p95 5초 목표는 별도 검증한다.
+- [단일 행사 후보 20건 시험](../design/qa-76-gms-question-models.md#한-행사에-후보-20건이-동시에-들어올-때)에서 기존 GMS 응답 시간을 재현했을 때, 후보 등록 완료부터 5건 단위 완료까지의 p95는 순차 처리 13.67초, 병렬 처리 4.33초였다. 실제 GMS 동시 호출과 채팅 접수부터의 부하별 p95 목표(4.3)는 별도 검증한다.
 
 1. **선점.** 짧은 트랜잭션에서 행사 ID의 PostgreSQL advisory lock을 잡습니다. 다른 작업이 선점한 질문과 현재 버전의 임베딩을 저장한 질문을 건너뛰고 실행할 질문을 ID 순서로 고릅니다. 묶음마다 새 UUID와 30초 만료 시각을 기록하고 시도 횟수를 올립니다. 실행기가 작업을 거절하면 해당 토큰의 작업권을 풀고 시도 횟수를 되돌립니다. 만료된 작업이 시도 한도를 다 썼다면 단계에 맞는 실패 상태를 기록합니다.
 2. **호출.** 잠금과 트랜잭션을 끝낸 뒤 AI를 호출합니다. 최초 호출과 모든 분할 호출은 **선점 시작부터 25초**의 전체 한도를 공유합니다. 개별 호출은 LLM 20초 또는 임베딩 10초와 남은 시간 중 짧은 제한을 적용합니다. 작업권 만료까지 남긴 5초는 결과 저장에 사용합니다.
@@ -1677,6 +1698,7 @@ then (worker, every 10s):
 | LLM·임베딩 외부 호출 최대 묶음 | 각 5건 | 16.8 |
 | `classifier.llmMaxAttempts`, `classifier.embedMaxAttempts` | 3회, 5회 | 16.8 |
 | `classifier.workLease` | 30초 | 16.8 |
+| 분류기 Stream 읽기 | 신규·재시도 각각 200건, 실행당 최대 8회 순회 | 16.8 |
 | 분류기 PEL 재확인·인계 및 지연 경고 | 담당 워커 250ms, 다른 워커 인계 30초, 지연 경고 20회 초과 | 16.8 |
 | `classifier.τ`, `τ_rep`, `δ` | 초기값 0.80, 0.70, 0.03 → 평가로 확정 | 16.8 |
 | `classifier.llmTimeout`, `classifier.embedTimeout` | 20초, 10초 | 16.8 |
@@ -1772,7 +1794,7 @@ DELETE FROM chat_messages WHERE chat_room_id = :r;
 | `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` | PostgreSQL |
 | `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD` | Redis |
 | `OAUTH_GOOGLE_*`, `OAUTH_KAKAO_*` | 소셜 로그인 |
-| JWT 설정 | 서명·검증 및 갱신·폐기 관련 설정 이름·주입 방식 [미정] |
+| JWT 설정 | [공통 검증 설정](../design/auth-04-jwt-validation.md)을 사용한다. API·Chat은 같은 Redis에 연결하며 폐기 검사는 별도 설정 없이 적용한다. |
 | `COUPON_STORAGE_ENABLED`, `S3_BUCKET`, `AWS_REGION` | 쿠폰 이미지 저장소. API(업로드·서명 URL·삭제)와 워커의 `persister`(보관 기한 정리)에 같은 값을 주입한다. 운영 권한은 IAM 역할(기본 자격 증명 체인), 액세스 키 없음. API는 `PutObject`·`GetObject`·`DeleteObject`, 워커는 `DeleteObject`가 필요하다. 서명 URL 만료는 `qkok.coupon-storage.presign-ttl`(기본 60초) |
 | `COUPON_RETENTION_INTERVAL` | 워커의 쿠폰 이미지 보관 정리 주기(ISO-8601, 기본 `PT1H`) |
 | `S3_ENDPOINT`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_CREATE_BUCKET` | 로컬·CI MinIO 전용. 운영에서는 설정하지 않는다 |
@@ -1794,7 +1816,7 @@ DELETE FROM chat_messages WHERE chat_room_id = :r;
 | 통합 | Testcontainers (pgvector, Redis 7, MinIO) | API/JWT, Lua 스크립트, 다중 Chat Server의 XREAD 배치 전파, Persister 묶음, 추첨, 쿠폰 입력 코드·배정, 분류기 단계, Web Push 계약 |
 | 동시성 | Testcontainers + 여러 스레드·여러 프로세스 | 아래 표 |
 | 부하 | k6 또는 JMeter [미정] | 13장 측정 항목. 단계별 동시 접속, 선착순 버스트, 발표 직후 읽기 몰림, Chat Server 수평 확장과 Redis 읽기 부하 |
-| AI 평가 | Python 노트북 | 9.7 평가 (판별 재현율, 편입 정밀도) |
+| AI 평가 | [Java 21 평가 명령과 Node.js 채점 도구](../../scripts/question-evaluation/README.md) | [OPS-05 합성 채팅 240건 평가](../design/qa-110-embedding-evaluation.md)에서 조정·검증 주제를 분리해 판별 재현율·편입 정밀도·재현율과 임계값을 비교한다. 기본값은 모의 실행이며 GMS 실측은 명시 실행으로 분리한다. 모델 호출별 지연과 채팅 접수부터 묶음 반영까지의 지연을 구분한다. |
 
 **반드시 있어야 할 동시성·장애 테스트**
 | # | 시나리오 | 기대 결과 |
@@ -1829,7 +1851,7 @@ DELETE FROM chat_messages WHERE chat_room_id = :r;
 | # | 시나리오 | 기대 결과 |
 | --- | --- | --- |
 | A1 | 두 방·복수 Chat Server 구독자, 평시·버스트·묶음 경계 | 각 서버가 독립 XREAD로 방의 정상 접수 전체를 읽는다. 각 구독자는 자기 승인 이후 접수와 같은 seq 집합을 중복 없이 받는다. 입장 이전·타 방 메시지 누출 없음 |
-| A2 | OAuth2 로그인 후 JWT REST·WebSocket 검증, 만료·변조·타 방 접근 | 정상 사용자는 권한대로 접근, 변조·만료·타 방은 차단. 갱신·폐기·재인증 시나리오는 세부 구현 확정 시 추가 |
+| A2 | OAuth2 로그인 후 JWT REST·WebSocket 검증, 만료·변조·타 방 접근, 로그아웃·재시도 | 변조·만료·타 방 접근을 막는다. 로그아웃 시 여러 Chat 노드의 동일 JWT 연결을 닫고 재사용을 거절한다. 다른 로그인은 유지한다. 종료 미확인은 503, 재시도 완료는 204다. |
 | A3 | 답변 시작·당첨·실제 지급, Push 구독 거부·만료 | 세 종류만 발송. 답변 완료 Push와 개인 WS 알림/ACK 없음. CHAT_ACCEPTED는 동작한다. 구독 거부·미수신에도 본인 알림 내역을 확인하고 404/410 구독을 정리한다. 읽음은 추후 |
 | A4 | 이미지·코드 누락, 동일 코드 동시 등록 | 누락 거절, 중복 0건, 실패 시 등록·S3 객체 일관성. 자동 인식 없이 등록 가능. 목록 썸네일은 추후 |
 | A5 | 선착순 시작 전·후 채팅, 동일 마이크로초, 중복 시작, 이미 당첨된 계정, 행사 종료 경합 | 시작 전 제외, 중복 시작에서 경계·상한 유지, 호스트 제외·중복 방어. 종료 전 확정 결과 보존. 개별 취소·개인 미당첨 전달은 추후 |

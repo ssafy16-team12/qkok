@@ -1,6 +1,9 @@
 package com.team12.platform.common.security;
 
 import java.time.Clock;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -40,7 +43,22 @@ public final class JwtRevocations {
 		}
 	}
 
-	private static String key(JwtPrincipal principal) {
+	public Set<String> revokedTokens(List<String> tokenIds) {
+		var keys = tokenIds.stream().map(id -> KEY_PREFIX + id).toList();
+		var flags = redis.opsForValue().multiGet(keys);
+		if (flags == null || flags.size() != tokenIds.size()) {
+			throw new IllegalStateException("JWT 폐기 상태를 확인할 수 없습니다.");
+		}
+		Set<String> revoked = new HashSet<>();
+		for (int i = 0; i < flags.size(); i++) {
+			if (flags.get(i) != null) {
+				revoked.add(tokenIds.get(i));
+			}
+		}
+		return revoked;
+	}
+
+	static String key(JwtPrincipal principal) {
 		return KEY_PREFIX + principal.tokenId();
 	}
 }

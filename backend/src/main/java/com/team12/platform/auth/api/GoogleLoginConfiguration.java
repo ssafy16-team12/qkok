@@ -15,6 +15,7 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
+import org.springframework.security.authentication.AuthenticationServiceException;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
@@ -30,6 +31,7 @@ import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.AccessDeniedHandler;
 import org.springframework.security.web.authentication.AuthenticationSuccessHandler;
+import org.springframework.security.web.authentication.session.NullAuthenticatedSessionStrategy;
 import org.springframework.security.web.context.NullSecurityContextRepository;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfFilter;
@@ -103,16 +105,19 @@ class GoogleLoginConfiguration {
 	@Bean
 	SecurityFilterChain authenticatedRest(HttpSecurity http, JwtCookieAuthenticator authenticator,
 		JsonMapper jsonMapper) throws Exception {
-		AuthenticationEntryPoint unauthorized = (request, response, exception) -> writeError(response, jsonMapper,
-			AuthErrors.unauthenticated());
+		AuthenticationEntryPoint authenticationFailure = (request, response, exception) -> writeError(response,
+			jsonMapper,
+			exception instanceof AuthenticationServiceException ? AuthErrors.unavailable()
+				: AuthErrors.unauthenticated());
 		AccessDeniedHandler denied = (request, response, exception) -> writeError(response, jsonMapper,
 			AuthErrors.forbidden());
 		var csrf = new CookieCsrfTokenRepository();
 		csrf.setCookieName(CsrfCookie.NAME);
 		csrf.setHeaderName(CsrfCookie.HEADER);
 		csrf.setCookieCustomizer(cookie -> cookie.path("/").secure(true).httpOnly(true).sameSite("Lax"));
+		var logout = ROUTES.matcher(HttpMethod.POST, "/api/logout");
 		return http
-			.securityMatcher(new OrRequestMatcher(ROUTES.matcher(HttpMethod.GET, "/api/me"),
+			.securityMatcher(new OrRequestMatcher(logout, ROUTES.matcher(HttpMethod.GET, "/api/me"),
 				ROUTES.matcher(HttpMethod.GET, "/api/me/questions"),
 				ROUTES.matcher(HttpMethod.HEAD, "/api/me/questions"),
 				ROUTES.matcher(HttpMethod.GET, "/api/csrf"),
@@ -142,10 +147,13 @@ class GoogleLoginConfiguration {
 			.authorizeHttpRequests(routes -> routes.anyRequest().authenticated())
 			.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 			.requestCache(AbstractHttpConfigurer::disable)
-			.exceptionHandling(errors -> errors.authenticationEntryPoint(unauthorized).accessDeniedHandler(denied))
+			.exceptionHandling(
+				errors -> errors.authenticationEntryPoint(authenticationFailure).accessDeniedHandler(denied))
 			.csrf(protection -> protection.csrfTokenRepository(csrf)
+				// 매 요청의 JWT 복원이 새 로그인이 되어 CSRF 쿠키를 지우면 로그아웃을 재시도할 수 없다.
+				.sessionAuthenticationStrategy(new NullAuthenticatedSessionStrategy())
 				.csrfTokenRequestHandler(new HeaderOnlyCsrfTokenHandler()))
-			.addFilterBefore(new JwtCookieAuthenticationFilter(authenticator, unauthorized),
+			.addFilterBefore(new JwtCookieAuthenticationFilter(authenticator, authenticationFailure, logout),
 				CsrfFilter.class)
 			.build();
 	}
