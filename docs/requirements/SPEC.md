@@ -895,7 +895,7 @@ CREATE INDEX idx_notifications_event ON notifications (event_id);
 **받기: 방 전체 `/topic/events/{id}`**
 | `type` | 본문 | 보내는 곳 |
 | --- | --- | --- |
-| 전체 채팅 배치 | `{seq, userId, nickname, text, acceptedAt}` 항목 전체를 일정 간격으로 묶어 전달. 배치 외형 및 이벤트명 [미정] | 각 Chat Server의 Stream `XREAD` → 자체 방 구독 WebSocket(STOMP)(9.2, 16.10) |
+| 전체 채팅 배치 | `{type:"CHAT_BATCH", roomId, items:[{seq, userId, nickname, text, acceptedAt}]}`. 100ms마다 방별로 최대 500건씩 묶어 전달하고, 남은 채팅은 다음 묶음으로 이어서 보낸다. `acceptedAt`은 ISO-8601 | 각 Chat Server의 Stream `XREAD` → 자체 방 구독 WebSocket(STOMP)(9.2, 16.10) |
 | `GIVEAWAY_ANNOUNCED` | `{giveawayId, giveawayType, prizeName, capacity, opensAt}` | API(경품 생성 뒤). 선착순 시작 후 실제 `OPEN` 상태를 별도로 전파하며 이벤트명·페이로드는 [미정] |
 | `GIVEAWAY_CLOSED` | `{giveawayId, winnerCount}` | Persister (선착순 마감), API (랜덤 마감·취소) |
 | `GIVEAWAY_DRAWN` | `{giveawayId}` | Worker 또는 API(랜덤 추첨 완료) → 화면이 현황판을 다시 읽음 |
@@ -907,6 +907,7 @@ CREATE INDEX idx_notifications_event ON notifications (event_id);
 **받기: 채팅 접수 응답(`/user/queue/events`, 동일 노드)**
 | `type` | 본문 | 보내는 곳 |
 | --- | --- | --- |
+| `ROOM_JOINED` | `{type, roomId, fromSeq}`. 방 구독을 승인한 그 연결에만 보낸다. `fromSeq`는 승인 시점의 `room:{r}:seq`이며 클라이언트는 `CHAT_BATCH`에서 `seq > fromSeq`인 채팅만 표시한다. 다시 구독하면 새 `fromSeq`를 받는다 | 채팅 노드 |
 | `CHAT_ACCEPTED` | `{clientMsgId, seq, acceptedAt}` | 채팅 노드 (Lua 결과, Pub/Sub 거치지 않음) |
 | `CHAT_REJECTED` | `{clientMsgId, reason, retryAfterSeconds?}` (`RATE_LIMITED`일 때 남은 초, `EVENT_NOT_LIVE`, `TOO_LONG`, `NOT_JOINED`, `TEMPORARILY_UNAVAILABLE`). 승인하지 않은 방으로의 SEND는 `NOT_JOINED` 응답 대신 연결 단계의 권한 거절(STOMP `ERROR` 후 연결 종료)로 처리한다 | 채팅 노드 |
 [추후 구현 PRIZE-12] 개인 `ENTRY_RESULT {giveawayId, result: "CLOSED"}`는 9.4의 개인 화면 결과 계약으로 보존한다. MVP는 방 마감 상태와 본인 당첨 조회를 사용한다. 이 후속 계약은 Web Push 유형을 추가하지 않으며 전달 방식은 미정이다.
@@ -1613,6 +1614,8 @@ UPDATE notifications
 - 실행·종료 시 Stream 삭제에 각 소비자의 처리 위치를 반영하는 안전 조건(16.11).
 - 느린 Chat Server와 클라이언트의 역압(Backpressure), 큐·재동기화 방식.
 - 수평 확장 시 Redis 읽기 요청·전송량·지연과 Persister·AI 처리에 미치는 영향.
+
+**[구현, CHAT-02]** 노드는 자기 연결에서 처음 구독 승인한 방부터 읽기 시작한다. 커서는 그때 Stream의 마지막 ID이고 메모리에만 둔다(재시작하면 새로 구독한 시점부터 다시 시작). 구독 승인 때 커서를 먼저 잡은 뒤 `room:{r}:seq`를 읽어 `ROOM_JOINED.fromSeq`로 보내므로, `fromSeq`보다 큰 seq는 모두 커서 뒤에 있다. 역압, 방 읽기 중단(구독자 0명), 노드 재시작 중 누락 보충은 하지 않는다.
 
 구독 승인 경계는 그 방의 채팅 접수 순서와 모순되지 않게 정한다. 승인 전 접수된 메시지가 서버 배치에 남아 있어도 신입 구독자에게 표시하지 않는다. 예를 들어 경계 순번을 스냅샷하고 경계 이후 `seq`만 표시하는 설계를 검증한다. 공유 배치의 구성과 구독 동시 경계 처리는 [구현 검토]. `seq` 병합·중복 제거와 승인 이후 정상 수신을 20장에서 대조한다. REST 이력과 클라이언트 누락 보충은 [추후 구현].
 

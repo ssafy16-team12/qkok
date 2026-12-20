@@ -28,6 +28,7 @@ class RoomAccessGuard implements ChannelInterceptor {
 	private static final Pattern ROOM_CHAT = Pattern.compile("/app/events/([1-9][0-9]*)/chat");
 
 	private final RoomQueryService rooms;
+	private final ChatBroadcaster broadcaster;
 
 	@Override
 	public Message<?> preSend(Message<?> message, MessageChannel channel) {
@@ -49,9 +50,11 @@ class RoomAccessGuard implements ChannelInterceptor {
 			return;
 		}
 		long roomId = roomId(ROOM_TOPIC, destination);
-		RoomParticipant participant = rooms.findParticipant(roomId, principal(accessor).userId())
+		JwtPrincipal user = principal(accessor);
+		RoomParticipant participant = rooms.findParticipant(roomId, user.userId())
 			.orElseThrow(RoomAccessGuard::denied);
 		joinedRooms(accessor).put(roomId, participant.nickname());
+		broadcaster.join(roomId, accessor.getSessionId(), user.getName());
 	}
 
 	private void authorizeSend(StompHeaderAccessor accessor) {

@@ -2,7 +2,9 @@ package com.team12.platform.chat.ws;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -31,7 +33,8 @@ class RoomAccessGuardTest {
 	private static final JwtPrincipal USER = new JwtPrincipal(42L, "token", Instant.parse("2099-01-01T00:00:00Z"));
 
 	private final RoomQueryService rooms = mock(RoomQueryService.class);
-	private final RoomAccessGuard guard = new RoomAccessGuard(rooms);
+	private final ChatBroadcaster broadcaster = mock(ChatBroadcaster.class);
+	private final RoomAccessGuard guard = new RoomAccessGuard(rooms, broadcaster);
 	private final Map<String, Object> session = new HashMap<>();
 
 	@Test
@@ -42,6 +45,7 @@ class RoomAccessGuardTest {
 		guard.preSend(frame(StompCommand.SUBSCRIBE, "/topic/events/7"), null);
 
 		assertThat(session.get(RoomAccessGuard.JOINED_ROOMS)).isEqualTo(Map.of(7L, "철수"));
+		verify(broadcaster).join(eq(7L), any(), eq("42"));
 	}
 
 	@Test
