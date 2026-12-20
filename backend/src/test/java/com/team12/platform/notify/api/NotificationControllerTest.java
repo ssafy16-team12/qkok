@@ -45,7 +45,7 @@ class NotificationControllerTest {
 	@Test
 	@DisplayName("마지막 쪽이면 nextBefore는 null이고, 기본 20건을 읽는다")
 	void lastPageHasNoNextBefore() {
-		when(notifications.findMine(42L, 8L, 21)).thenReturn(List.of(row(5, null)));
+		when(notifications.findMine(42L, 8L, 21)).thenReturn(List.of(row(5, "{}")));
 
 		var page = controller.list(USER, 8L, null);
 
@@ -63,6 +63,6 @@ class NotificationControllerTest {
 	}
 
 	private static NotificationRow row(long id, String payload) {
-		return new NotificationRow(id, "WON", payload, AT);
+		return new NotificationRow(id, "WON", 3, payload, AT);
 	}
 }

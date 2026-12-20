@@ -78,6 +78,20 @@ class NotificationRepositoryTest {
 		assertThat(notifications.findMine(me, foreign, 20)).isEmpty();
 	}
 
+	@Test
+	@DisplayName("내용이 기록되지 않은 오래된 알림은 빈 payload와 행사 ID로 읽는다")
+	void readsLegacyNotificationWithoutPayload() {
+		long me = user();
+		long room = room(me);
+		long legacy = notification(me, room, "ANSWER_STARTED", 1);
+		database.update("UPDATE notifications SET payload = NULL WHERE id = ?", legacy);
+
+		var row = notifications.findMine(me, null, 20).getFirst();
+
+		assertThat(row.payload()).isEqualTo("{}");
+		assertThat(row.eventId()).isEqualTo(room);
+	}
+
 	private long user() {
 		return database.queryForObject("""
 			INSERT INTO users (provider, provider_subject, nickname) VALUES ('google', ?, '사용자') RETURNING id

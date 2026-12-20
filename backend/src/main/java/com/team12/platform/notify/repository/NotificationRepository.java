@@ -14,6 +14,11 @@ import lombok.RequiredArgsConstructor;
 @Profile("api")
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class NotificationRepository {
+	private static final String SELECT = """
+		SELECT n.id, n.type, n.event_id, COALESCE(n.payload, '{}'::jsonb)::text AS payload, n.created_at
+		FROM notifications n
+		""";
+
 	private final JdbcClient jdbc;
 
 	/**
@@ -23,22 +28,29 @@ public class NotificationRepository {
 	 * @param before 이전 쪽 마지막 알림 ID. 그 알림보다 오래된 것만 읽는다. null이면 처음부터, 내 알림이 아니면 빈 목록
 	 */
 	public List<NotificationRow> findMine(long userId, Long before, int limit) {
-		return jdbc.sql("""
-			SELECT n.id, n.type, n.payload::text AS payload, n.created_at
-			FROM notifications n
-			WHERE n.user_id = :userId
-				AND (CAST(:before AS BIGINT) IS NULL OR (n.created_at, n.id) < (
-					SELECT c.created_at, c.id FROM notifications c WHERE c.id = :before AND c.user_id = :userId))
-			ORDER BY n.created_at DESC, n.id DESC
-			LIMIT :limit
-			""")
-			.param("userId", userId)
-			.param("before", before)
+		// 첫 쪽과 다음 쪽을 한 문장(before IS NULL OR ...)으로 합치면 JDBC 공통 실행 계획에서 생성 시각 범위가 인덱스
+		// 조건으로 쓰이지 않아 앞쪽 알림을 모두 건너뛰며 읽는다
+		var query = before == null
+			? jdbc.sql(SELECT + """
+				WHERE n.user_id = :userId
+				ORDER BY n.created_at DESC, n.id DESC
+				LIMIT :limit
+				""")
+			: jdbc.sql(SELECT + """
+				JOIN notifications c ON c.id = :before AND c.user_id = :userId
+				WHERE n.user_id = :userId AND (n.created_at, n.id) < (c.created_at, c.id)
+				ORDER BY n.created_at DESC, n.id DESC
+				LIMIT :limit
+				""").param("before", before);
+		return query.param("userId", userId)
 			.param("limit", limit)
 			.query(NotificationRow.class)
 			.list();
 	}
 
-	public record NotificationRow(long id, String type, String payload, OffsetDateTime createdAt) {
+	/**
+	 * @param payload V7 이전 알림처럼 기록된 내용이 없으면 빈 객체
+	 */
+	public record NotificationRow(long id, String type, long eventId, String payload, OffsetDateTime createdAt) {
 	}
 }

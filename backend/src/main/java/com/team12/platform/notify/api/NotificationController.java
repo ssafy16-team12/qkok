@@ -55,11 +55,13 @@ class NotificationController {
 	}
 
 	/**
-	 * @param payload 기록한 그대로의 JSON 객체(SPEC 8.3 알림 종류별 내용)
+	 * @param eventId 알림이 생긴 행사. payload가 비어 있는 오래된 알림도 행사 화면으로 이동할 수 있다
+	 * @param payload 기록한 그대로의 JSON 객체(SPEC 8.3 알림 종류별 내용). 기록된 내용이 없으면 빈 객체
 	 */
-	record NotificationItem(long id, String type, @JsonRawValue String payload, String createdAt) {
+	record NotificationItem(long id, String type, long eventId, @JsonRawValue String payload, String createdAt) {
 		static NotificationItem from(NotificationRow row) {
-			return new NotificationItem(row.id(), row.type(), row.payload(), row.createdAt().toInstant().toString());
+			return new NotificationItem(row.id(), row.type(), row.eventId(), row.payload(),
+				row.createdAt().toInstant().toString());
 		}
 	}
 }

@@ -408,12 +408,13 @@ class GoogleLoginTest {
 	void servesOnlyTheVerifiedUsersNotifications() throws Exception {
 		var issued = jwtIssuer.issueCookie(42);
 		var access = new Cookie(issued.getName(), issued.getValue());
-		when(notificationRows.findMine(42, null, 21)).thenReturn(List.of(new NotificationRow(9, "ANSWER_STARTED",
+		when(notificationRows.findMine(42, null, 21)).thenReturn(List.of(new NotificationRow(9, "ANSWER_STARTED", 3,
 			"{\"eventId\": 3}", OffsetDateTime.parse("2026-12-21T01:02:03Z"))));
 
 		mvc.perform(get("/api/me/notifications")).andExpect(status().isUnauthorized());
 		mvc.perform(get("/api/me/notifications").cookie(access)).andExpect(status().isOk())
 			.andExpect(jsonPath("$.items[0].id").value(9))
+			.andExpect(jsonPath("$.items[0].eventId").value(3))
 			.andExpect(jsonPath("$.items[0].payload.eventId").value(3))
 			.andExpect(jsonPath("$.items[0].createdAt").value("2026-12-21T01:02:03Z"))
 			.andExpect(jsonPath("$.nextBefore").doesNotExist());
