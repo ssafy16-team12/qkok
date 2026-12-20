@@ -885,7 +885,7 @@ CREATE INDEX idx_notifications_event ON notifications (event_id);
 | 메서드 · 경로 | 권한 | 요청 | 응답 / 비고 |
 | --- | --- | --- | --- |
 | GET /api/events/{id}/board | 해당 행사 호스트·입장한 참여자 | — | `{giveaways:[{giveawayId, prizeName, type, status, winners:[{maskedNickname, deliveryStatus, claimStatus}]}]}`, 경품 ID 순·당첨 순위 순. 당첨자가 없는 경품도 포함. `deliveryStatus`는 `DELIVERED`(지급 대기 `PENDING`은 추후), `claimStatus`는 `CLAIMED`·`UNCLAIMED`. 쿠폰 코드·이미지·사용자 ID는 주지 않는다. 행사 종료 뒤에도 조회 가능. 미입장 `403 NOT_JOINED`, 없는 행사 404. 입장 권한은 매 요청 확인하고 내용은 방별 1초 캐시(9.10). `claimRate`는 [추후 구현 RES-03] |
-| GET /api/me/notifications | 로그인 | `?before=&limit=` | 본인 `{items:[{id, type, payload, createdAt}], nextBefore}` 최신순. 앱에서 3종 발생 시각과 대상 화면을 확인. Push 미구독·기기 미표시와 무관. `readAt`은 [추후 구현 NOTI-12] |
+| GET /api/me/notifications | 로그인 | `?before=&limit=` | 본인 `{items:[{id, type, payload, createdAt}], nextBefore}` 최신순. **[구현, NOTI-03]** `created_at` 내림차순, 같으면 ID 내림차순(`created_at`은 트랜잭션 시작 시각이라 ID 순서와 다를 수 있음). `before`는 이전 응답의 `nextBefore`(그 알림보다 오래된 알림, 다른 사용자 알림 ID면 빈 목록). 기존 `idx_notifications_user`를 사용(첫 쪽과 다음 쪽 쿼리를 나눠 공통 실행 계획에서도 생성 시각 범위를 인덱스 조건으로 씀), 항목에 `eventId`를 함께 준다(`notifications.event_id`, payload가 없는 V7 이전 알림도 행사 화면으로 이동 가능). payload가 기록되지 않았으면 `{}`, `limit` 기본 20 최대 50(범위 밖 400). 마지막 쪽이면 `nextBefore`는 null. `payload`는 기록된 JSON 객체 그대로, `createdAt`은 ISO-8601. 앱에서 3종 발생 시각과 대상 화면을 확인. Push 미구독·기기 미표시와 무관. `readAt`은 [추후 구현 NOTI-12] |
 | **[추후 구현 NOTI-12]** POST /api/me/notifications/{id}/read | 로그인 | — | `read_at` 기록 |
 | GET /api/push/vapid-public-key | 누구나 | — | `{publicKey}` |
 | POST /api/push/subscriptions | 로그인 | `{endpoint, keys:{p256dh, auth}}` | `endpoint` 기준 UPSERT |
