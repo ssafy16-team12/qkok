@@ -62,6 +62,8 @@ class RuntimeProfileTest {
 			assertThat(app.containsBean("chatSessionExpiryExecutor")).isEqualTo("chat".equals(role));
 			assertThat(app.containsBean("chatBroadcaster")).isEqualTo("chat".equals(role));
 			assertThat(app.containsBean("chatBroadcastExecutor")).isEqualTo("chat".equals(role));
+			assertThat(app.containsBean("chatMessageController")).isEqualTo("chat".equals(role));
+			assertThat(app.containsBean("roomStatusCache")).isEqualTo("chat".equals(role));
 			assertThat(app.containsBean("pushWorker")).isFalse();
 			assertThat(app.containsBean("pushController")).isEqualTo("api".equals(role));
 			assertThat(app.getBeansOfType(QuestionClassificationBatchService.class)).isEmpty();
