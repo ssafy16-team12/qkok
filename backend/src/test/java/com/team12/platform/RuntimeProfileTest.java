@@ -62,6 +62,8 @@ class RuntimeProfileTest {
 			assertThat(app.containsBean("chatSessionExpiryExecutor")).isEqualTo("chat".equals(role));
 			assertThat(app.containsBean("chatMessageController")).isEqualTo("chat".equals(role));
 			assertThat(app.containsBean("roomStatusCache")).isEqualTo("chat".equals(role));
+			assertThat(app.containsBean("pushWorker")).isFalse();
+			assertThat(app.containsBean("pushController")).isEqualTo("api".equals(role));
 			assertThat(app.getBeansOfType(QuestionClassificationBatchService.class)).isEmpty();
 			assertThat(app.containsBean("myQuestionRepository")).isEqualTo("api".equals(role));
 			assertThat(app.containsBean("myQuestionService")).isEqualTo("api".equals(role));
@@ -146,6 +148,9 @@ class RuntimeProfileTest {
 		assertThat(app.containsBean("chatWebSocketConfiguration")).isFalse();
 		assertThat(app.containsBean("chatSessionRegistry")).isFalse();
 		assertThat(app.containsBean("chatSessionExpiryExecutor")).isFalse();
+		assertThat(app.containsBean("pushWorker")).isTrue();
+		assertThat(app.containsBean("pushWorkerExecutor")).isTrue();
+		assertThat(app.containsBean("pushController")).isFalse();
 		assertThat(app.containsBean("myQuestionRepository")).isFalse();
 		assertThat(app.containsBean("myQuestionService")).isFalse();
 		assertThat(app.getBeansOfType(QuestionGroupRepository.class)).isEmpty();
