@@ -39,7 +39,7 @@ public class PersisterLease {
 
 	private final StringRedisTemplate redis;
 
-	static String key(long roomId) {
+	public static String key(long roomId) {
 		return "room:{%d}:lease:persister".formatted(roomId);
 	}
 

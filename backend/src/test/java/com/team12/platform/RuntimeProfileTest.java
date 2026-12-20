@@ -17,11 +17,17 @@ import org.springframework.context.ConfigurableApplicationContext;
 import com.team12.platform.chat.lua.ChatAcceptanceService;
 import com.team12.platform.chat.ws.TestJwt;
 import com.team12.platform.common.exception.ApiExceptionHandler;
+import com.team12.platform.common.realtime.RoomEventPublisher;
 import com.team12.platform.giveaway.api.CouponController;
+import com.team12.platform.giveaway.api.GiveawayController;
 import com.team12.platform.giveaway.api.WinnerCouponController;
 import com.team12.platform.giveaway.coupon.CouponImageRetentionWorker;
+import com.team12.platform.giveaway.selection.FirstComeJudge;
+import com.team12.platform.giveaway.selection.RandomDrawWorker;
 import com.team12.platform.giveaway.service.ActiveGiveawayService;
 import com.team12.platform.giveaway.service.CouponRetentionService;
+import com.team12.platform.giveaway.service.GiveawayRecoveryService;
+import com.team12.platform.ops.ChatRecoveryService;
 import com.team12.platform.persist.ChatBatchPersister;
 import com.team12.platform.persist.ChatPersistProgress;
 import com.team12.platform.persist.ChatPersistWorker;
@@ -78,8 +84,15 @@ class RuntimeProfileTest {
 			assertThat(app.getBeansOfType(QuestionGroupService.class)).hasSize("api".equals(role) ? 1 : 0);
 			assertThat(app.getBeansOfType(ActiveGiveawayService.class)).hasSize("api".equals(role) ? 1 : 0);
 			assertThat(app.getBeansOfType(CouponController.class)).hasSize("api".equals(role) ? 1 : 0);
+			assertThat(app.getBeansOfType(GiveawayController.class)).hasSize("api".equals(role) ? 1 : 0);
+			assertThat(app.getBeansOfType(FirstComeJudge.class)).isEmpty();
+			assertThat(app.getBeansOfType(RandomDrawWorker.class)).isEmpty();
 			assertThat(app.getBeansOfType(WinnerCouponController.class)).hasSize("api".equals(role) ? 1 : 0);
 			assertThat(app.getBeansOfType(CouponRetentionService.class)).isEmpty();
+			assertThat(app.getBeansOfType(RoomEventPublisher.class)).hasSize("api".equals(role) ? 1 : 0);
+			assertThat(app.containsBean("roomEventListenerContainer")).isEqualTo("chat".equals(role));
+			assertThat(app.getBeansOfType(ChatRecoveryService.class)).isEmpty();
+			assertThat(app.getBeansOfType(GiveawayRecoveryService.class)).isEmpty();
 			assertNoLocalAiModels(app);
 		}
 	}
@@ -114,6 +127,29 @@ class RuntimeProfileTest {
 			assertWorkerIsolation(app);
 			assertNoLocalAiModels(app);
 			assertThat(app.getBeansOfType(QuestionClassificationBatchService.class)).isEmpty();
+		}
+	}
+
+	@Test
+	void redisRecoveryToolLoadsOnlyRecoveryStepsWithoutWorkersOrWebServer() {
+		try (var app = new SpringApplicationBuilder(PlatformApplication.class)
+			.profiles("redis-recovery")
+			.run("--spring.main.web-application-type=none", "--FLYWAY_ENABLED=true",
+				"--qkok.redis-recovery.runner.enabled=false")) {
+			assertThat(app.getEnvironment().getProperty("local.server.port")).isNull();
+			assertThat(app.getBeansOfType(ChatRecoveryService.class)).hasSize(1);
+			assertThat(app.getBeansOfType(GiveawayRecoveryService.class)).hasSize(1);
+			assertThat(app.getBeansOfType(RoomEventPublisher.class)).hasSize(1);
+			assertThat(app.getBeansOfType(ChatPersistProgress.class)).hasSize(1);
+			assertThat(app.getBeansOfType(ChatPersistWorker.class)).isEmpty();
+			assertThat(app.getBeansOfType(ChatBatchPersister.class)).isEmpty();
+			assertThat(app.getBeansOfType(FirstComeJudge.class)).isEmpty();
+			assertThat(app.getBeansOfType(RandomDrawWorker.class)).isEmpty();
+			assertThat(app.getBeansOfType(QuestionClassificationBatchService.class)).isEmpty();
+			assertThat(app.getBeansOfType(ApiExceptionHandler.class)).isEmpty();
+			assertThat(app.getBeansOfType(GiveawayController.class)).isEmpty();
+			assertThat(app.containsBean("roomEventListenerContainer")).isFalse();
+			assertChatAcceptance(app, false);
 		}
 	}
 
@@ -161,8 +197,15 @@ class RuntimeProfileTest {
 		assertThat(app.getBeansOfType(QuestionGroupService.class)).isEmpty();
 		assertThat(app.getBeansOfType(ActiveGiveawayService.class)).isEmpty();
 		assertThat(app.getBeansOfType(CouponController.class)).isEmpty();
+		assertThat(app.getBeansOfType(GiveawayController.class)).isEmpty();
+		assertThat(app.getBeansOfType(FirstComeJudge.class)).hasSize(1);
+		assertThat(app.getBeansOfType(RandomDrawWorker.class)).hasSize(1);
 		assertThat(app.getBeansOfType(WinnerCouponController.class)).isEmpty();
 		assertThat(app.getBeansOfType(CouponRetentionService.class)).hasSize(1);
+		assertThat(app.getBeansOfType(RoomEventPublisher.class)).hasSize(1);
+		assertThat(app.containsBean("roomEventListenerContainer")).isFalse();
+		assertThat(app.getBeansOfType(ChatRecoveryService.class)).isEmpty();
+		assertThat(app.getBeansOfType(GiveawayRecoveryService.class)).isEmpty();
 		// 쿠폰 저장소를 켜지 않은 Worker는 정리 작업을 예약하지 않는다.
 		assertThat(app.getBeansOfType(CouponImageRetentionWorker.class)).isEmpty();
 	}

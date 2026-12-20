@@ -22,5 +22,6 @@ class ChatKeysTest {
 	@DisplayName("ended 키는 방 번호를 해시 태그로 감싼다")
 	void endedKeyWrapsRoomIdInHashTag() {
 		assertThat(ChatKeys.ended(42)).isEqualTo("room:{42}:ended");
+		assertThat(ChatKeys.paused(42)).isEqualTo("room:{42}:paused");
 	}
 }
