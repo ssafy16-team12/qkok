@@ -710,7 +710,7 @@ CREATE INDEX idx_notifications_event ON notifications (event_id);
 | --- | --- | --- | --- | ---: |
 | `auth:jwt:revoked:<jti>` | String | 폐기 표시 `1` | JWT 원래 만료 시각 | 방과 무관 |
 | `auth:jwt:connections:<jti>` | Set | 서버별로 열린 연결의 UUID | 마지막 연결 종료 시 삭제. 잔여 키는 JWT 만료 30초 뒤 정리 | 방과 무관 |
-| `room:{roomId}:seq` | String | 마지막 발급 순번 (정수) | 행사 뒤 삭제 | 1KB 미만 |
+| `room:{roomId}:seq` | String | 마지막 발급 순번 (정수) | 종료 행사 Stream 정리 뒤 7일(CHAT-10) | 1KB 미만 |
 | `room:{roomId}:chat` | Stream | 전파·저장·분류가 읽는 채팅: `seq, userId, nickname, text, clientMsgId, acceptedAt` | 기존 10초 정리 주기 참고. 각 소비자의 처리 위치를 고려한 안전 범위에서 `XTRIM MINID`(16.11) | 약 8MB(원문 버스트 10초 지연 기준). Chat Server 지연을 포함해 재측정 [가정] |
 | `room:{roomId}:dedup:{userId}:{clientMsgId}` | String | 처음 접수 결과 `"<seq>:<acceptedAt 마이크로초>"` | 600초 | 약 1MB |
 | `room:{roomId}:ended` | String | 행사 종료 표시(`"1"`). 존재하면 채팅 Lua가 신규 접수를 거절 | 종료 시 만료 없음. CHAT-10의 안전한 정리 후 7일 | 1KB 미만 |
@@ -1653,6 +1653,8 @@ UPDATE notifications
 
 **기존 처리 위치와 추가 검토.** Persister `room_cursor`와 AI Consumer Group의 last-delivered-id·PEL은 기존 방식으로 계속 반영한다. 행사 중 `XTRIM` 및 종료 후 `DEL`의 안전 조건에는 관련 Chat Server의 처리 위치도 고려한다. 기존 두 소비자 조건만으로 채팅 전파에 필요한 데이터까지 지울 수 있다고 보지 않는다. 아래는 기존 정리 절차에 검토 지점을 표시한 것으로, 서버 진행 위치의 수집·정리 반영 기준과 지연·중단 서버 및 재시작의 처리 방식은 [구현 검토]다.
 
+- **구현 (CHAT-10, #138):** Persister Worker의 `ChatStreamCleanupWorker`가 `qkok.stream-cleanup.interval`(10초)마다 `room:{r}:chat`·`room:{r}:ended` 키를 찾아 방마다 Lua 하나로 판정·정리한다. 진행 중 행사는 `min(Persister 커서, 분류기 last-delivered-id, 분류기 PEL 가장 앞 ID, Redis 현재 시각 − Chat 보관 여유 시간)`을 `XTRIM MINID`로 남기고 그보다 오래된 채팅만 지운다. Chat 서버(CHAT-130)는 방별 읽기 위치를 노드 메모리에만 두므로 노드 위치 대신 접수 시각(Stream ID의 ms) 기준 여유 시간 `qkok.stream-cleanup.chat-retention`(60초)으로 전파 중인 채팅을 보호한다. 그보다 오래 뒤처진 노드는 지워진 채팅을 건너뛴다(이전 메시지 보충은 추후 구현). 종료 행사는 DB `ENDED`·`end_stream_id`와 Redis 종료 표시가 있고, 커서·분류기 전달 위치가 경계 이상이며 처리 대기 0건이고 경계 접수 시각에서 여유 시간이 지났을 때 Stream을 `DEL`한다. 이후 순번과 종료 표시에 `qkok.stream-cleanup.ended-key-ttl`(7일)을 건다(이미 만료가 있으면 늘리지 않음). 채팅 없이 끝난 행사는 키 만료만 건다. 분류기 Consumer Group이 없으면 처음부터 읽을 수 있으므로 지우지 않는다. Stream이 없어도 Persister 커서가 종료 경계에 못 미쳤으면(유실) 만료를 걸지 않고 바로 경보를 낸다. DB는 `ENDED`인데 종료 경계(`end_stream_id`)나 Redis 종료 표시가 없으면 저장·분류가 끝난 앞부분만 줄이고 삭제를 보류한다. 종료 행사 정리가 `qkok.stream-cleanup.alert-after`(10분) 넘게 막히면 그 시간마다 `[경보]` 오류 로그와 지표 `qkok.stream-cleanup.alerts`를 남긴다. `ended-key-ttl`은 Chat 노드의 LIVE 캐시(1분)와 재전송 창보다 넉넉한 10분 미만이면 시작을 거절한다.
+
 
 ```text
 every 10s (worker), per live room:
@@ -1707,7 +1709,7 @@ then (worker, every 10s):
 | `qkok.persister.lease-ttl`, `lease-renew-interval`, `idle-timeout`, `scan-interval` | 3초, 1초, 10초, 1초 | 16.2 |
 | `qkok.persister.retry-initial-delay`, `retry-max-delay`, `retry-alert-after` | 100ms, 5초, 30초 | 16.2 |
 | `persister.txTimeout` → 대기 → Spring 종료 단계 → Docker 유예 | 5초 < 20초 < 25초 < 30초 (`qkok.persister.transaction-timeout`, `shutdown-wait`) | 종료 순서 |
-| `stream.trimInterval` | 10초 | 16.11 |
+| `qkok.stream-cleanup.interval`, `chat-retention`, `ended-key-ttl`, `alert-after` | 10초, 60초, 7일, 10분 (CHAT-10) | 16.11 |
 | `random.drawWaitMax` | 30초 | 16.4 |
 | 판별·임베딩·재판정 외부 호출 최대 묶음 | 각 5건 | 16.8 |
 | `classifier.llmMaxAttempts`, `classifier.embedMaxAttempts` | 3회, 5회 | 16.8 |
