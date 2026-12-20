@@ -15,6 +15,17 @@ class QuestionGroupMatcherTest {
 	private static final Match SAME = new Match(1, 0.62, 0.56, "발표 시간 길이 알려주세요");
 	private static final Match END = new Match(2, 0.92, 0.88, "발표 종료는 언제인가요?");
 
+	@ParameterizedTest
+	@CsvSource({
+		"온라인 1세션 시작은 몇 시인가요?, 1세션 온라인 시작은 몇 시인가요?",
+		"오늘 행사 일정, 오늘 행사 일정 오늘",
+		"오전 온라인 2부 시작 시간, 2세션 온라인 오전 시작 시간"
+	})
+	void comparesIndependentModifiersOnceRegardlessOfOrder(String input, String reference) {
+		var match = new Match(1, 1, 1.0, reference);
+		assertThat(QuestionGroupMatcher.choose(input, List.of(match))).isEqualTo(match);
+	}
+
 	@Test
 	void ignoresUrlConditionsButPreservesSessionNumbersInTheQuestion() {
 		String text = "발표자료는 어디서 다운로드하나요?";
@@ -48,6 +59,9 @@ class QuestionGroupMatcherTest {
 	@ParameterizedTest
 	@CsvSource({
 		"발표 시작 시간, 발표 종료 시간",
+		"1층에서 2층 가는 길, 2층에서 1층 가는 길",
+		"오전 1세션 오후 2세션, 오전 2세션 오후 1세션",
+		"온라인 1층, 온라인 1세션",
 		"행사 시작은 몇 시인가요? 010-1234-5678, 행사 종료는 몇 시인가요? 010-8765-4321",
 		"행사 시작은 몇 시인가요? a@example.com, 행사 종료는 몇 시인가요? b@example.com",
 		"행사 시작은 몇 시인가요? 123456, 행사 종료는 몇 시인가요? 234567",

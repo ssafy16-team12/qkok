@@ -2,12 +2,15 @@ package com.team12.platform.question.classifier;
 
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 /** 대표와 비교할 때만 쓰는 표현이다. 원문과 외부로 보내는 마스킹된 입력은 변경하지 않는다. */
 record QuestionExpression(Intent intent, String subject, List<String> conditions, List<String> topics,
 	boolean couponReceipt) {
 	private static final QuestionTextMasker MASKER = new QuestionTextMasker();
+	private static final Set<String> MODIFIERS = Set.of("오늘", "내일", "어제", "오전", "오후", "온라인", "오프라인", "현장",
+		"어린이", "성인", "학생", "일반인", "무료", "유료", "초급", "중급", "고급", "영어", "한국어", "일본어", "중국어");
 	private static final Pattern SPACES = Pattern.compile("[\\p{Z}\\s]+");
 	private static final Pattern PUNCTUATION = Pattern.compile("\\p{P}+");
 	private static final Pattern CONDITIONS = Pattern.compile(
@@ -34,10 +37,20 @@ record QuestionExpression(Intent intent, String subject, List<String> conditions
 		String compact = SPACES.matcher(SEPARATE_NUMBER.matcher(normalized).replaceAll(",")).replaceAll("");
 		String canonical = normalize(compact);
 		String plain = PUNCTUATION.matcher(canonical).replaceAll("");
-		var conditions = CONDITIONS.matcher(canonical).results().map(match -> match.group()).toList();
+		var conditions = conditionsOf(canonical);
 		var topics = TOPICS.matcher(plain).results().map(match -> match.group()).distinct().toList();
 		return new QuestionExpression(Intent.detect(plain), FILLER.matcher(plain).replaceAll(""), conditions, topics,
 			topics.equals(List.of("쿠폰")) && RECEIVE.matcher(plain).find());
+	}
+
+	private static List<String> conditionsOf(String text) {
+		var tokens = CONDITIONS.matcher(text).results().map(match -> match.group()).toList();
+		// 복수의 숫자·방향·행위는 어순에 따라 대상이 바뀔 수 있다. 한 대상의 수식어만 정렬한다.
+		if (tokens.stream().filter(token -> !MODIFIERS.contains(token)).count() > 1
+			|| tokens.stream().anyMatch(token -> !MODIFIERS.contains(token) && !Character.isDigit(token.charAt(0)))) {
+			return tokens;
+		}
+		return tokens.stream().distinct().sorted().toList();
 	}
 
 	private static String normalize(String text) {
