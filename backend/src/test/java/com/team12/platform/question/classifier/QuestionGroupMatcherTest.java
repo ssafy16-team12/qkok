@@ -26,6 +26,17 @@ class QuestionGroupMatcherTest {
 	}
 
 	@Test
+	void ignoresPersonalIdentifiersWithoutChangingTheOriginal() {
+		String text = "행사 시작은 몇 시인가요? ";
+		String original = text + "010-1234-5678입니다. user123@example.org 123456";
+		var linked = new Match(1, 1, 1.0, original);
+		String question = text + "010-8765-4321입니다. user456@example.org 987654";
+		assertThat(QuestionGroupMatcher.choose(question, List.of(linked))).isEqualTo(linked);
+		assertThat(linked.text()).isEqualTo(original);
+		assertThat(QuestionExpression.of(question).conditions()).isEmpty();
+	}
+
+	@Test
 	void requiresBothScoresAndSharedSubjectToRelaxCutoffs() {
 		assertThat(QuestionGroupMatcher.choose(TARGET, List.of(END, SAME))).isEqualTo(SAME);
 		assertThat(QuestionGroupMatcher.choose("공연은 몇 분인가요?", List.of(SAME))).isNull();

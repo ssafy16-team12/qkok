@@ -1,6 +1,5 @@
 package com.team12.platform.question.classifier;
 
-import java.text.Normalizer;
 import java.util.List;
 import java.util.Locale;
 import java.util.regex.Pattern;
@@ -8,6 +7,7 @@ import java.util.regex.Pattern;
 /** 대표와 비교할 때만 쓰는 표현이다. 원문과 외부로 보내는 마스킹된 입력은 변경하지 않는다. */
 record QuestionExpression(Intent intent, String subject, List<String> conditions, List<String> topics,
 	boolean couponReceipt) {
+	private static final QuestionTextMasker MASKER = new QuestionTextMasker();
 	private static final Pattern SPACES = Pattern.compile("[\\p{Z}\\s]+");
 	private static final Pattern PUNCTUATION = Pattern.compile("\\p{P}+");
 	private static final Pattern CONDITIONS = Pattern.compile(
@@ -30,8 +30,7 @@ record QuestionExpression(Intent intent, String subject, List<String> conditions
 	private static final Pattern RECEIVE = Pattern.compile("수령|받[아는나으을죠]|받아요");
 
 	static QuestionExpression of(String text) {
-		String normalized = QuestionRuleClassifier.removeUrls(Normalizer.normalize(text, Normalizer.Form.NFKC))
-			.toLowerCase(Locale.ROOT);
+		String normalized = MASKER.prepare(text).toLowerCase(Locale.ROOT);
 		String compact = SPACES.matcher(SEPARATE_NUMBER.matcher(normalized).replaceAll(",")).replaceAll("");
 		String canonical = normalize(compact);
 		String plain = PUNCTUATION.matcher(canonical).replaceAll("");

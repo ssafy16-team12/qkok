@@ -74,7 +74,7 @@
 ```bash
 out=$(mktemp -d)
 javac -d "$out" \
-  backend/src/main/java/com/team12/platform/question/classifier/{QuestionRuleClassifier,QuestionExpression,QuestionGroupMatcher}.java \
+  backend/src/main/java/com/team12/platform/question/classifier/{QuestionRuleClassifier,QuestionTextMasker,QuestionExpression,QuestionGroupMatcher}.java \
   scripts/question-evaluation/GroupingReplay.java
 java -cp "$out" com.team12.platform.question.classifier.GroupingReplay \
   scripts/question-evaluation/qa-122-scores.tsv
@@ -127,7 +127,7 @@ java -cp "$out" com.team12.platform.question.classifier.GroupingReplay \
 
 첫 기준은 표현 차이까지 조건 충돌로 처리했다. ‘첫 번째 세션’과 ‘1부 언제 시작해요’는 같은 순서지만 ‘첫’과 ‘1’이 달랐다. 반대로 ‘체험관 문을 여는 시간’과 ‘닫는 시간’은 공통 명사가 많아 비슷한 질문으로 남았다.
 
-`QuestionExpression`은 그룹 편입 직전 서버 내부에서만 표현을 통일한다. 세션 문맥의 순번, 참가비와 참여 비용, 짐·가방을 맡기는 표현과 보관함 등이 해당한다. URL의 경로와 쿼리 숫자가 회차로 해석되면 링크만 다른 동일 질문도 분리된다. NFKC 정규화 직후 임베딩과 같은 함수로 URL을 제거하고, 본문의 숫자 구분 기호와 회차·층 등 단위는 보존한다. 저장된 본문과 GMS 입력을 바꾸지 않아 기존 벡터를 다시 만들 필요가 없다. 원문을 바꿔 임베딩하면 전처리 버전이 달라지고 같은 행사 안에서 구버전 벡터와 혼용할 수 없기 때문이다.
+`QuestionExpression`은 그룹 편입 직전 서버 내부에서만 표현을 통일한다. 세션 문맥의 순번, 참가비와 참여 비용, 짐·가방을 맡기는 표현과 보관함 등이 해당한다. URL의 경로와 쿼리 숫자가 회차로 해석되면 링크만 다른 동일 질문도 분리된다. 전화번호나 이메일에 들어 있는 숫자도 같은 문제를 일으킨다. 임베딩과 문장 비교가 같은 전처리 함수를 사용해 URL을 제거하고 개인정보를 마스킹한다. 본문에 남는 숫자 구분 기호와 회차·층 등 단위는 보존한다. 저장된 본문과 GMS 입력을 바꾸지 않아 기존 벡터를 다시 만들 필요가 없다. 원문을 바꿔 임베딩하면 전처리 버전이 달라지고 같은 행사 안에서 구버전 벡터와 혼용할 수 없기 때문이다.
 
 | 판정 순서 | 적용 이유 |
 | --- | --- |

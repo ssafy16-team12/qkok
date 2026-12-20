@@ -1,8 +1,11 @@
 package com.team12.platform.question.classifier;
 
+import java.text.Normalizer;
 import java.util.regex.Pattern;
 
 public final class QuestionTextMasker {
+	private static final Pattern REPEATED_JAMO = Pattern
+		.compile("([\\p{InHangul_Jamo}\\p{InHangul_Compatibility_Jamo}])\\1{2,}");
 	private static final String EMAIL_ATOM = "[\\p{L}\\p{M}\\p{Nd}!#$%&'*+/=?^_`{|}~-]+";
 	private static final String DOMAIN_LABEL = "[\\p{L}\\p{Nd}](?:[\\p{L}\\p{M}\\p{Nd}-]{0,61}[\\p{L}\\p{Nd}])?";
 	private static final String TOP_LEVEL_DOMAIN = "(?:xn--[A-Za-z0-9-]{1,59}|[A-Za-z]{2,63})(?![A-Za-z0-9-])"
@@ -21,6 +24,13 @@ public final class QuestionTextMasker {
 		"(?<!\\p{Nd})(?:(?:" + INTERNATIONAL_PREFIX + "|" + DOMESTIC_PREFIX + ")" + SEPARATOR
 			+ "\\p{Nd}{3,4}" + SEPARATOR + "\\p{Nd}{4}|1[568]\\p{Nd}{2}[\\h.-]+\\p{Nd}{4})(?!\\p{Nd})");
 	private static final Pattern LONG_NUMBER = Pattern.compile("\\p{Nd}{6,}");
+
+	/** 모델 요청과 내부 표현 비교에 동일한 입력을 사용한다. */
+	String prepare(String text) {
+		String normalized = Normalizer.normalize(text, Normalizer.Form.NFKC);
+		String withoutLinks = QuestionRuleClassifier.removeUrls(normalized);
+		return mask(REPEATED_JAMO.matcher(withoutLinks).replaceAll("$1")).strip();
+	}
 
 	public String mask(String text) {
 		// 이메일과 전화번호 안의 긴 숫자열이 먼저 가려지면 나머지 일부가 남을 수 있습니다.
