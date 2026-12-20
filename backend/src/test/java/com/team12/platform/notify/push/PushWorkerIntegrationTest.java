@@ -148,10 +148,25 @@ class PushWorkerIntegrationTest {
 			endpoint)).isEqualTo(List.of(second));
 	}
 
+	@Test
+	@DisplayName("늦게 온 404/410은 그사이 다른 계정으로 다시 등록된 구독을 지우지 않는다")
+	void keepsSubscriptionRenewedAfterSending() {
+		String endpoint = endpoint("/gone/" + UUID.randomUUID());
+		long previous = user();
+		long next = user();
+		subscriptions.upsert(previous, endpoint, UA_PUBLIC, AUTH);
+		var sent = subscriptions.findByUser(previous).getFirst();
+		subscriptions.upsert(next, endpoint, UA_PUBLIC, AUTH);
+
+		subscriptions.deleteIfUnchanged(sent, previous);
+
+		assertThat(subscriptions.findByUser(next)).hasSize(1);
+	}
+
 	private void sendUntilClaimed(long notification) {
 		// 공유 DB에 다른 테스트가 남긴 대기 알림이 있을 수 있어 내 알림이 처리될 때까지 반복한다
 		for (int i = 0; i < 20 && claimable(notification); i++) {
-			worker.sendDue();
+			worker.sendDue().join();
 		}
 	}
 

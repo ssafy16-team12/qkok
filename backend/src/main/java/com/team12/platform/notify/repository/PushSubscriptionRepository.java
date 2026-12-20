@@ -39,8 +39,21 @@ public class PushSubscriptionRepository {
 			.list();
 	}
 
-	public void delete(long id) {
-		jdbc.sql("DELETE FROM push_subscriptions WHERE id = :id").param("id", id).update();
+	/**
+	 * 보낼 때 읽은 구독이 그대로일 때만 지운다. 그사이 같은 브라우저가 다른 계정이나 새 키로 다시 등록했으면 늦게 온
+	 * 404/410은 새 구독과 관계없으므로 남긴다.
+	 */
+	public void deleteIfUnchanged(PushSubscription sent, long userId) {
+		jdbc.sql("""
+			DELETE FROM push_subscriptions
+			WHERE id = :id AND user_id = :userId AND endpoint = :endpoint AND p256dh = :p256dh AND auth = :auth
+			""")
+			.param("id", sent.id())
+			.param("userId", userId)
+			.param("endpoint", sent.endpoint())
+			.param("p256dh", sent.p256dh())
+			.param("auth", sent.auth())
+			.update();
 	}
 
 	public void markSuccess(long id) {

@@ -17,8 +17,9 @@ final class PushMessages {
 	static byte[] toPushBody(JsonMapper json, long notificationId, String type, String payloadJson) {
 		JsonNode payload = json.readTree(payloadJson == null ? "{}" : payloadJson);
 		Map<String, Object> message = switch (type) {
+			// 대표 질문은 사용자가 쓴 원문이라 연락처 같은 개인정보가 있을 수 있어 기기 알림에는 넣지 않는다
 			case "ANSWER_STARTED" -> Map.of("title", "질문에 답변을 시작해요",
-				"body", text(payload, "representativeText"), "url", "/events/" + text(payload, "eventId"));
+				"body", "내 질문에 답변을 시작했어요. 눌러서 확인하세요", "url", "/events/" + text(payload, "eventId"));
 			case "WON" -> Map.of("title", "당첨됐어요",
 				"body", text(payload, "prizeName") + " 당첨! 눌러서 확인하세요", "url", "/me/wins");
 			case "COUPON_ASSIGNED" -> Map.of("title", "기프티콘이 지급됐어요",

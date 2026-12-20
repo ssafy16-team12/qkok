@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Semaphore;
 
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Profile;
@@ -28,13 +29,14 @@ import tools.jackson.databind.json.JsonMapper;
 @Profile("push")
 @EnableConfigurationProperties(PushSettings.class)
 class PushWorker {
-	static final int BATCH_LIMIT = 10;
+	static final int MAX_IN_FLIGHT = 10;
 	private static final JsonMapper JSON = JsonMapper.builder().build();
 
 	private final PushNotificationRepository notifications;
 	private final PushSubscriptionRepository subscriptions;
 	private final WebPushSender sender;
 	private final boolean enabled;
+	private final Semaphore slots = new Semaphore(MAX_IN_FLIGHT);
 
 	PushWorker(PushNotificationRepository notifications, PushSubscriptionRepository subscriptions,
 		WebPushSender sender, PushSettings settings) {
@@ -47,21 +49,49 @@ class PushWorker {
 		}
 	}
 
-	void sendDue() {
+	/**
+	 * 빈 발송 슬롯 수만큼만 선점하고 기다리지 않는다. 한 알림이 끝나면 그 슬롯은 다음 주기에 다시 채운다(SPEC 16.9
+	 * freeSlots). 요청마다 10초 제한이 있어 알림 하나는 30초 선점 시간 안에 끝난다.
+	 *
+	 * @return 이번 주기에 시작한 발송이 모두 끝나면 완료되는 future(테스트용)
+	 */
+	CompletableFuture<Void> sendDue() {
 		if (!enabled) {
-			return;
+			return CompletableFuture.completedFuture(null);
 		}
 		try {
-			UUID token = UUID.randomUUID();
-			List<CompletableFuture<Void>> inFlight = new ArrayList<>();
-			for (var notification : notifications.claim(token, BATCH_LIMIT)) {
-				inFlight.add(deliver(notification, token));
+			int free = slots.availablePermits();
+			if (free == 0) {
+				return CompletableFuture.completedFuture(null);
 			}
-			// 요청마다 10초 제한이 있어 묶음 전체가 30초 선점 시간 안에 끝난다
-			CompletableFuture.allOf(inFlight.toArray(CompletableFuture[]::new)).join();
+			UUID token = UUID.randomUUID();
+			List<CompletableFuture<Void>> started = new ArrayList<>();
+			for (var notification : notifications.claim(token, free)) {
+				started.add(start(notification, token));
+			}
+			return CompletableFuture.allOf(started.toArray(CompletableFuture[]::new));
 		} catch (RuntimeException e) {
 			log.warn("Web Push 발송 주기 실패", e);
+			return CompletableFuture.completedFuture(null);
 		}
+	}
+
+	private CompletableFuture<Void> start(ClaimedNotification notification, UUID token) {
+		slots.acquireUninterruptibly();
+		CompletableFuture<Void> delivery;
+		try {
+			delivery = deliver(notification, token);
+		} catch (RuntimeException e) {
+			delivery = CompletableFuture.failedFuture(e);
+		}
+		return delivery.handle((ignored, failure) -> {
+			slots.release();
+			if (failure != null) {
+				// 선점은 30초 뒤 풀려 다시 시도된다
+				log.warn("Web Push 발송 실패 notificationId={}", notification.id(), failure);
+			}
+			return null;
+		});
 	}
 
 	private CompletableFuture<Void> deliver(ClaimedNotification notification, UUID token) {
@@ -89,7 +119,7 @@ class PushWorker {
 				accepted = true;
 				subscriptions.markSuccess(targets.get(i).id());
 			} else if (status == 404 || status == WebPushSender.GONE) {
-				subscriptions.delete(targets.get(i).id());
+				subscriptions.deleteIfUnchanged(targets.get(i), notification.userId());
 			} else {
 				retryable = true;
 				log.warn("Web Push 실패 notificationId={} status={}", notification.id(), status);
