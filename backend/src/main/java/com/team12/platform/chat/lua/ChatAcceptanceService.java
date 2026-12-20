@@ -48,7 +48,7 @@ public class ChatAcceptanceService {
 		try {
 			raw = redis.execute(acceptChatScript, keys,
 				String.valueOf(userId), nickname, text, clientMsgId.toLowerCase(Locale.ROOT),
-				String.valueOf(rateLimit.max()), String.valueOf(rateLimit.window().toSeconds()));
+				String.valueOf(rateLimit.max()), String.valueOf(rateLimit.window().toMillis()));
 		} catch (RedisConnectionFailureException | QueryTimeoutException e) {
 			return new ChatAcceptResult.Rejected(ChatRejectReason.TEMPORARILY_UNAVAILABLE);
 		}

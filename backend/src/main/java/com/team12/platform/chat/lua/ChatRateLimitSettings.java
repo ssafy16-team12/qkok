@@ -12,8 +12,8 @@ public record ChatRateLimitSettings(Integer max, Duration window) {
 	public ChatRateLimitSettings {
 		max = max == null ? 5 : max;
 		window = window == null ? Duration.ofSeconds(5) : window;
-		if (max < 1 || window.toSeconds() < 1) {
-			throw new IllegalArgumentException("qkok.chat.rate-limit은 1건 이상, 1초 이상이어야 합니다.");
+		if (max < 1 || window.toMillis() < 1) {
+			throw new IllegalArgumentException("qkok.chat.rate-limit은 1건 이상, 1밀리초 이상이어야 합니다.");
 		}
 	}
 }

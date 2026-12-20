@@ -1265,7 +1265,7 @@ return {'OK', seq, acceptedAt}
 ```
 - 채팅 노드는 Lua 호출 전에 메모리의 `joinedRooms`, 글자 수(1~500 코드포인트, 빈 문자열과 NUL 문자 포함 본문 거절, 공백만 있는 본문은 원문 그대로 허용. NUL은 PostgreSQL 텍스트 컬럼에 저장할 수 없어 Persister를 멈추게 한다), `clientMsgId`의 UUID 형식, 방이 **아직 시작 전(`SCHEDULED`)이 아닌지**만 확인한다. `clientMsgId`는 소문자로 정규화해 Lua에 넘긴다(같은 메시지가 대소문자 차이로 다른 키가 되지 않게). 종료 여부는 Lua의 `ended` 검사가 정한다 (그래야 종료 직후 재전송도 원래 결과를 받는다).
 - 결과에 따라 `/user/queue/events`로 `CHAT_ACCEPTED`(OK, DUP) 또는 `CHAT_REJECTED`(`RATE_LIMITED` + `retryAfterSeconds`, `ENDED` → `EVENT_NOT_LIVE`)를 같은 노드가 바로 보낸다. `acceptedAt`은 ISO-8601로 바꿔 보낸다.
-- **[구현, CHAT-07]** 도배 제한은 `room:{r}:ratelimit:{u}` 고정 창이며 `ended` 확인 뒤, 순번 증가 전에 검사한다. 초과하면 순번과 Stream은 바뀌지 않고 `CHAT_REJECTED {reason: RATE_LIMITED, retryAfterSeconds}`(남은 창 TTL, 최소 1초)를 보낸다. 한도와 창은 `qkok.chat.rate-limit.max`, `window`(기본 5건, 5초). 현재 구현의 키 순서는 `seq, chat, ended, ratelimit`이고, 중복 확인(CHAT-08)은 아직 없다.
+- **[구현, CHAT-07]** 도배 제한은 `room:{r}:ratelimit:{u}` 고정 창이며 `ended` 확인 뒤, 순번 증가 전에 검사한다. 초과하면 순번과 Stream은 바뀌지 않고 `CHAT_REJECTED {reason: RATE_LIMITED, retryAfterSeconds}`(남은 창 `PTTL` 밀리초를 초로 올림, 최소 1초)를 보낸다. 창 길이는 밀리초 단위로 `PEXPIRE`한다. 한도와 창은 `qkok.chat.rate-limit.max`, `window`(기본 5건, 5초). 현재 구현의 키 순서는 `seq, chat, ended, ratelimit`이고, 중복 확인(CHAT-08)은 아직 없다.
 - Redis 연결 실패와 타임아웃(예: 500ms)이면 `CHAT_REJECTED(TEMPORARILY_UNAVAILABLE)`. 클라이언트는 같은 `clientMsgId`로 재시도하고, 서버는 직접 재실행하지 않는다(타임아웃이어도 Lua가 이미 실행됐을 수 있다). 그 밖의 Redis 명령 오류(예: WRONGTYPE)와 Lua 반환 형식 위반은 재시도로 낫지 않으므로 서버 내부에서 일시 장애로 분류하지 않고 경보 대상 오류로 남긴다. 이때 클라이언트가 받을 응답은 [미정]이다.
 - seq는 `INCR` 뒤 `GET`으로 문자열을 받아 Stream, dedup, 반환에 같은 값을 쓴다. Lua 숫자를 문자열로 이을 때 생기는 지수 표기를 피하고, 반환 원소가 모두 문자열이 되게 한다(정수로 반환하면 Java에는 `Long`으로 도착한다).
 

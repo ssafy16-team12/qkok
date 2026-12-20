@@ -146,8 +146,15 @@ class ChatMessageIntegrationTest {
 			while (replies.size() < clientMsgIds.size()) {
 				String reply = frames.poll(5, TimeUnit.SECONDS);
 				assertThat(reply).as("접수 응답").isNotNull();
-				if (!PING.equals(reply)) {
-					replies.add(JSON.readTree(reply));
+				if (PING.equals(reply)) {
+					continue;
+				}
+				// 같은 개인 큐로 오는 ROOM_JOINED 같은 다른 이벤트는 세지 않는다
+				JsonNode event = JSON.readTree(reply);
+				String type = event.get("type").asString();
+				if (("CHAT_ACCEPTED".equals(type) || "CHAT_REJECTED".equals(type))
+					&& clientMsgIds.contains(event.get("clientMsgId").asString())) {
+					replies.add(event);
 				}
 			}
 			return replies;

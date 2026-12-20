@@ -2,6 +2,7 @@ package com.team12.platform.chat.lua;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
@@ -73,6 +74,17 @@ class AcceptChatScriptTest {
 		assertThat(redis.opsForValue().get(ChatKeys.seq(ROOM_ID))).isEqualTo(String.valueOf(RATE_MAX));
 		assertThat(redis.opsForStream().size(ChatKeys.chat(ROOM_ID))).isEqualTo(RATE_MAX);
 		assertThat(accept(ROOM_ID, USER_ID + 1, "other-user").get(0)).isEqualTo("OK");
+	}
+
+	@Test
+	@DisplayName("남은 시간은 밀리초를 올림한 초로 안내해 안내한 시각보다 일찍 끝나지 않는다")
+	void roundsRetryAfterUp() {
+		for (int i = 0; i <= RATE_MAX; i++) {
+			accept(ROOM_ID, USER_ID, "msg-" + i);
+		}
+		redis.expire(ChatKeys.rateLimit(ROOM_ID, USER_ID), Duration.ofMillis(2_211));
+
+		assertThat(accept(ROOM_ID, USER_ID, "msg-late").get(1)).isEqualTo("3");
 	}
 
 	@Test
@@ -166,6 +178,6 @@ class AcceptChatScriptTest {
 		List<String> keys = List.of(ChatKeys.seq(roomId), ChatKeys.chat(roomId), ChatKeys.ended(roomId),
 			ChatKeys.rateLimit(roomId, userId));
 		return redis.execute(acceptChatScript, keys, String.valueOf(userId), NICKNAME, TEXT, clientMsgId,
-			String.valueOf(RATE_MAX), String.valueOf(RATE_WINDOW_SECONDS));
+			String.valueOf(RATE_MAX), String.valueOf(RATE_WINDOW_SECONDS * 1000));
 	}
 }
