@@ -51,6 +51,7 @@ class RuntimeProfileTest {
 			assertThat(app.getBeansOfType(ApiExceptionHandler.class)).hasSize("api".equals(role) ? 1 : 0);
 			assertThat(app.getBeansOfType(ChatBatchPersister.class)).isEmpty();
 			assertThat(app.getBeansOfType(ChatPersistWorker.class)).isEmpty();
+			assertThat(app.containsBean("chatStreamCleanupWorker")).isFalse();
 			assertThat(app.getBeansOfType(ChatPersistProgress.class)).isEmpty();
 			assertChatAcceptance(app, "chat".equals(role));
 			assertRoomQuery(app, true);
@@ -141,6 +142,7 @@ class RuntimeProfileTest {
 		assertThat(app.getBeansOfType(ApiExceptionHandler.class)).isEmpty();
 		assertThat(app.getBeansOfType(ChatBatchPersister.class)).hasSize(1);
 		assertThat(app.getBeansOfType(ChatPersistWorker.class)).hasSize(1);
+		assertThat(app.containsBean("chatStreamCleanupWorker")).isTrue();
 		assertThat(app.getBeansOfType(ChatPersistProgress.class)).hasSize(1);
 		assertChatAcceptance(app, false);
 		assertRoomQuery(app, false);
