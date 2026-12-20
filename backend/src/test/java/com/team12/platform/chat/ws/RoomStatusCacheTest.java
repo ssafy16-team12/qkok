@@ -8,6 +8,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicLong;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -48,5 +49,22 @@ class RoomStatusCacheTest {
 
 		assertThatThrownBy(() -> cache.status(7L)).isInstanceOf(QueryTimeoutException.class);
 		assertThat(cache.status(7L)).contains(RoomStatus.LIVE);
+	}
+
+	@Test
+	@DisplayName("LIVE는 1분 뒤 다시 조회해 종료를 알아챈다")
+	void rechecksLiveAfterOneMinute() {
+		var clock = new AtomicLong();
+		var cache = new RoomStatusCache(rooms, clock::get);
+		when(rooms.findStatus(7L)).thenReturn(Optional.of(RoomStatus.LIVE), Optional.of(RoomStatus.ENDED));
+
+		assertThat(cache.status(7L)).contains(RoomStatus.LIVE);
+		clock.addAndGet(RoomStatusCache.LIVE_RECHECK.toNanos() - 1);
+		assertThat(cache.status(7L)).contains(RoomStatus.LIVE);
+		clock.addAndGet(1);
+		assertThat(cache.status(7L)).contains(RoomStatus.ENDED);
+		clock.addAndGet(RoomStatusCache.LIVE_RECHECK.toNanos());
+		assertThat(cache.status(7L)).contains(RoomStatus.ENDED);
+		verify(rooms, times(2)).findStatus(7L);
 	}
 }
