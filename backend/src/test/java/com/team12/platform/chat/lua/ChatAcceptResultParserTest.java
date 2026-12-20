@@ -37,6 +37,15 @@ class ChatAcceptResultParserTest {
 		assertThat(result).isEqualTo(new ChatAcceptResult.Rejected(ChatRejectReason.EVENT_NOT_LIVE));
 	}
 
+	@Test
+	@DisplayName("RATE_LIMITED는 남은 초와 함께 거절이 되고, 0 이하면 1초로 안내한다")
+	void parsesRateLimitedWithRetryAfter() {
+		assertThat(ChatAcceptResultParser.parse(List.of("RATE_LIMITED", "3", "")))
+			.isEqualTo(new ChatAcceptResult.Rejected(ChatRejectReason.RATE_LIMITED, 3));
+		assertThat(ChatAcceptResultParser.parse(List.of("RATE_LIMITED", "-1", "")))
+			.isEqualTo(new ChatAcceptResult.Rejected(ChatRejectReason.RATE_LIMITED, 1));
+	}
+
 	@ParameterizedTest(name = "{0}")
 	@MethodSource("contractViolations")
 	@DisplayName("계약에 맞지 않는 결과는 IllegalStateException")
@@ -57,6 +66,8 @@ class ChatAcceptResultParserTest {
 			Arguments.of("원소 null", Arrays.asList("OK", null, micros)),
 			Arguments.of("Long 원소", List.of("OK", 3L, micros)),
 			Arguments.of("모르는 status", List.of("WAT", "", "")),
+			Arguments.of("RATE_LIMITED 남은 초가 숫자 아님", List.of("RATE_LIMITED", "x", "")),
+			Arguments.of("RATE_LIMITED 셋째 값 있음", List.of("RATE_LIMITED", "3", "x")),
 			// OK 값
 			Arguments.of("seq 0", List.of("OK", "0", micros)),
 			Arguments.of("seq 음수", List.of("OK", "-1", micros)),

@@ -32,7 +32,7 @@ class ChatAcceptanceServiceTest {
 	private static final String TEXT = "안녕하세요";
 	private static final String CLIENT_MSG_ID = "3f2b8c1e-9a4d-4e6f-8b7a-1c2d3e4f5a6b";
 	private static final List<String> KEYS = List.of(ChatKeys.seq(ROOM_ID), ChatKeys.chat(ROOM_ID),
-		ChatKeys.ended(ROOM_ID));
+		ChatKeys.ended(ROOM_ID), ChatKeys.rateLimit(ROOM_ID, USER_ID));
 
 	@Mock
 	private StringRedisTemplate redis;
@@ -44,7 +44,7 @@ class ChatAcceptanceServiceTest {
 
 	@BeforeEach
 	void setUp() {
-		service = new ChatAcceptanceService(redis, script);
+		service = new ChatAcceptanceService(redis, script, new ChatRateLimitSettings(null, null));
 	}
 
 	@Test
@@ -106,7 +106,7 @@ class ChatAcceptanceServiceTest {
 		for (String text : List.of(emojis, mixed, blank)) {
 			service.accept(ROOM_ID, USER_ID, NICKNAME, text, CLIENT_MSG_ID);
 
-			verify(redis).execute(script, KEYS, String.valueOf(USER_ID), NICKNAME, text, CLIENT_MSG_ID);
+			verify(redis).execute(script, KEYS, String.valueOf(USER_ID), NICKNAME, text, CLIENT_MSG_ID, "5", "5");
 		}
 
 	}
@@ -118,7 +118,7 @@ class ChatAcceptanceServiceTest {
 
 		service.accept(ROOM_ID, USER_ID, NICKNAME, TEXT, CLIENT_MSG_ID.toUpperCase());
 
-		verify(redis).execute(script, KEYS, String.valueOf(USER_ID), NICKNAME, TEXT, CLIENT_MSG_ID);
+		verify(redis).execute(script, KEYS, String.valueOf(USER_ID), NICKNAME, TEXT, CLIENT_MSG_ID, "5", "5");
 	}
 
 	@Test
@@ -130,7 +130,7 @@ class ChatAcceptanceServiceTest {
 
 		assertThat(result).isEqualTo(
 			new ChatAcceptResult.Accepted(3, Instant.parse("2025-12-10T07:00:00.123456Z")));
-		verify(redis).execute(script, KEYS, String.valueOf(USER_ID), NICKNAME, TEXT, CLIENT_MSG_ID);
+		verify(redis).execute(script, KEYS, String.valueOf(USER_ID), NICKNAME, TEXT, CLIENT_MSG_ID, "5", "5");
 	}
 
 	@Test
@@ -153,7 +153,8 @@ class ChatAcceptanceServiceTest {
 
 		assertThat(service.accept(ROOM_ID, USER_ID, NICKNAME, TEXT, CLIENT_MSG_ID)).isEqualTo(unavailable);
 		assertThat(service.accept(ROOM_ID, USER_ID, NICKNAME, TEXT, CLIENT_MSG_ID)).isEqualTo(unavailable);
-		verify(redis, times(2)).execute(script, KEYS, String.valueOf(USER_ID), NICKNAME, TEXT, CLIENT_MSG_ID);
+		verify(redis, times(2)).execute(script, KEYS, String.valueOf(USER_ID), NICKNAME, TEXT, CLIENT_MSG_ID, "5",
+			"5");
 	}
 
 	@Test
