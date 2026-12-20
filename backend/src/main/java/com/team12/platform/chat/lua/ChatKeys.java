@@ -14,6 +14,10 @@ public final class ChatKeys {
 		return "room:{%d}:chat".formatted(roomId);
 	}
 
+	public static String rateLimit(long roomId, long userId) {
+		return "room:{%d}:ratelimit:%d".formatted(roomId, userId);
+	}
+
 	public static String ended(long roomId) {
 		return "room:{%d}:ended".formatted(roomId);
 	}

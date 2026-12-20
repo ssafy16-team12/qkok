@@ -12,6 +12,7 @@ final class ChatAcceptResultParser {
 
 	private static final int RESULT_SIZE = 3;
 	private static final Pattern SEQ = Pattern.compile("[1-9][0-9]*");
+	private static final Pattern RETRY_AFTER = Pattern.compile("-?[0-9]{1,9}");
 	private static final Pattern EPOCH_MICROS = Pattern.compile("[0-9]{16}");
 	private static final long MICROS_PER_SECOND = 1_000_000L;
 	private static final long NANOS_PER_MICRO = 1_000L;
@@ -26,6 +27,7 @@ final class ChatAcceptResultParser {
 		return switch (status) {
 			case "OK" -> parseAccepted(raw, second, third);
 			case "ENDED" -> parseEnded(raw, second, third);
+			case "RATE_LIMITED" -> parseRateLimited(raw, second, third);
 			default -> throw violation(raw, null);
 		};
 	}
@@ -44,6 +46,15 @@ final class ChatAcceptResultParser {
 		Instant acceptedAt = Instant.ofEpochSecond(
 			micros / MICROS_PER_SECOND, micros % MICROS_PER_SECOND * NANOS_PER_MICRO);
 		return new ChatAcceptResult.Accepted(seq, acceptedAt);
+	}
+
+	private static ChatAcceptResult parseRateLimited(List<?> raw, String retryAfterText, String third) {
+		if (!third.isEmpty() || !RETRY_AFTER.matcher(retryAfterText).matches()) {
+			throw violation(raw, null);
+		}
+		// TTL이 막 끝나 0이나 -1(만료 없음, 정상 경로에서는 없음)이면 1초 뒤 재시도로 안내한다
+		int retryAfter = Math.max(1, Integer.parseInt(retryAfterText));
+		return new ChatAcceptResult.Rejected(ChatRejectReason.RATE_LIMITED, retryAfter);
 	}
 
 	private static ChatAcceptResult parseEnded(List<?> raw, String second, String third) {

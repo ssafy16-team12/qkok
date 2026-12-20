@@ -46,7 +46,7 @@ class ChatMessageControllerTest {
 		controller.send(7L, new ChatSendRequest(CLIENT_MSG_ID, "안녕"), USER, accessor("session-1"));
 
 		verify(messaging).convertAndSend("/queue/events-user" + "session-1",
-			new ChatReply("CHAT_ACCEPTED", CLIENT_MSG_ID, 3L, acceptedAt.toString(), null));
+			new ChatReply("CHAT_ACCEPTED", CLIENT_MSG_ID, 3L, acceptedAt.toString(), null, null));
 	}
 
 	@Test
@@ -57,7 +57,7 @@ class ChatMessageControllerTest {
 		controller.send(7L, new ChatSendRequest(CLIENT_MSG_ID, "안녕"), USER, accessor("session-1"));
 
 		verify(messaging).convertAndSend(eq("/queue/events-user" + "session-1"),
-			eq(new ChatReply("CHAT_REJECTED", CLIENT_MSG_ID, null, null, "EVENT_NOT_LIVE")));
+			eq(new ChatReply("CHAT_REJECTED", CLIENT_MSG_ID, null, null, "EVENT_NOT_LIVE", null)));
 		verify(acceptance, never()).accept(anyLong(), anyLong(), any(), any(), any());
 	}
 

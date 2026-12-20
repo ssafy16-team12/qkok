@@ -29,6 +29,8 @@ public class ChatAcceptanceService {
 	@SuppressWarnings("rawtypes")
 	private final RedisScript<List> acceptChatScript;
 
+	private final ChatRateLimitSettings rateLimit;
+
 	public ChatAcceptResult accept(long roomId, long userId, String nickname, String text, String clientMsgId) {
 		if (text == null || text.isEmpty() || text.indexOf(NUL) >= 0) {
 			return new ChatAcceptResult.Rejected(ChatRejectReason.INVALID_REQUEST);
@@ -40,11 +42,13 @@ public class ChatAcceptanceService {
 			return new ChatAcceptResult.Rejected(ChatRejectReason.INVALID_REQUEST);
 		}
 
-		List<String> keys = List.of(ChatKeys.seq(roomId), ChatKeys.chat(roomId), ChatKeys.ended(roomId));
+		List<String> keys = List.of(ChatKeys.seq(roomId), ChatKeys.chat(roomId), ChatKeys.ended(roomId),
+			ChatKeys.rateLimit(roomId, userId));
 		List<?> raw;
 		try {
 			raw = redis.execute(acceptChatScript, keys,
-				String.valueOf(userId), nickname, text, clientMsgId.toLowerCase(Locale.ROOT));
+				String.valueOf(userId), nickname, text, clientMsgId.toLowerCase(Locale.ROOT),
+				String.valueOf(rateLimit.max()), String.valueOf(rateLimit.window().toMillis()));
 		} catch (RedisConnectionFailureException | QueryTimeoutException e) {
 			return new ChatAcceptResult.Rejected(ChatRejectReason.TEMPORARILY_UNAVAILABLE);
 		}

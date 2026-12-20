@@ -6,10 +6,12 @@ import java.lang.reflect.Type;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.IntStream;
 
 import javax.sql.DataSource;
 
@@ -120,6 +122,10 @@ class ChatMessageIntegrationTest {
 	}
 
 	private JsonNode sendAndAwaitReply(long roomId, String clientMsgId) throws Exception {
+		return sendAndAwaitReplies(roomId, List.of(clientMsgId)).getFirst();
+	}
+
+	private List<JsonNode> sendAndAwaitReplies(long roomId, List<String> clientMsgIds) throws Exception {
 		long userId = userOf(roomId);
 		var client = new WebSocketStompClient(new StandardWebSocketClient());
 		var frames = new LinkedBlockingQueue<String>();
@@ -132,14 +138,26 @@ class ChatMessageIntegrationTest {
 			var headers = new StompHeaders();
 			headers.setDestination("/app/events/" + roomId + "/chat");
 			headers.setContentType(MimeTypeUtils.APPLICATION_JSON);
-			session.send(headers, JSON.writeValueAsBytes(new ChatSendRequest(clientMsgId, "안녕하세요")));
+			for (String clientMsgId : clientMsgIds) {
+				session.send(headers, JSON.writeValueAsBytes(new ChatSendRequest(clientMsgId, "안녕하세요")));
+			}
 
-			String reply;
-			do {
-				reply = frames.poll(5, TimeUnit.SECONDS);
+			var replies = new ArrayList<JsonNode>();
+			while (replies.size() < clientMsgIds.size()) {
+				String reply = frames.poll(5, TimeUnit.SECONDS);
 				assertThat(reply).as("접수 응답").isNotNull();
-			} while (PING.equals(reply));
-			return JSON.readTree(reply);
+				if (PING.equals(reply)) {
+					continue;
+				}
+				// 같은 개인 큐로 오는 ROOM_JOINED 같은 다른 이벤트는 세지 않는다
+				JsonNode event = JSON.readTree(reply);
+				String type = event.get("type").asString();
+				if (("CHAT_ACCEPTED".equals(type) || "CHAT_REJECTED".equals(type))
+					&& clientMsgIds.contains(event.get("clientMsgId").asString())) {
+					replies.add(event);
+				}
+			}
+			return replies;
 		} finally {
 			client.stop();
 		}
@@ -159,6 +177,23 @@ class ChatMessageIntegrationTest {
 		throw new AssertionError("개인 주소 구독이 5초 안에 등록되지 않았다");
 	}
 
+	@Test
+	@DisplayName("5초 안에 6건을 보내면 5건만 접수되고 1건은 RATE_LIMITED와 남은 초로 거절된다")
+	void rateLimitsSixthChatInWindow() throws Exception {
+		long roomId = roomWithParticipant("LIVE", "chat-rate", "MSG00003");
+		var clientMsgIds = IntStream.range(0, 6).mapToObj(i -> UUID.randomUUID().toString()).toList();
+
+		// 같은 연결의 SEND도 서버에서 병렬로 처리되므로 어느 것이 거절될지는 정하지 않는다
+		var replies = sendAndAwaitReplies(roomId, clientMsgIds);
+
+		assertThat(replies).filteredOn(reply -> "CHAT_ACCEPTED".equals(reply.get("type").asString())).hasSize(5);
+		var limited = replies.stream().filter(reply -> "CHAT_REJECTED".equals(reply.get("type").asString()))
+			.toList();
+		assertThat(limited).hasSize(1);
+		assertThat(limited.getFirst().get("reason").asString()).isEqualTo("RATE_LIMITED");
+		assertThat(limited.getFirst().get("retryAfterSeconds").asInt()).isBetween(1, 5);
+	}
+
 	private long roomWithParticipant(String status, String subject, String joinCode) {
 		long hostId = insertUser(subject + "-host", subject + "호스트");
 		long userId = insertUser(subject + "-user", subject + "참여자");
@@ -169,7 +204,8 @@ class ChatMessageIntegrationTest {
 			""", Long.class, hostId, joinCode, status);
 		database.update("INSERT INTO chat_room_participants (chat_room_id, user_id) VALUES (?, ?)", roomId, userId);
 		// 스키마는 매번 새로 만들어 방 id가 다시 1부터 시작하지만 Redis는 이전 실행의 키가 남아 있다
-		redis.delete(List.of(ChatKeys.seq(roomId), ChatKeys.chat(roomId), ChatKeys.ended(roomId)));
+		redis.delete(List.of(ChatKeys.seq(roomId), ChatKeys.chat(roomId), ChatKeys.ended(roomId),
+			ChatKeys.rateLimit(roomId, userId)));
 		return roomId;
 	}
 

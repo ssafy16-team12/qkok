@@ -2,6 +2,7 @@ package com.team12.platform.chat.lua;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
@@ -34,6 +35,8 @@ class AcceptChatScriptTest {
 	private static final long ROOM_ID = 9_000_000_001L;
 	private static final TestJwt JWT = TestJwt.create();
 	private static final long USER_ID = 42L;
+	private static final int RATE_MAX = 5;
+	private static final int RATE_WINDOW_SECONDS = 5;
 	private static final String NICKNAME = "철수";
 	private static final String TEXT = "안녕하세요";
 
@@ -53,6 +56,35 @@ class AcceptChatScriptTest {
 	@BeforeEach
 	void deleteRoomKeys() {
 		redis.delete(List.of(ChatKeys.seq(ROOM_ID), ChatKeys.chat(ROOM_ID), ChatKeys.ended(ROOM_ID)));
+		redis.delete(redis.keys("room:{" + ROOM_ID + "}:ratelimit:*"));
+	}
+
+	@Test
+	@DisplayName("같은 사용자가 창 안에서 한도를 넘으면 남은 초와 함께 RATE_LIMITED이고 순번은 늘지 않는다")
+	void rateLimitsSenderWithinWindow() {
+		for (int i = 1; i <= RATE_MAX; i++) {
+			assertThat(accept(ROOM_ID, USER_ID, "msg-" + i).get(0)).isEqualTo("OK");
+		}
+
+		List<Object> limited = accept(ROOM_ID, USER_ID, "msg-over");
+
+		assertThat(limited.get(0)).isEqualTo("RATE_LIMITED");
+		assertThat(Integer.parseInt((String)limited.get(1))).isBetween(1, RATE_WINDOW_SECONDS);
+		assertThat(limited.get(2)).isEqualTo("");
+		assertThat(redis.opsForValue().get(ChatKeys.seq(ROOM_ID))).isEqualTo(String.valueOf(RATE_MAX));
+		assertThat(redis.opsForStream().size(ChatKeys.chat(ROOM_ID))).isEqualTo(RATE_MAX);
+		assertThat(accept(ROOM_ID, USER_ID + 1, "other-user").get(0)).isEqualTo("OK");
+	}
+
+	@Test
+	@DisplayName("남은 시간은 밀리초를 올림한 초로 안내해 안내한 시각보다 일찍 끝나지 않는다")
+	void roundsRetryAfterUp() {
+		for (int i = 0; i <= RATE_MAX; i++) {
+			accept(ROOM_ID, USER_ID, "msg-" + i);
+		}
+		redis.expire(ChatKeys.rateLimit(ROOM_ID, USER_ID), Duration.ofMillis(2_211));
+
+		assertThat(accept(ROOM_ID, USER_ID, "msg-late").get(1)).isEqualTo("3");
 	}
 
 	@Test
@@ -143,7 +175,9 @@ class AcceptChatScriptTest {
 
 	@SuppressWarnings("unchecked")
 	private List<Object> accept(long roomId, long userId, String clientMsgId) {
-		List<String> keys = List.of(ChatKeys.seq(roomId), ChatKeys.chat(roomId), ChatKeys.ended(roomId));
-		return redis.execute(acceptChatScript, keys, String.valueOf(userId), NICKNAME, TEXT, clientMsgId);
+		List<String> keys = List.of(ChatKeys.seq(roomId), ChatKeys.chat(roomId), ChatKeys.ended(roomId),
+			ChatKeys.rateLimit(roomId, userId));
+		return redis.execute(acceptChatScript, keys, String.valueOf(userId), NICKNAME, TEXT, clientMsgId,
+			String.valueOf(RATE_MAX), String.valueOf(RATE_WINDOW_SECONDS * 1000));
 	}
 }
