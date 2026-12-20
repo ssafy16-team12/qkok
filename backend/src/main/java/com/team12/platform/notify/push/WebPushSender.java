@@ -32,15 +32,21 @@ class WebPushSender {
 	private final ECPrivateKey privateKey;
 	private final byte[] publicKey;
 	private final String subject;
+	private final PushSettings settings;
 
 	WebPushSender(PushSettings settings) throws GeneralSecurityException {
 		// 키가 없으면 PushWorker가 발송을 건너뛴다(로컬 Worker에 push 역할이 기본으로 들어 있어 시작은 막지 않음)
 		this.publicKey = settings.configured() ? settings.publicKeyBytes() : null;
 		this.privateKey = settings.configured() ? WebPushCrypto.privateKey(settings.privateKeyBytes()) : null;
 		this.subject = settings.subject();
+		this.settings = settings;
 	}
 
 	CompletableFuture<Integer> send(PushSubscription subscription, byte[] message) {
+		if (!settings.allowsEndpoint(subscription.endpoint())) {
+			// 허용하지 않은 주소로는 보내지 않고 구독을 지운다
+			return CompletableFuture.completedFuture(GONE);
+		}
 		try {
 			URI endpoint = URI.create(subscription.endpoint());
 			byte[] body = WebPushCrypto.encrypt(message, decode(subscription.p256dh()), decode(subscription.auth()));

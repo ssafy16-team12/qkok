@@ -7,8 +7,6 @@ import java.util.concurrent.CompletableFuture;
 
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Profile;
-import org.springframework.scheduling.annotation.EnableScheduling;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 import com.team12.platform.notify.push.PushNotificationRepository.ClaimedNotification;
@@ -21,10 +19,12 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * 커밋된 알림을 선점해 사용자의 모든 구독에 Web Push로 보낸다(SPEC 16.9). 하나라도 수락되면 SENT,
  * 구독이 없거나 모두 404/410이면 SKIPPED, 그 밖의 실패만 남으면 나중에 다시 보낸다.
+ *
+ * <p>발송을 기다리는 동안(최대 10초) 같은 Worker의 다른 스케줄 작업이 밀리지 않도록 전용 스레드에서 돈다
+ * ({@link PushWorkerConfiguration}).
  */
 @Slf4j
 @Component
-@EnableScheduling
 @Profile("push")
 @EnableConfigurationProperties(PushSettings.class)
 class PushWorker {
@@ -47,7 +47,6 @@ class PushWorker {
 		}
 	}
 
-	@Scheduled(fixedDelayString = "${qkok.push.poll-interval:500ms}")
 	void sendDue() {
 		if (!enabled) {
 			return;

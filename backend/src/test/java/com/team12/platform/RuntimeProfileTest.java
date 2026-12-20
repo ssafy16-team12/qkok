@@ -147,6 +147,7 @@ class RuntimeProfileTest {
 		assertThat(app.containsBean("chatSessionRegistry")).isFalse();
 		assertThat(app.containsBean("chatSessionExpiryExecutor")).isFalse();
 		assertThat(app.containsBean("pushWorker")).isTrue();
+		assertThat(app.containsBean("pushWorkerExecutor")).isTrue();
 		assertThat(app.containsBean("pushController")).isFalse();
 		assertThat(app.containsBean("myQuestionRepository")).isFalse();
 		assertThat(app.containsBean("myQuestionService")).isFalse();

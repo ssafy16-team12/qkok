@@ -9,6 +9,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
 import java.time.Instant;
+import java.util.List;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -25,28 +26,38 @@ class PushControllerTest {
 		+ "SRpkNtoIAiw4";
 	private static final String AUTH = "BTBZMqHH6r4Tts7J_aSIgg";
 
+	private static final String FCM = "fcm.googleapis.com";
+	private static final PushSettings SETTINGS = new PushSettings("pub", "priv", "mailto:a@b.c", List.of(FCM), null);
+
 	private final PushSubscriptionRepository subscriptions = mock(PushSubscriptionRepository.class);
 
 	@Test
 	@DisplayName("올바른 구독은 로그인 사용자로 저장한다")
 	void savesSubscription() {
-		var controller = new PushController(new PushSettings("pub", "priv", "mailto:a@b.c"), subscriptions);
+		var controller = new PushController(SETTINGS, subscriptions);
 
-		controller.subscribe(USER, request("https://push.example/abc", P256DH, AUTH));
+		controller.subscribe(USER, request("https://fcm.googleapis.com/fcm/send/abc", P256DH, AUTH));
 
-		verify(subscriptions).upsert(42L, "https://push.example/abc", P256DH, AUTH);
+		verify(subscriptions).upsert(42L, "https://fcm.googleapis.com/fcm/send/abc", P256DH, AUTH);
 	}
 
 	@Test
-	@DisplayName("https가 아니거나 키 길이가 틀린 구독은 400으로 거절한다")
+	@DisplayName("허용한 푸시 서비스의 https 주소가 아니거나 키 길이가 틀린 구독은 400으로 거절한다")
 	void rejectsInvalidSubscription() {
-		var controller = new PushController(new PushSettings("pub", "priv", "mailto:a@b.c"), subscriptions);
+		var controller = new PushController(SETTINGS, subscriptions);
 
-		assertThatThrownBy(() -> controller.subscribe(USER, request("http://push.example/abc", P256DH, AUTH)))
+		assertThatThrownBy(
+			() -> controller.subscribe(USER, request("http://fcm.googleapis.com/fcm/send/abc", P256DH, AUTH)))
 			.isInstanceOf(ApiException.class);
-		assertThatThrownBy(() -> controller.subscribe(USER, request("https://push.example/abc", AUTH, AUTH)))
+		assertThatThrownBy(() -> controller.subscribe(USER, request("https://10.0.0.1/internal", P256DH, AUTH)))
 			.isInstanceOf(ApiException.class);
-		assertThatThrownBy(() -> controller.subscribe(USER, request("https://push.example/abc", P256DH, "!!")))
+		assertThatThrownBy(() -> controller.subscribe(USER, request("https://evil.example/push", P256DH, AUTH)))
+			.isInstanceOf(ApiException.class);
+		assertThatThrownBy(
+			() -> controller.subscribe(USER, request("https://fcm.googleapis.com/fcm/send/abc", AUTH, AUTH)))
+			.isInstanceOf(ApiException.class);
+		assertThatThrownBy(
+			() -> controller.subscribe(USER, request("https://fcm.googleapis.com/fcm/send/abc", P256DH, "!!")))
 			.isInstanceOf(ApiException.class);
 		verify(subscriptions, never()).upsert(anyLong(), anyString(), anyString(), anyString());
 	}
@@ -54,8 +65,8 @@ class PushControllerTest {
 	@Test
 	@DisplayName("VAPID 키가 설정되지 않았으면 공개키 요청은 503이다")
 	void vapidKeyUnavailableWithoutSettings() {
-		var configured = new PushController(new PushSettings("pub", "priv", "mailto:a@b.c"), subscriptions);
-		var missing = new PushController(new PushSettings("", "", "mailto:a@b.c"), subscriptions);
+		var configured = new PushController(SETTINGS, subscriptions);
+		var missing = new PushController(new PushSettings("", "", "mailto:a@b.c", List.of(FCM), null), subscriptions);
 
 		assertThat(configured.vapidPublicKey().publicKey()).isEqualTo("pub");
 		assertThatThrownBy(missing::vapidPublicKey).isInstanceOfSatisfying(ApiException.class,

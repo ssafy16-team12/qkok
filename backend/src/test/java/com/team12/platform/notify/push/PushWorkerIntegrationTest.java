@@ -29,6 +29,7 @@ import com.team12.platform.notify.repository.PushSubscriptionRepository;
 @EnabledIfEnvironmentVariable(named = "TEAM12_RUN_INFRA_TESTS", matches = "true")
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE, properties = {
 	"qkok.push.poll-interval=1h",
+	"qkok.push.allowed-endpoint-hosts=127.0.0.1",
 	// RFC 8291 예시 키를 테스트용 VAPID 키로 쓴다
 	"qkok.push.vapid-public-key=BP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIg"
 		+ "Dll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A8",
@@ -100,6 +101,23 @@ class PushWorkerIntegrationTest {
 		assertThat(pushStatus(notification)).isEqualTo("SKIPPED");
 		assertThat(database.queryForObject("SELECT count(*) FROM push_subscriptions WHERE endpoint = ?",
 			Integer.class, endpoint(path))).isZero();
+	}
+
+	@Test
+	@DisplayName("허용하지 않은 주소의 구독으로는 보내지 않고 지운 뒤 SKIPPED로 끝낸다")
+	void neverSendsToUnlistedEndpoint() {
+		long notification = pendingNotificationFor("/ok/" + UUID.randomUUID());
+		long userId = database.queryForObject("SELECT user_id FROM notifications WHERE id = ?", Long.class,
+			notification);
+		database.update("UPDATE push_subscriptions SET endpoint = ? WHERE user_id = ?",
+			"http://localhost:" + server.getAddress().getPort() + "/ok/internal", userId);
+
+		sendUntilClaimed(notification);
+
+		assertThat(pushStatus(notification)).isEqualTo("SKIPPED");
+		assertThat(RECEIVED).doesNotContainKey("/ok/internal");
+		assertThat(database.queryForObject("SELECT count(*) FROM push_subscriptions WHERE user_id = ?",
+			Integer.class, userId)).isZero();
 	}
 
 	@Test

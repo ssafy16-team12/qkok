@@ -55,8 +55,8 @@ class PushController {
 		subscriptions.upsert(principal.userId(), request.endpoint(), request.keys().p256dh(), request.keys().auth());
 	}
 
-	private static boolean validEndpoint(String endpoint) {
-		return endpoint != null && endpoint.startsWith("https://") && endpoint.length() <= MAX_ENDPOINT_LENGTH;
+	private boolean validEndpoint(String endpoint) {
+		return endpoint != null && endpoint.length() <= MAX_ENDPOINT_LENGTH && settings.allowsEndpoint(endpoint);
 	}
 
 	private static int decodedLength(String base64url) {

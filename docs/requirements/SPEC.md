@@ -1608,7 +1608,7 @@ UPDATE notifications
 ```
 - 개인 WebSocket 수신 확인과 3초 fallback은 제거했다. `SENT`는 푸시 서비스 수락 결과이며 기기의 실제 표시와 구분한다. 구독이 없어 `SKIPPED`여도 알림 행을 내역에 남긴다.
 - 푸시 본문: `{title, body, url, tag: notificationId}`. 쿠폰 정보·개인정보 없음.
-- **[구현, NOTI-09]** 한 알림의 구독 중 하나라도 2xx면 `SENT`, 구독이 없거나 모두 404/410(구독 삭제)이면 `SKIPPED`, 그 밖의 실패(5xx, 429, 시간 초과)가 남으면 재시도한다. 암호화(RFC 8291 aes128gcm)와 VAPID 서명(ES256)은 JDK 기본 암호 기능으로 구현하고 RFC 8291 예시 값으로 검증한다. VAPID 키(`VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`)가 없으면 Worker는 시작하되 발송하지 않고 경고를 남긴다. 링크는 답변 시작 `/events/{eventId}`, 당첨과 기프티콘 `/me/wins`.
+- **[구현, NOTI-09]** 한 알림의 구독 중 하나라도 2xx면 `SENT`, 구독이 없거나 모두 404/410(구독 삭제)이면 `SKIPPED`, 그 밖의 실패(5xx, 429, 시간 초과)가 남으면 재시도한다. 암호화(RFC 8291 aes128gcm)와 VAPID 서명(ES256)은 JDK 기본 암호 기능으로 구현하고 RFC 8291 예시 값으로 검증한다. VAPID 키(`VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`)가 없으면 Worker는 시작하되 발송하지 않고 경고를 남긴다. 링크는 답변 시작 `/events/{eventId}`, 당첨과 기프티콘 `/me/wins`. 구독 `endpoint`는 허용한 푸시 서비스 호스트(`qkok.push.allowed-endpoint-hosts`: FCM, Mozilla, Apple, `*.notify.windows.com`)의 https 기본 포트 주소만 등록하고, 발송 직전에도 다시 확인해 허용 밖이면 보내지 않고 구독을 지운다(SSRF 방지). 발송 대기는 전용 스레드(`push-worker`)에서 돌아 같은 Worker의 다른 스케줄 작업을 막지 않는다.
 - **전달 보장은 "최소 한 번"**이다. 발송기가 보내고 완료를 기록하기 전에 죽으면 다시 보낼 수 있다. 같은 알림은 서비스 워커의 `tag = notificationId`와 클라이언트의 알림 ID 중복 제거로 한 번만 보인다.
 
 ### 16.10 전체 채팅 전파 (Batch Broadcasting)
