@@ -105,6 +105,7 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 			case 400 -> new ApiErrorResponse("BAD_REQUEST", "요청을 확인해 주세요.");
 			case 404 -> new ApiErrorResponse("NOT_FOUND", "요청한 대상을 찾을 수 없습니다.");
 			case 405 -> new ApiErrorResponse("METHOD_NOT_ALLOWED", "지원하지 않는 요청 방식입니다.");
+			case 413 -> new ApiErrorResponse("FILE_TOO_LARGE", "업로드할 수 있는 파일 크기를 넘었습니다.");
 			case 415 -> new ApiErrorResponse("UNSUPPORTED_MEDIA_TYPE", "지원하지 않는 요청 데이터 형식입니다.");
 			default -> new ApiErrorResponse("HTTP_ERROR", "요청을 처리할 수 없습니다.");
 		};

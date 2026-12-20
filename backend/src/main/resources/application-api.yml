@@ -1,12 +1,8 @@
 spring:
   flyway:
     enabled: ${FLYWAY_ENABLED:false}
-qkok:
-  coupon-storage:
-    enabled: ${COUPON_STORAGE_ENABLED:false}
-    bucket: ${S3_BUCKET:}
-    region: ${AWS_REGION:ap-northeast-2}
-    endpoint: ${S3_ENDPOINT:}
-    access-key: ${S3_ACCESS_KEY:}
-    secret-key: ${S3_SECRET_KEY:}
-    create-bucket: ${S3_CREATE_BUCKET:false}
+  servlet:
+    multipart:
+      # 쿠폰 이미지는 장당 5MB, 한 요청에 최대 20장(SPEC 8.2 [가정]). 초과하면 413 FILE_TOO_LARGE.
+      max-file-size: 5MB
+      max-request-size: 101MB

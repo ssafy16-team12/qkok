@@ -85,7 +85,7 @@ REST 인증 실패에는 `401 UNAUTHENTICATED`를, 신원이 확인된 뒤 역�
 
 로그인한 브라우저는 GET /api/csrf를 호출해 headerName과 token을 받습니다. 서버는 같은 값을 __Host-qkok-csrf 쿠키에 기록합니다. 쿠키 속성은 Secure, HttpOnly, SameSite=Lax, Path=/이며 Domain은 지정하지 않습니다. 화면은 응답 본문의 token을 X-XSRF-TOKEN 헤더로 제출합니다.
 
-REST는 로그인 쿠키를 먼저 검증한 뒤 변경 요청에 CSRF 쿠키와 헤더를 비교합니다. 인증이 실패하면 401 UNAUTHENTICATED를, CSRF 값이 없거나 일치하지 않으면 403 FORBIDDEN을 반환합니다. 로그아웃과 행사 생성·입장·시작(`POST /api/logout`, `POST /api/events`, `POST /api/events/{id}/join`, `POST /api/events/{id}/start`)에 적용합니다. 행사 상세 조회(`GET`·`HEAD /api/events/{id}`)에는 로그인 쿠키가 필요하고 참여 코드 조회(`GET /api/events/by-code/{joinCode}`)는 공개합니다. 입장 이력과 호스트 권한은 인증된 사용자 번호로 행사 서비스에서 확인합니다.
+REST는 로그인 쿠키를 먼저 검증한 뒤 변경 요청에 CSRF 쿠키와 헤더를 비교합니다. 인증이 실패하면 401 UNAUTHENTICATED를, CSRF 값이 없거나 일치하지 않으면 403 FORBIDDEN을 반환합니다. 로그아웃과 행사 생성·입장·시작·종료(`POST /api/logout`, `POST /api/events`, `POST /api/events/{id}/join`, `POST /api/events/{id}/start`, `POST /api/events/{id}/end`)에 적용합니다. 행사 상세 조회(`GET`·`HEAD /api/events/{id}`)에는 로그인 쿠키가 필요하고 참여 코드 조회(`GET /api/events/by-code/{joinCode}`)는 공개합니다. 입장 이력과 호스트 권한은 인증된 사용자 번호로 행사 서비스에서 확인합니다. 쿠폰 API(GIFT-46)는 등록·삭제·수령 확인(`POST /api/giveaways/{id}/coupons`, `DELETE /api/coupons/{id}`, `POST /api/me/wins/{winnerId}/claim`)에 CSRF를 적용하고, 재고·내 당첨·쿠폰 원본 조회(`GET`·`HEAD /api/giveaways/{id}/coupons`, `/api/me/wins`, `/api/me/wins/{winnerId}/coupon`)에는 로그인 쿠키만 요구합니다. 호스트·당첨자 본인 여부는 인증된 사용자 번호로 쿠폰 서비스에서 확인합니다.
 
 Chat 연동에서는 허용된 Origin과 JWT를 확인하는 업그레이드에서 CSRF 쿠키 값도 서버 세션에 기록합니다. STOMP CONNECT에서 X-XSRF-TOKEN 헤더 하나를 제출하고, 업그레이드에서 기록한 값과 일치해야 CONNECT를 승인합니다. 실제 Chat 진입점 연동에는 CHAT-69의 WebSocket 구성이 선행합니다.
 
@@ -100,7 +100,7 @@ Chat 연동에서는 허용된 Origin과 JWT를 확인하는 업그레이드에�
 - **종료 확인 후 쿠키를 지웁니다.** API는 열린 연결이 없으면 즉시, 남아 있다면 50ms마다 최대 2초간 확인합니다. 모두 종료되면 로그인·CSRF 쿠키를 같은 경로에서 `Max-Age=0`으로 삭제하고 `204 No Content`와 `Cache-Control: no-store`를 반환합니다.
 - **실패 시 같은 요청을 다시 보냅니다.** Redis 오류나 종료 확인 시간 초과는 `503 LOGOUT_UNAVAILABLE`입니다. 폐기 기록을 되돌리거나 쿠키를 지우지 않습니다. JWT 확인은 매 요청에 수행하므로 이를 새 로그인으로 간주해 CSRF 쿠키를 초기화하지 않습니다. 화면은 기존 CSRF 값을 유지하고 잠시 뒤 같은 헤더로 `POST /api/logout`만 다시 요청합니다. 폐기 뒤에는 `GET /api/csrf`도 401입니다. 재시도도 서명·수명과 CSRF를 확인하며, 만료 시 다시 로그인합니다.
 
-[ADR 0004](../adr/0004-jwt-logout.md)에 연결 등록과 폐기의 경합, Chat 강제 종료 시 남는 연결 ID, Redis 내구성 전제를 기록합니다.
+[ADR 0006](../adr/0006-jwt-logout.md)에 연결 등록과 폐기의 경합, Chat 강제 종료 시 남는 연결 ID, Redis 내구성 전제를 기록합니다.
 
 `HttpOnly`, HTTPS/WSS, 로그에서의 민감정보 제외로 JWT가 노출될 가능성을 줄일 수 있습니다. 복사된 JWT는 서명이 그대로 유효하므로, 소지자가 사용하면 폐기 또는 만료 전까지 정상 요청으로 처리될 수 있습니다. 수명을 줄이면 이 시간이 짧아지고 정상 사용자도 더 자주 재로그인해야 합니다. 로그아웃 폐기는 **해당 JWT를 폐기한 시점부터** 복사본의 재사용을 차단합니다. 별도 로그인에 발급된 JWT까지 종료하는 전체 기기 로그아웃과 이상 징후에 따른 대응은 별도 정책입니다.
 

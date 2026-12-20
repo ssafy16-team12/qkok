@@ -61,6 +61,9 @@ class GoogleLoginConfiguration {
 	private static final String UNVERIFIED_PATH = "/api/events/{id}/questions/unverified";
 	private static final String UNGROUPED_PATH = "/api/events/{id}/questions/ungrouped";
 	private static final String QUESTION_GROUPS_PATH = "/api/events/{id}/question-groups";
+	private static final String COUPONS_PATH = "/api/giveaways/{id}/coupons";
+	private static final String MY_WINS_PATH = "/api/me/wins";
+	private static final String MY_WIN_COUPON_PATH = "/api/me/wins/{winnerId}/coupon";
 	private static final PathPatternRequestMatcher.Builder ROUTES = PathPatternRequestMatcher.withDefaults();
 
 	@Bean
@@ -119,13 +122,25 @@ class GoogleLoginConfiguration {
 				ROUTES.matcher(HttpMethod.HEAD, "/api/events/{id}"),
 				ROUTES.matcher(HttpMethod.POST, "/api/events/{id}/join"),
 				ROUTES.matcher(HttpMethod.POST, "/api/events/{id}/start"),
+				ROUTES.matcher(HttpMethod.POST, "/api/events/{id}/end"),
 				ROUTES.matcher(HttpMethod.POST, "/api/events"),
+				ROUTES.matcher(HttpMethod.POST, "/api/question-groups/{id}/answer-start"),
+				ROUTES.matcher(HttpMethod.POST, "/api/question-groups/{id}/answer-end"),
 				ROUTES.matcher(HttpMethod.GET, UNVERIFIED_PATH),
 				ROUTES.matcher(HttpMethod.HEAD, UNVERIFIED_PATH),
 				ROUTES.matcher(HttpMethod.GET, UNGROUPED_PATH),
 				ROUTES.matcher(HttpMethod.HEAD, UNGROUPED_PATH),
 				ROUTES.matcher(HttpMethod.GET, QUESTION_GROUPS_PATH),
-				ROUTES.matcher(HttpMethod.HEAD, QUESTION_GROUPS_PATH)))
+				ROUTES.matcher(HttpMethod.HEAD, QUESTION_GROUPS_PATH),
+				ROUTES.matcher(HttpMethod.POST, COUPONS_PATH),
+				ROUTES.matcher(HttpMethod.GET, COUPONS_PATH),
+				ROUTES.matcher(HttpMethod.HEAD, COUPONS_PATH),
+				ROUTES.matcher(HttpMethod.DELETE, "/api/coupons/{id}"),
+				ROUTES.matcher(HttpMethod.GET, MY_WINS_PATH),
+				ROUTES.matcher(HttpMethod.HEAD, MY_WINS_PATH),
+				ROUTES.matcher(HttpMethod.GET, MY_WIN_COUPON_PATH),
+				ROUTES.matcher(HttpMethod.HEAD, MY_WIN_COUPON_PATH),
+				ROUTES.matcher(HttpMethod.POST, "/api/me/wins/{winnerId}/claim")))
 			.authorizeHttpRequests(routes -> routes.anyRequest().authenticated())
 			.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 			.requestCache(AbstractHttpConfigurer::disable)
