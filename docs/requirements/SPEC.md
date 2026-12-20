@@ -88,6 +88,7 @@
 
 ### 3.2 기프티콘 관리 규칙
 - [MVP] 호스트는 경품별로 이미지와 직접 입력 코드를 등록한다. 동일 코드는 두 번 등록되지 않는다. 경품 화면에서 수량·만료·배정 상태를 확인한다. 가용 재고는 해당 경품의 유효한 미배정 쿠폰이며, 만료가 지정된 경우 배정 시점에 만료되지 않아야 한다.
+- [MVP] 경품 도메인은 호스트의 쿠폰 재고 조회와 행사 입장·재조회에 같은 가용 재고 기준을 적용한다. 조회문 실행 시작 시각을 기준으로 `AVAILABLE` 상태이고 만료일이 없거나 만료 시각이 아직 지나지 않은 쿠폰만 센다. 실제 배정 시에는 배정 시각을 기준으로 다시 확인한다.
 - [MVP] 배정 전 AVAILABLE 쿠폰의 삭제와 S3 정리를 지원한다. 단 진행 중 선착순의 쿠폰 추가·삭제는 배정 여부와 관계없이 거절한다. 배정 완료 쿠폰의 수정·삭제는 허용하지 않는다.
 - [MVP] 가용 쿠폰 한 장과 함께만 당첨을 커밋한다. 쿠폰이 없으면 당첨 행과 당첨·지급 알림을 남기지 않는다. 배정된 쿠폰 원본을 본인에게 제공하고 수령을 확인할 수 있다.
 - [추후 구현] 배정 전 이미지 교체·만료일 수정, 썸네일, 지급 대기, 재고 추가의 순위순 배정과 재시도, 호스트 수동 지급, 호스트 VOID·대체 배정, 사용 불가 신고. 수동 지급 권한·대기 순서, 사유 기록 및 신고 처리 방식은 [미정]. 보관 정책에 따른 미배정 쿠폰의 VOID는 18장의 MVP 운영 처리다.
@@ -794,11 +795,11 @@ CREATE INDEX idx_notifications_event ON notifications (event_id);
 | --- | --- | --- | --- |
 | POST /api/events | 로그인 | `{title}` | `201 Created`, `{id, joinCode}`; `joinUrl`은 [추후 구현 ROOM-09]. `SCHEDULED` 상태의 행사와 호스트의 입장 기록을 같은 PostgreSQL 트랜잭션에서 생성한다. Redis 분류 그룹의 초기화 책임과 실행 시점은 QA-12와 연동해 확정한다. [ROOM-01 상세 설계](../design/room-01-event-creation.md) |
 | GET /api/events/by-code/{joinCode} | 누구나 | — | `{id, title, status}` (입장 화면용) |
-| GET /api/events/{id} | 기존 참여자 | — | `200 OK`, `{id, title, status, myRole}`. `ENDED` 행사도 입장 기록이 있는 사용자만 이 경로에서 조회할 수 있다. 미입장 사용자는 `403 NOT_JOINED`. 활성 경품 응답은 ROOM-06 후속 연동에서 추가한다. |
+| GET /api/events/{id} | 기존 참여자 | — | `200 OK`, `{id, title, status, myRole, activeGiveaways}`. `ENDED` 행사도 입장 기록이 있는 사용자만 이 경로에서 조회할 수 있다. 미입장 사용자는 `403 NOT_JOINED`. 활성 경품은 입장 응답과 같은 기준으로 복원한다. |
 | **[추후 구현 ROOM-07]** PATCH /api/events/{id} | 호스트 | `{title}` | |
 | POST /api/events/{id}/start | 호스트 | — | `200 OK`, `{id, status, startedAt}`. `SCHEDULED`에서 `LIVE`로 바꿀 때만 서버의 시작 시각을 기록한다. 이미 `LIVE`이면 기존 시작 시각을 반환하고 `ENDED`이면 `409 INVALID_STATE`를 반환한다. |
 | POST /api/events/{id}/end | 호스트 | 본문 없음 | `200 OK`, `{id, status: "ENDED", endedAt}`. 채팅 접수를 차단하고 종료 경계·시각, 진행 중인 답변 자동 완료와 준비·진행 경품 취소를 함께 확정한다. 종료 재요청에는 최초 결과를 반환한다. 상세 규칙은 16.11을 따른다. |
-| POST /api/events/{id}/join | 로그인 | — | `200 OK`, `{id, title, status, myRole}`. `SCHEDULED`·`LIVE` 행사에 입장한다. 반복 요청은 최초 입장 시각을 유지한다. `ENDED` 행사는 입장 기록에 관계없이 `409 INVALID_STATE`를 반환한다. |
+| POST /api/events/{id}/join | 로그인 | — | `200 OK`, `{id, title, status, myRole, activeGiveaways}`. `SCHEDULED`·`LIVE` 행사에 입장한다. 반복 요청은 최초 입장 시각을 유지한다. 두 응답의 `activeGiveaways`는 LIVE 행사에서만 같은 행사의 SCHEDULED·OPEN 경품을 ID순으로 제공하며 없으면 빈 배열이다. 항목은 `{id, type, prizeName, capacity, effectiveCapacity, winnerCount, status, opensAt}`이다. 열린 선착순의 effectiveCapacity는 설정 정원과 (당첨 수 + 만료되지 않은 AVAILABLE 쿠폰 수) 중 작은 값이며 나머지는 설정 정원이다. 공개 코드 조회에는 포함하지 않는다. `ENDED` 행사는 입장 기록에 관계없이 `409 INVALID_STATE`를 반환한다. |
 | **[추후 구현 CHAT-04·CHAT-14]** GET /api/events/{id}/messages | 해당 행사 호스트·참여자 | 과거로: `?before={seq}&limit=50` / 앞으로: `?afterSeq={seq}&limit=100` | 둘 다 `seq` 오름차순 `{items:[{seq, userId, nickname, text, acceptedAt}], nextBefore, nextAfter}`. 아무 커서도 없으면 최신 50건. 재접속 때 `afterSeq`로 끝까지 이어 받는다 |
 
 **질문 (호스트 화면)**

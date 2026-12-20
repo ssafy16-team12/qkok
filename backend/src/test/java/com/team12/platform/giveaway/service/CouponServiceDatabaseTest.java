@@ -49,6 +49,9 @@ class CouponServiceDatabaseTest {
 	private CouponService service;
 
 	@Autowired
+	private ActiveGiveawayService activeGiveaways;
+
+	@Autowired
 	private JdbcTemplate database;
 
 	@MockitoBean
@@ -164,6 +167,27 @@ class CouponServiceDatabaseTest {
 		assertThatThrownBy(() -> service.register(hostId, firstCome, List.of(upload(code("A"))), null))
 			.isInstanceOfSatisfying(ApiException.class, error -> assertThat(error.code()).isEqualTo("INVALID_STATE"));
 		verify(storage, never()).upload(anyString(), any(), anyLong(), anyString());
+	}
+
+	@Test
+	void openFirstComeUsesTheSameAvailableStockAndNeverExceedsCapacity() {
+		assignOneCoupon();
+		insertCoupon(code("OLD"), "now() - interval '1 day'");
+		insertCoupon(code("NEW"), "now() + interval '1 day'");
+		database.update("""
+			UPDATE giveaways SET type = 'FIRST_COME', status = 'OPEN', opens_at = now(), winner_count = 1
+			WHERE id = ?
+			""", giveawayId);
+
+		var stock = service.findStock(hostId, giveawayId);
+		assertThat(stock.availableCount()).isOne();
+		var first = activeGiveaways.findByRoom(roomId).getFirst();
+		assertThat(first.effectiveCapacity()).isEqualTo(first.winnerCount() + stock.availableCount());
+
+		insertCoupon(code("A"), "NULL");
+		insertCoupon(code("B"), "NULL");
+		assertThat(service.findStock(hostId, giveawayId).availableCount()).isEqualTo(3);
+		assertThat(activeGiveaways.findByRoom(roomId).getFirst().effectiveCapacity()).isEqualTo(3);
 	}
 
 	@Test

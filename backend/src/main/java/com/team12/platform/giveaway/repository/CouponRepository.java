@@ -19,6 +19,10 @@ import lombok.RequiredArgsConstructor;
 @Profile("api")
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class CouponRepository {
+	// 쿠폰 목록과 행사 복원에서 같은 기준으로 조회 시점의 재고를 센다. 쿠폰 테이블의 별칭은 c다.
+	static final String AVAILABLE_STOCK = "c.status = 'AVAILABLE'"
+		+ " AND (c.expires_at IS NULL OR c.expires_at > statement_timestamp())";
+
 	private final JdbcClient jdbc;
 
 	public Set<String> findExistingCodes(Collection<String> codeHashes) {
@@ -58,14 +62,13 @@ public class CouponRepository {
 	public CouponStockRows findStock(long giveawayId) {
 		var rows = jdbc.sql("""
 			SELECT c.id, c.status, c.expires_at, u.nickname AS winner_nickname,
-				count(*) FILTER (WHERE c.status = 'AVAILABLE' AND (c.expires_at IS NULL OR c.expires_at > now()))
-					OVER () AS available_count
+				count(*) FILTER (WHERE %s) OVER () AS available_count
 			FROM coupons c
 			LEFT JOIN giveaway_winners w ON w.id = c.winner_id
 			LEFT JOIN users u ON u.id = w.user_id
 			WHERE c.giveaway_id = :giveawayId
 			ORDER BY c.id
-			""")
+			""".formatted(AVAILABLE_STOCK))
 			.param("giveawayId", giveawayId)
 			.query((row, index) -> new StockRow(row.getInt("available_count"), new CouponRow(row.getLong("id"),
 				row.getString("status"), toInstant(row.getObject("expires_at", OffsetDateTime.class)),

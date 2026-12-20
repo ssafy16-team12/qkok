@@ -261,7 +261,7 @@ class GoogleLoginTest {
 		var response = mvc.perform(get("/api/csrf").cookie(access))
 			.andExpect(status().isOk()).andReturn().getResponse();
 		var csrf = MockCookie.parse(response.getHeader(HttpHeaders.SET_COOKIE));
-		var visit = new RoomVisit(17, "행사", "SCHEDULED", Role.HOST);
+		var visit = new RoomVisit(17, "행사", "SCHEDULED", Role.HOST, List.of());
 		when(participation.join(17, 42)).thenReturn(visit);
 		when(participation.findJoinedRoom(17, 42)).thenReturn(visit);
 		when(starts.start(17, 42)).thenReturn(new StartedRoom(17, "LIVE", OffsetDateTime.now()));
