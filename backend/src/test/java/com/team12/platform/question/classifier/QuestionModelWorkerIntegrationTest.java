@@ -239,7 +239,7 @@ class QuestionModelWorkerIntegrationTest {
 			if (first.equals(newcomer)) {
 				return releaseNew;
 			}
-			return first.endsWith(" 16") ? releaseLast : releaseEarlier;
+			return first.endsWith(" p") ? releaseLast : releaseEarlier;
 		});
 		try {
 			var texts = transactions.execute(status -> registerBurst(room, participant, "행사"));
@@ -311,7 +311,7 @@ class QuestionModelWorkerIntegrationTest {
 		var texts = new ArrayList<String>();
 		try {
 			for (int sequence = 1; sequence <= 50; sequence++) {
-				String text = "추가 일정 안내 부탁드립니다 " + sequence;
+				String text = "추가 일정 안내 부탁드립니다 " + (char)('가' + sequence - 1);
 				texts.add(text);
 				saveAndPublish(room, participant, sequence, text);
 				redis.opsForStream().add(stream, Map.of("seq", Integer.toString(sequence)));
@@ -356,7 +356,7 @@ class QuestionModelWorkerIntegrationTest {
 	private List<String> registerBurst(long room, long participant, String prefix) {
 		var texts = new ArrayList<String>();
 		for (int sequence = 1; sequence <= 20; sequence++) {
-			String text = prefix + " 일정 확인해 주세요 " + sequence;
+			String text = prefix + " 일정 확인해 주세요 " + (char)('a' + sequence - 1);
 			texts.add(text);
 			saveChat(room, participant, sequence, text);
 			assertThat(storedChat.register(room, sequence)).isTrue();
