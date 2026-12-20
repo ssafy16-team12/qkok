@@ -21,6 +21,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.MessageDeliveryException;
+import org.springframework.messaging.MessageHandler;
+import org.springframework.messaging.simp.broker.SimpleBrokerMessageHandler;
 import org.springframework.messaging.simp.stomp.StompCommand;
 import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
 import org.springframework.messaging.support.MessageBuilder;
@@ -45,7 +47,29 @@ class RoomAccessGuardTest {
 		guard.preSend(frame(StompCommand.SUBSCRIBE, "/topic/events/7"), null);
 
 		assertThat(session.get(RoomAccessGuard.JOINED_ROOMS)).isEqualTo(Map.of(7L, "철수"));
+		verify(broadcaster, never()).join(anyLong(), any(), any());
+	}
+
+	@Test
+	@DisplayName("브로커가 방 구독을 등록한 뒤에만 경계 순번을 정한다")
+	void joinsAfterBrokerRegistersSubscription() {
+		var subscribe = frame(StompCommand.SUBSCRIBE, "/topic/events/7");
+
+		guard.afterMessageHandled(subscribe, null, mock(MessageHandler.class), null);
+		guard.afterMessageHandled(subscribe, null, mock(SimpleBrokerMessageHandler.class), new RuntimeException());
+		verify(broadcaster, never()).join(anyLong(), any(), any());
+
+		guard.afterMessageHandled(subscribe, null, mock(SimpleBrokerMessageHandler.class), null);
 		verify(broadcaster).join(eq(7L), any(), eq("42"));
+	}
+
+	@Test
+	@DisplayName("개인 결과 주소 구독은 경계 순번을 정하지 않는다")
+	void doesNotJoinOnPersonalSubscription() {
+		guard.afterMessageHandled(frame(StompCommand.SUBSCRIBE, "/user/queue/events"), null,
+			mock(SimpleBrokerMessageHandler.class), null);
+
+		verify(broadcaster, never()).join(anyLong(), any(), any());
 	}
 
 	@Test
