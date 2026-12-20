@@ -25,9 +25,11 @@ final class GmsTestServer implements AutoCloseable {
 	private final List<Request> requests = new ArrayList<>();
 	private final ExecutorService handlers = Executors.newVirtualThreadPerTaskExecutor();
 	private final HttpServer server = startServer();
+	private volatile Function<JsonNode, String> reviewResponse;
 	private volatile int chatStatus = 200;
 	private volatile boolean invalidClassification;
 	private volatile boolean invalidEmbedding;
+	private volatile String embeddingModelOverride;
 	private volatile Function<JsonNode, CountDownLatch> chatGate = ignored -> OPEN_GATE;
 
 	String baseUrl() {
@@ -38,10 +40,16 @@ final class GmsTestServer implements AutoCloseable {
 		synchronized (requests) {
 			requests.clear();
 		}
+		reviewResponse = null;
 		chatStatus = 200;
 		invalidClassification = false;
 		invalidEmbedding = false;
+		embeddingModelOverride = null;
 		chatGate = ignored -> OPEN_GATE;
+	}
+
+	void respondToReview(Function<JsonNode, String> response) {
+		reviewResponse = response;
 	}
 
 	void setChatStatus(int status) {
@@ -50,6 +58,10 @@ final class GmsTestServer implements AutoCloseable {
 
 	void returnInvalidClassification() {
 		invalidClassification = true;
+	}
+
+	void overrideEmbeddingModel(String name) {
+		embeddingModelOverride = name;
 	}
 
 	void returnInvalidEmbedding() {
@@ -121,6 +133,9 @@ final class GmsTestServer implements AutoCloseable {
 	}
 
 	private JsonNode classifications(JsonNode body) {
+		if (reviewResponse != null && body.path("messages").get(1).path("content").stringValue().contains("\"q1\"")) {
+			return completion(reviewResponse.apply(body));
+		}
 		var inputs = chatInputs(body);
 		var inner = JSON.createObjectNode();
 		var results = inner.putArray("results");
@@ -128,10 +143,14 @@ final class GmsTestServer implements AutoCloseable {
 			results.addObject().put("id", invalidClassification ? 1 : input.path("id").intValue())
 				.put("isQuestion", !input.path("text").stringValue().contains("응원"));
 		}
+		return completion(inner.toString());
+	}
+
+	private JsonNode completion(String content) {
 		var response = JSON.createObjectNode().put("id", "chatcmpl-test").put("object", "chat.completion")
 			.put("created", 1).put("model", "gpt-4o-mini");
 		response.putArray("choices").addObject().put("index", 0).put("finish_reason", "stop")
-			.putObject("message").put("role", "assistant").put("content", inner.toString());
+			.putObject("message").put("role", "assistant").put("content", content);
 		return response;
 	}
 
@@ -140,7 +159,8 @@ final class GmsTestServer implements AutoCloseable {
 	}
 
 	private JsonNode embeddings(JsonNode body) {
-		var response = JSON.createObjectNode().put("object", "list").put("model", "text-embedding-3-small");
+		String model = embeddingModelOverride == null ? body.path("model").stringValue() : embeddingModelOverride;
+		var response = JSON.createObjectNode().put("object", "list").put("model", model);
 		response.putObject("usage").put("prompt_tokens", 5).put("total_tokens", 5);
 		var data = response.putArray("data");
 		var inputs = body.path("input");
@@ -149,7 +169,11 @@ final class GmsTestServer implements AutoCloseable {
 			int hot = inputs.get(index).stringValue().contains("주차") ? 1 : 0;
 			int dimensions = invalidEmbedding ? 2 : 1536;
 			for (int coordinate = 0; coordinate < dimensions; coordinate++) {
-				embedding.add(hot == coordinate ? 1.0 : 0.0);
+				if (inputs.get(index).stringValue().contains("공유 일정") && coordinate < 2) {
+					embedding.add(coordinate == 0 ? 0.4 : Math.sqrt(0.84));
+				} else {
+					embedding.add(hot == coordinate ? 1.0 : 0.0);
+				}
 			}
 		}
 		return response;

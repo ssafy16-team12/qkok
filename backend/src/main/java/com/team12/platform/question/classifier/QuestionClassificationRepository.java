@@ -41,13 +41,15 @@ public class QuestionClassificationRepository {
 				SELECT room_id, count(*) AS slots FROM unnest(:runningRooms) AS r(room_id) GROUP BY room_id
 			)
 			SELECT q.chat_room_id, q.stage, q.stage = 'PENDING_EMBED' AND q.embedding_version = q.content_version
-				AND q.embedding_profile = :profile AS buffered
-			FROM questions q LEFT JOIN running r ON r.room_id = q.chat_room_id
-			WHERE q.stage IN ('CANDIDATE', 'PENDING_EMBED') AND q.status <> :excluded
+				AND q.embedding_profile = room.embedding_profile AS buffered
+			FROM questions q JOIN chat_rooms room ON room.id = q.chat_room_id
+			LEFT JOIN running r ON r.room_id = q.chat_room_id
+			WHERE room.embedding_profile IN (:profiles)
+				AND q.stage IN ('CANDIDATE', 'PENDING_EMBED') AND q.status <> :excluded
 				AND (q.lease_until IS NULL OR q.lease_until <= statement_timestamp())
 				AND (q.next_attempt_at <= statement_timestamp() OR q.lease_until IS NOT NULL)
 				AND (q.stage = 'CANDIDATE' OR q.embedding_version IS DISTINCT FROM q.content_version
-					OR q.embedding_profile IS DISTINCT FROM :profile OR NOT EXISTS (
+					OR q.embedding_profile IS DISTINCT FROM room.embedding_profile OR NOT EXISTS (
 					SELECT 1 FROM questions earlier
 					WHERE earlier.chat_room_id = q.chat_room_id AND earlier.id < q.id
 						AND earlier.stage IN ('CANDIDATE', 'PENDING_EMBED') AND earlier.status <> :excluded
@@ -56,7 +58,8 @@ public class QuestionClassificationRepository {
 			ORDER BY COALESCE(r.slots, 0), q.chat_room_id <= :afterRoomId, q.chat_room_id, q.id
 			LIMIT 1
 			""")
-			.param("profile", GmsQuestionModels.EMBEDDING_PROFILE)
+			.param("profiles",
+				List.of(GmsEmbeddingProfile.SMALL.getProfileId(), GmsEmbeddingProfile.LARGE.getProfileId()))
 			.param("afterRoomId", afterRoomId).param("excluded", EXCLUDED_STATUS)
 			.param("runningRooms", new SqlArrayValue("bigint", runningRooms.toArray()))
 			.query((row, index) -> new NextWork(row.getLong("chat_room_id"),
@@ -91,7 +94,9 @@ public class QuestionClassificationRepository {
 					AND (lease_until IS NULL OR lease_until <= clock_timestamp())
 					AND attempts < :maxAttempts
 					AND (stage = 'CANDIDATE' OR embedding_version IS DISTINCT FROM content_version
-						OR embedding_profile IS DISTINCT FROM :profile)
+						OR embedding_profile IS DISTINCT FROM (
+							SELECT embedding_profile FROM chat_rooms WHERE id = :roomId
+						))
 				ORDER BY id
 				LIMIT :maximum
 			), selected AS (
@@ -107,7 +112,6 @@ public class QuestionClassificationRepository {
 			)
 			SELECT id, content_version, attempts FROM claimed ORDER BY id
 			""")
-			.param("profile", GmsQuestionModels.EMBEDDING_PROFILE)
 			.param("roomId", roomId).param("stage", questionStage).param("maximum", maximumBatchSize)
 			.param("excluded", EXCLUDED_STATUS).param("maxAttempts", stage.maxAttempts())
 			.param("token", token).param("leaseSeconds", LEASE_SECONDS)
