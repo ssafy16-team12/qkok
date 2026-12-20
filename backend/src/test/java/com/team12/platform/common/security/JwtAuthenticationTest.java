@@ -33,6 +33,7 @@ import org.springframework.core.io.ByteArrayResource;
 import org.springframework.data.redis.RedisConnectionFailureException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.security.authentication.AuthenticationServiceException;
 import org.springframework.security.oauth2.jwt.BadJwtException;
 
 import com.nimbusds.jose.JOSEException;
@@ -211,7 +212,8 @@ class JwtAuthenticationTest {
 				when(redis.hasKey("auth:jwt:revoked:other-session"))
 					.thenThrow(new RedisConnectionFailureException("테스트용 Redis 연결 장애"));
 				assertThatThrownBy(() -> cookieAuth.authenticate(request(accessCookie(otherToken))))
-					.isInstanceOf(RedisConnectionFailureException.class);
+					.isInstanceOf(AuthenticationServiceException.class)
+					.hasCauseInstanceOf(RedisConnectionFailureException.class);
 			});
 	}
 

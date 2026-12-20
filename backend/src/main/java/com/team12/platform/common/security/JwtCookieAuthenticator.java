@@ -1,5 +1,7 @@
 package com.team12.platform.common.security;
 
+import org.springframework.dao.DataAccessException;
+import org.springframework.security.authentication.AuthenticationServiceException;
 import org.springframework.security.oauth2.jwt.BadJwtException;
 import org.springframework.util.StringUtils;
 
@@ -19,10 +21,15 @@ public final class JwtCookieAuthenticator {
 	 * 검증된 신원을 반환합니다. 행사 권한과 CSRF 검증은 각 요청 경로에서 적용합니다.
 	 *
 	 * @throws BadJwtException 인증 쿠키가 없거나 중복됐거나 JWT가 유효하지 않거나 폐기된 경우
+	 * @throws AuthenticationServiceException 폐기 상태를 확인할 수 없는 경우
 	 */
 	public JwtPrincipal authenticate(HttpServletRequest request) {
 		var principal = verifyForLogout(request);
-		revocations.requireActive(principal);
+		try {
+			revocations.requireActive(principal);
+		} catch (DataAccessException | IllegalStateException ex) {
+			throw new AuthenticationServiceException("JWT 폐기 상태를 확인할 수 없습니다.", ex);
+		}
 		return principal;
 	}
 

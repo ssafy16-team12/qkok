@@ -3,6 +3,7 @@ package com.team12.platform.auth.api;
 import java.io.IOException;
 import java.util.List;
 
+import org.springframework.security.authentication.AuthenticationServiceException;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -34,6 +35,9 @@ final class JwtCookieAuthenticationFilter extends OncePerRequestFilter {
 		try {
 			principal = logout.matches(request) ? authenticator.verifyForLogout(request)
 				: authenticator.authenticate(request);
+		} catch (AuthenticationServiceException ex) {
+			authenticationEntryPoint.commence(request, response, ex);
+			return;
 		} catch (BadJwtException ex) {
 			authenticationEntryPoint.commence(request, response, new BadCredentialsException("로그인 쿠키를 확인해 주세요."));
 			return;

@@ -279,6 +279,31 @@ class GoogleLoginTest {
 	}
 
 	@Test
+	void returnsOnlyTheCommonErrorAndKeepsCookiesWhenRevocationLookupFails() throws Exception {
+		var issued = jwtIssuer.issueCookie(42);
+		doThrow(new RedisConnectionFailureException("redis-internal"))
+			.doThrow(new IllegalStateException("unknown state")).when(revocations).requireActive(any());
+		var json = JsonMapper.builder().build();
+		var expected = json.readTree("""
+			{"code":"AUTH_UNAVAILABLE","message":"인증 상태를 확인할 수 없습니다. 잠시 후 다시 시도해 주세요."}
+			""");
+		try (var http = HttpClient.newHttpClient()) {
+			for (String path : List.of("/api/me", "/api/csrf")) {
+				var response = http.send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
+					.timeout(Duration.ofSeconds(5))
+					.header(HttpHeaders.COOKIE, issued.getName() + "=" + issued.getValue())
+					.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+				assertThat(response.statusCode()).isEqualTo(503);
+				assertThat(response.headers().firstValue(HttpHeaders.CONTENT_TYPE)).hasValueSatisfying(
+					type -> assertThat(type).startsWith(MediaType.APPLICATION_JSON_VALUE));
+				assertThat(response.headers().allValues(HttpHeaders.SET_COOKIE)).isEmpty();
+				assertThat(json.readTree(response.body())).isEqualTo(expected);
+			}
+		}
+		verifyNoInteractions(accounts);
+	}
+
+	@Test
 	void rejectsUnauthenticatedLogoutAndRequiresMatchingCsrf() throws Exception {
 		var issued = jwtIssuer.issueCookie(42);
 		var access = new Cookie(issued.getName(), issued.getValue());

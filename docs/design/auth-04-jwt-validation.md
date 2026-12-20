@@ -59,7 +59,7 @@ API와 채팅 서버는 같은 로그인 정보를 확인해 요청한 사용자
 | 방 권한 `room.service` 연동 | A는 구독할 때 호스트와 일반 참여자 모두 같은 입장 기록을 확인하고 승인된 방을 연결에 기록합니다. `SEND`는 세션에서 해당 방의 승인 여부를 확인합니다. C의 경품·쿠폰·현황판은 도메인 서비스에서 현재 역할·소유권을 확인합니다. |
 | Worker `persister,classifier,push` | 단독 Worker 역할은 REST 필터·Chat 핸들러·JWT 검증기 없이 기동합니다. 같은 백엔드 이미지와 역할 분리 구성을 유지합니다. |
 
-REST 인증 실패에는 `401 UNAUTHENTICATED`를, 신원이 확인된 뒤 역할 또는 입장 검사 실패에는 SPEC에 따라 `403 FORBIDDEN` 또는 `403 NOT_JOINED`를 적용하는 안입니다. 리소스 존재를 숨기는 조회는 해당 기능 계약의 `404 NOT_FOUND`를 따릅니다. 필터 단계의 JSON 오류는 Security 진입점과 접근 거절 처리에서 반환합니다. REST는 인증을 먼저 확인하므로 두 검사가 모두 실패할 요청은 401입니다. Chat은 업그레이드 전 실패를 HTTP 단계에서 거절하고, 연결 후 STOMP 인증·권한 실패 응답 형식은 A와 합의합니다. 채팅 접수 단계의 `CHAT_REJECTED`는 SPEC의 접수 오류 계약을 따릅니다.
+쿠키 누락·무효·만료·폐기에는 `401 UNAUTHENTICATED`를, 신원이 확인된 뒤 역할 또는 입장 검사 실패에는 SPEC에 따라 `403 FORBIDDEN` 또는 `403 NOT_JOINED`를 적용하는 안입니다. 리소스 존재를 숨기는 조회는 해당 기능 계약의 `404 NOT_FOUND`를 따릅니다. 필터 단계의 JSON 오류는 Security 진입점과 접근 거절 처리에서 반환합니다. REST는 인증을 먼저 확인하므로 두 검사가 모두 실패할 요청은 401입니다. Chat은 업그레이드 전 실패를 HTTP 단계에서 거절하고, 연결 후 STOMP 인증·권한 실패 응답 형식은 A와 합의합니다. 채팅 접수 단계의 `CHAT_REJECTED`는 SPEC의 접수 오류 계약을 따릅니다.
 
 공통 검증은 Spring Boot BOM의 Spring Security JOSE 모듈을 사용합니다. 로그인·채팅 기능이 없는 기본 기동 구성에서는 검증기를 비활성 상태로 둡니다. 실제 인증 진입점은 역할별 코드에서 연결합니다.
 
@@ -85,7 +85,7 @@ REST 인증 실패에는 `401 UNAUTHENTICATED`를, 신원이 확인된 뒤 역�
 
 로그인한 브라우저는 GET /api/csrf를 호출해 headerName과 token을 받습니다. 서버는 같은 값을 __Host-qkok-csrf 쿠키에 기록합니다. 쿠키 속성은 Secure, HttpOnly, SameSite=Lax, Path=/이며 Domain은 지정하지 않습니다. 화면은 응답 본문의 token을 X-XSRF-TOKEN 헤더로 제출합니다.
 
-REST는 로그인 쿠키를 먼저 검증한 뒤 변경 요청에 CSRF 쿠키와 헤더를 비교합니다. 인증이 실패하면 401 UNAUTHENTICATED를, CSRF 값이 없거나 일치하지 않으면 403 FORBIDDEN을 반환합니다. 로그아웃과 행사 생성·입장·시작·종료(`POST /api/logout`, `POST /api/events`, `POST /api/events/{id}/join`, `POST /api/events/{id}/start`, `POST /api/events/{id}/end`)에 적용합니다. 행사 상세 조회(`GET`·`HEAD /api/events/{id}`)에는 로그인 쿠키가 필요하고 참여 코드 조회(`GET /api/events/by-code/{joinCode}`)는 공개합니다. 입장 이력과 호스트 권한은 인증된 사용자 번호로 행사 서비스에서 확인합니다. 쿠폰 API(GIFT-46)는 등록·삭제·수령 확인(`POST /api/giveaways/{id}/coupons`, `DELETE /api/coupons/{id}`, `POST /api/me/wins/{winnerId}/claim`)에 CSRF를 적용하고, 재고·내 당첨·쿠폰 원본 조회(`GET`·`HEAD /api/giveaways/{id}/coupons`, `/api/me/wins`, `/api/me/wins/{winnerId}/coupon`)에는 로그인 쿠키만 요구합니다. 호스트·당첨자 본인 여부는 인증된 사용자 번호로 쿠폰 서비스에서 확인합니다.
+REST는 로그인 쿠키를 먼저 검증한 뒤 변경 요청에 CSRF 쿠키와 헤더를 비교합니다. 쿠키가 없거나 JWT가 유효하지 않으면 401 UNAUTHENTICATED를, CSRF 값이 없거나 일치하지 않으면 403 FORBIDDEN을 반환합니다. 로그아웃과 행사 생성·입장·시작·종료(`POST /api/logout`, `POST /api/events`, `POST /api/events/{id}/join`, `POST /api/events/{id}/start`, `POST /api/events/{id}/end`)에 적용합니다. 행사 상세 조회(`GET`·`HEAD /api/events/{id}`)에는 로그인 쿠키가 필요하고 참여 코드 조회(`GET /api/events/by-code/{joinCode}`)는 공개합니다. 입장 이력과 호스트 권한은 인증된 사용자 번호로 행사 서비스에서 확인합니다. 쿠폰 API(GIFT-46)는 등록·삭제·수령 확인(`POST /api/giveaways/{id}/coupons`, `DELETE /api/coupons/{id}`, `POST /api/me/wins/{winnerId}/claim`)에 CSRF를 적용하고, 재고·내 당첨·쿠폰 원본 조회(`GET`·`HEAD /api/giveaways/{id}/coupons`, `/api/me/wins`, `/api/me/wins/{winnerId}/coupon`)에는 로그인 쿠키만 요구합니다. 호스트·당첨자 본인 여부는 인증된 사용자 번호로 쿠폰 서비스에서 확인합니다.
 
 Chat 연동에서는 허용된 Origin과 JWT를 확인하는 업그레이드에서 CSRF 쿠키 값도 서버 세션에 기록합니다. STOMP CONNECT에서 X-XSRF-TOKEN 헤더 하나를 제출하고, 업그레이드에서 기록한 값과 일치해야 CONNECT를 승인합니다. 실제 Chat 진입점 연동에는 CHAT-69의 WebSocket 구성이 선행합니다.
 
@@ -94,6 +94,7 @@ Chat 연동에서는 허용된 Origin과 JWT를 확인하는 업그레이드에�
 **로그아웃 성공 시점부터 해당 JWT로 보호된 API와 새 채팅 연결에 접근할 수 없고, 같은 JWT로 열어 둔 채팅 연결도 송수신이 차단되고 종료되어야 합니다.** 폐기 범위는 로그아웃 요청에 사용한 JWT의 식별자(`jti`)입니다. 같은 JWT를 쓴 여러 탭과 여러 Chat 서버의 연결에 모두 적용되며, 별도 JWT를 발급받은 다른 기기의 로그인은 유지합니다.
 
 - **폐기 기록을 먼저 저장합니다.** API와 Chat이 같은 환경의 Redis를 사용합니다. Redis는 검증된 JWT의 `jti`를 원래 만료 시각까지 폐기 상태로 저장합니다. 같은 토큰을 다시 폐기해도 만료 시각은 그대로입니다. 두 역할은 서명·클레임 검사 뒤 폐기 상태를 조회하고, 저장소 장애로 조회할 수 없으면 인증을 중단합니다. 브라우저 쿠키는 로그아웃 처리에서 삭제합니다.
+- **폐기 여부를 확인할 수 없으면 접근을 거절합니다.** REST 인증 필터는 컨트롤러보다 먼저 실행되므로 MVC 공통 예외 처리기를 거치지 않습니다. 대신 인증 진입점에서 공통 형식(`code`, `message`)으로 `503 AUTH_UNAVAILABLE`을 반환하고 쿠키를 유지합니다. Chat은 업그레이드 전에 HTTP 503으로 거절합니다. 폐기가 확인된 토큰은 양쪽 모두 401로 거절합니다.
 - **폐기 기록을 유지합니다.** 운영에서는 이미 성공 응답한 폐기 기록이 만료 전 Redis 재시작·장애 조치·메모리 부족으로 사라지지 않아야 합니다. 개발 Compose의 초 단위 비동기 AOF 설정은 운영 내구성을 보장할 수 있는지 별도로 확인해야 합니다.
 - **모든 탭의 종료를 확인합니다.** 각 Chat은 핸드셰이크 이후 Redis에서 만료·폐기를 다시 확인하고 연결 ID를 등록합니다. API는 폐기 저장 후 연결이 남아 있으면 `auth:jwt:logout`으로 해당 `jti`만 전파합니다. 각 Chat은 일치하는 연결의 송수신을 막고 `4401 LOGGED_OUT`으로 닫습니다. 종료 콜백에서 연결 ID를 지웁니다. JWT 자체가 만료되면 `4401 SESSION_EXPIRED`로 닫습니다.
 - **알림이 누락돼도 폐기를 확인합니다.** Chat은 5초 간격으로 최대 512개씩 묶어 폐기 상태를 확인합니다. 확인이 안 되면 해당 연결을 차단하고 닫습니다. 닫기나 연결 ID 제거에 실패하면 다시 시도합니다. 이미 시작된 요청과 전송한 메시지는 되돌리지 않습니다.
@@ -116,6 +117,7 @@ Chat 연동에서는 허용된 Origin과 JWT를 확인하는 업그레이드에�
 | 서명·키 | 다른 키의 서명, 변조, 허용 목록 밖 알고리즘, 잘못된 형식, 미등록·누락 `kid`는 거절됩니다. 공개키 병행 배포 시 기간 내 두 키를 검증하고 제거된 키는 거절합니다. | 공통 단위 |
 | 클레임·시간 | 필수 클레임 결손, 잘못된 `iss`·`aud`, 64비트 범위를 벗어난 `sub`, 만료 시각 도달, 효력 시작 전, 잘못된 발급·만료 순서를 거절합니다. 허용 시간 경계는 합의한 정책을 고정 시계로 재현합니다. | 공통 단위 |
 | API 인증·권한 | 보호 경로는 정상 쿠키만 허용합니다. 쿠키 누락·중복·무효는 인증 실패 응답을 반환하고 공개 경로는 접근 가능합니다. 비호스트·미입장·타 행사·타인 쿠폰 접근은 해당 기능의 오류를 반환하며 변경을 커밋하지 않습니다. | API 통합, C 픽스처 |
+| 폐기 조회 장애 | 유효한 쿠키로 `GET /api/me`와 `GET /api/csrf`를 호출하면 503과 `code`·`message`만 반환하고 쿠키를 변경하지 않습니다. 채팅은 503으로 거절하고 연결을 등록하지 않습니다. | HTTP·WebSocket 통합, Redis 오류 모의 |
 | WSS·STOMP 인증 | 정상 Origin과 쿠키의 연결은 검증된 Principal로 승인됩니다. 무효·만료 JWT는 업그레이드 전에 거절됩니다. 승인 전 요청은 구독·전송에 도달하지 않으며, 승인된 사용자도 미입장·타 행사 목적지의 `SUBSCRIBE`와 `SEND`가 거절됩니다. | A의 실제 `/ws` 통합, `CHAT-05·06` |
 | 호스트 입장 | 행사 생성 성공 시 호스트의 입장 행이 한 건 저장되고, 생성 실패 시 행사와 함께 롤백됩니다. 호스트는 공통 구독 검사로 자기 방을 구독하고, 입장 API를 재호출해도 기록이 중복되지 않습니다. 선착순·랜덤에서 호스트 제외도 검증합니다. | `ROOM-01·05`, A·C 연동 |
 | 쿠키·요청 위조 방어 | HTTPS에서 발급한 쿠키가 새로고침과 WSS에 전달되고 JWT 원문이 화면·응답 본문·리다이렉트 URL에 노출되지 않습니다. REST 변경 요청과 STOMP `CONNECT`에서 CSRF 값 누락·불일치를 확인합니다. 브라우저 WSS 연결의 Origin 누락·불일치도 A와 합의한 정책에 따라 검증합니다. | 브라우저·Nginx 연동, `AUTH-01·07` |

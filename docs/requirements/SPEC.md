@@ -763,6 +763,7 @@ CREATE INDEX idx_notifications_event ON notifications (event_id);
 | 415 | `UNSUPPORTED_MEDIA_TYPE` | 지원하지 않는 요청 데이터 형식 |
 | 429 | `RATE_LIMITED` | 요청 과다 |
 | 500 | `INTERNAL_SERVER_ERROR` | REST 요청 처리 중 발생한 예상 밖 서버 오류 |
+| 503 | `AUTH_UNAVAILABLE` | Redis에서 JWT 폐기 상태를 확인할 수 없음. 인증을 중단하고 쿠키는 유지 |
 | 503 | `LOGOUT_UNAVAILABLE` | 폐기 저장 또는 전체 연결 종료 확인 실패. 기존 쿠키와 CSRF 헤더로 로그아웃 재시도 |
 | 503 | `DRAW_NOT_READY` | 랜덤 마감 뒤 저장 대기 중 (재시도 가능, `Retry-After`) |
 | 503 | `CHAT_CLOSURE_UNAVAILABLE` | Redis에서 신규 접수 차단과 종료 경계를 확인하지 못함. 종료 재요청 가능 |
@@ -784,7 +785,7 @@ CREATE INDEX idx_notifications_event ON notifications (event_id);
 **로그아웃 처리 (AUTH-03·06)**
 
 1. `POST /api/logout`은 로그인 쿠키와 `X-XSRF-TOKEN` 헤더를 검증한다. 인증 실패는 401, CSRF 실패는 403이다. 동일 계정의 다른 JWT는 유지한다.
-2. 폐기된 JWT로 보호 API와 새 채팅 연결을 요청하면 401이다. 핸드셰이크 뒤 실제 연결 등록 시에도 폐기·만료 검사와 등록을 Redis에서 원자적으로 처리한다.
+2. 폐기된 JWT로 보호 API와 새 채팅 연결을 요청하면 401이다. 폐기 여부를 확인할 수 없으면 보호 API는 `503 AUTH_UNAVAILABLE`을 반환하고 새 채팅 연결은 업그레이드 전에 HTTP 503으로 거절한다. 핸드셰이크 뒤 실제 연결 등록 시에도 폐기·만료 검사와 등록을 Redis에서 원자적으로 처리한다.
 3. API는 종료 요청 후 50ms 간격으로 연결 목록을 최대 2초간 확인한다. 목록이 비면 두 쿠키를 `Max-Age=0`으로 지우고 `Cache-Control: no-store`로 응답한다. Redis 장애나 확인 시간 초과 시 503을 반환하며 기존 폐기 기록을 되돌리지 않는다.
 4. 503이나 응답 유실 시 프런트는 보관한 CSRF 값으로 같은 요청을 다시 보낸다. JWT가 이미 폐기되면 `GET /api/csrf`도 거절된다. JWT가 만료되면 재시도를 멈추고 로그인 화면으로 이동한다.
 

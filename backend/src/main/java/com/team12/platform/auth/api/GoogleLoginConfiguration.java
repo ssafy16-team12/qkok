@@ -15,6 +15,7 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
+import org.springframework.security.authentication.AuthenticationServiceException;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
@@ -104,8 +105,10 @@ class GoogleLoginConfiguration {
 	@Bean
 	SecurityFilterChain authenticatedRest(HttpSecurity http, JwtCookieAuthenticator authenticator,
 		JsonMapper jsonMapper) throws Exception {
-		AuthenticationEntryPoint unauthorized = (request, response, exception) -> writeError(response, jsonMapper,
-			AuthErrors.unauthenticated());
+		AuthenticationEntryPoint authenticationFailure = (request, response, exception) -> writeError(response,
+			jsonMapper,
+			exception instanceof AuthenticationServiceException ? AuthErrors.unavailable()
+				: AuthErrors.unauthenticated());
 		AccessDeniedHandler denied = (request, response, exception) -> writeError(response, jsonMapper,
 			AuthErrors.forbidden());
 		var csrf = new CookieCsrfTokenRepository();
@@ -144,12 +147,13 @@ class GoogleLoginConfiguration {
 			.authorizeHttpRequests(routes -> routes.anyRequest().authenticated())
 			.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 			.requestCache(AbstractHttpConfigurer::disable)
-			.exceptionHandling(errors -> errors.authenticationEntryPoint(unauthorized).accessDeniedHandler(denied))
+			.exceptionHandling(
+				errors -> errors.authenticationEntryPoint(authenticationFailure).accessDeniedHandler(denied))
 			.csrf(protection -> protection.csrfTokenRepository(csrf)
 				// 매 요청의 JWT 복원이 새 로그인이 되어 CSRF 쿠키를 지우면 로그아웃을 재시도할 수 없다.
 				.sessionAuthenticationStrategy(new NullAuthenticatedSessionStrategy())
 				.csrfTokenRequestHandler(new HeaderOnlyCsrfTokenHandler()))
-			.addFilterBefore(new JwtCookieAuthenticationFilter(authenticator, unauthorized, logout),
+			.addFilterBefore(new JwtCookieAuthenticationFilter(authenticator, authenticationFailure, logout),
 				CsrfFilter.class)
 			.build();
 	}

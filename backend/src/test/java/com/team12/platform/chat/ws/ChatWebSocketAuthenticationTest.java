@@ -2,6 +2,9 @@ package com.team12.platform.chat.ws;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.net.URI;
@@ -23,6 +26,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.data.redis.RedisConnectionFailureException;
 import org.springframework.messaging.simp.stomp.StompHeaders;
 import org.springframework.messaging.simp.stomp.StompSession;
 import org.springframework.messaging.simp.stomp.StompSessionHandlerAdapter;
@@ -134,6 +138,15 @@ class ChatWebSocketAuthenticationTest {
 		assertThat(handshakeStatus(accessCookie(valid) + "; " + accessCookie(valid), ORIGIN)).isEqualTo(401);
 		assertThat(handshakeStatus(accessCookie(valid + "x"), ORIGIN)).isEqualTo(401);
 		assertThat(handshakeStatus(accessCookie(JWT.expired(USER_ID)), ORIGIN)).isEqualTo(401);
+	}
+
+	@Test
+	@DisplayName("폐기 상태를 확인할 수 없으면 연결을 등록하지 않고 업그레이드 전에 503")
+	void refusesUpgradeWhenRevocationLookupFails() {
+		doThrow(new RedisConnectionFailureException("offline")).when(revocations).requireActive(any());
+
+		assertThat(handshakeStatus(accessCookie(JWT.valid(USER_ID)), ORIGIN)).isEqualTo(503);
+		verify(connections, never()).register(any(), any());
 	}
 
 	@Test
