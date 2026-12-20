@@ -13,6 +13,17 @@ spring:
   flyway:
     enabled: false
 qkok:
+  push:
+    # VAPID 키(base64url). 생성: npx web-push generate-vapid-keys. 개인키는 비밀 설정으로만 넣는다
+    vapid-public-key: ${VAPID_PUBLIC_KEY:}
+    vapid-private-key: ${VAPID_PRIVATE_KEY:}
+    subject: ${VAPID_SUBJECT:mailto:admin@qkok.example}
+    # 구독 endpoint로 받을 푸시 서비스(Chrome, Firefox, Safari, Edge). 다른 주소로는 요청을 보내지 않는다
+    allowed-endpoint-hosts:
+      - fcm.googleapis.com
+      - updates.push.services.mozilla.com
+      - web.push.apple.com
+      - .notify.windows.com
   coupon-storage:
     enabled: ${COUPON_STORAGE_ENABLED:false}
     bucket: ${S3_BUCKET:}

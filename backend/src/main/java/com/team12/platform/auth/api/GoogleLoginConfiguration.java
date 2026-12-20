@@ -143,7 +143,8 @@ class GoogleLoginConfiguration {
 				ROUTES.matcher(HttpMethod.HEAD, MY_WINS_PATH),
 				ROUTES.matcher(HttpMethod.GET, MY_WIN_COUPON_PATH),
 				ROUTES.matcher(HttpMethod.HEAD, MY_WIN_COUPON_PATH),
-				ROUTES.matcher(HttpMethod.POST, "/api/me/wins/{winnerId}/claim")))
+				ROUTES.matcher(HttpMethod.POST, "/api/me/wins/{winnerId}/claim"),
+				ROUTES.matcher(HttpMethod.POST, "/api/push/subscriptions")))
 			.authorizeHttpRequests(routes -> routes.anyRequest().authenticated())
 			.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 			.requestCache(AbstractHttpConfigurer::disable)

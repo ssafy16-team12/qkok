@@ -659,6 +659,12 @@ CREATE INDEX idx_notifications_event ON notifications (event_id);
 
 - `chat_rooms.end_stream_id`에 종료 시점의 마지막 채팅 Stream ID를 기록한다. 기존 행의 값은 NULL로 유지한다.
 
+**Flyway V12 · Web Push 발송 (NOTI-01, NOTI-09)**
+
+- `notifications`에 `push_attempts` INT 기본 0, `push_claim_token` UUID, `push_lease_until`과 `PENDING` 발송 대기 부분 인덱스를 추가한다.
+- `push_subscriptions`: `id`, `user_id` FK, `endpoint` VARCHAR(2048) UK, `p256dh`, `auth`, `created_at`, `last_success_at`. 같은 `endpoint`는 마지막으로 등록한 사용자 한 명의 구독이다.
+- 번호는 병합 시점에 정한다: develop에 먼저 병합되는 마이그레이션부터 develop의 마지막 번호 다음 번호를 쓰고, 나중에 병합하는 브랜치는 병합 직전에 번호를 다시 매긴다. 그래야 이미 적용된 DB를 초기화하지 않고 순서대로 올라간다. [팀 확인 필요]
+
 **후속 마이그레이션 예정**
 
 아래 항목은 후속 기능 작업에서 담당 파트가 새 마이그레이션으로 추가하고, 이 표와 6.1을 함께 갱신한다. 컬럼 정의는 12/4 SPEC 설계를 출발점으로 한다.
@@ -917,7 +923,7 @@ CREATE INDEX idx_notifications_event ON notifications (event_id);
 | `type` | payload | 웹 푸시 |
 | --- | --- | --- |
 | `WON` | `{eventId, eventTitle, giveawayId, prizeName, winRank, winnerId}` | 제목 "당첨됐어요", 본문 "{prizeName} 당첨! 눌러서 확인하세요", 링크 내 당첨 |
-| `ANSWER_STARTED` | `{eventId, eventTitle, groupId, representativeText}` | 제목 "질문에 답변을 시작해요", 본문 "{representativeText}", 링크 행사 화면 |
+| `ANSWER_STARTED` | `{eventId, eventTitle, groupId, representativeText}` | 제목 "질문에 답변을 시작해요", 본문 "내 질문에 답변을 시작했어요. 눌러서 확인하세요"(대표 질문은 사용자 원문이라 개인정보가 있을 수 있어 넣지 않음), 링크 행사 화면 |
 | `COUPON_ASSIGNED` | `{eventId, giveawayId, winnerId, prizeName}` | 제목 "기프티콘이 지급됐어요", 본문 "내 당첨에서 확인하세요", 링크 내 당첨. 문구 [추천] |
 
 - 수신자별 알림 ID·내용을 분리한다. 푸시에는 쿠폰 이미지·코드 및 개인정보를 담지 않는다. 대표 질문에서 식별 정보가 검출되면 푸시용 문구에서 마스킹하는 방식은 구현 검토다.
@@ -1604,6 +1610,7 @@ UPDATE notifications
 ```
 - 개인 WebSocket 수신 확인과 3초 fallback은 제거했다. `SENT`는 푸시 서비스 수락 결과이며 기기의 실제 표시와 구분한다. 구독이 없어 `SKIPPED`여도 알림 행을 내역에 남긴다.
 - 푸시 본문: `{title, body, url, tag: notificationId}`. 쿠폰 정보·개인정보 없음.
+- **[구현, NOTI-09]** 한 알림의 구독 중 하나라도 2xx면 `SENT`, 구독이 없거나 모두 404/410(구독 삭제)이면 `SKIPPED`, 그 밖의 실패(5xx, 429, 시간 초과)가 남으면 재시도한다. 암호화(RFC 8291 aes128gcm)와 VAPID 서명(ES256)은 JDK 기본 암호 기능으로 구현하고 RFC 8291 예시 값으로 검증한다. VAPID 키(`VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`)가 없으면 Worker는 시작하되 발송하지 않고 경고를 남긴다. 링크는 답변 시작 `/events/{eventId}`, 당첨과 기프티콘 `/me/wins`. 구독 `endpoint`는 허용한 푸시 서비스 호스트(`qkok.push.allowed-endpoint-hosts`: FCM, Mozilla, Apple, `*.notify.windows.com`)의 https 기본 포트 주소만 등록하고, 발송 직전에도 다시 확인해 허용 밖이면 보내지 않고 구독을 지운다(SSRF 방지). 발송 대기는 전용 스레드(`push-worker`)에서 돌아 같은 Worker의 다른 스케줄 작업을 막지 않는다. 동시 발송은 최대 10건이고, 주기마다 빈 슬롯 수만큼만 선점하며 발송 완료를 기다리지 않는다. 404/410으로 구독을 지울 때는 보낼 때 읽은 구독(사용자, 키)이 그대로일 때만 지운다.
 - **전달 보장은 "최소 한 번"**이다. 발송기가 보내고 완료를 기록하기 전에 죽으면 다시 보낼 수 있다. 같은 알림은 서비스 워커의 `tag = notificationId`와 클라이언트의 알림 ID 중복 제거로 한 번만 보인다.
 
 ### 16.10 전체 채팅 전파 (Batch Broadcasting)
