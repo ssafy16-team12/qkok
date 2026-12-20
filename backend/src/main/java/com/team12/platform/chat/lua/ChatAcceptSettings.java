@@ -17,8 +17,8 @@ public record ChatAcceptSettings(Integer rateMax, Duration rateWindow, Duration 
 		rateMax = rateMax == null ? 5 : rateMax;
 		rateWindow = rateWindow == null ? Duration.ofSeconds(5) : rateWindow;
 		dedupTtl = dedupTtl == null ? Duration.ofSeconds(600) : dedupTtl;
-		if (rateMax < 1 || rateWindow.toSeconds() < 1 || dedupTtl.toSeconds() < 1) {
-			throw new IllegalArgumentException("qkok.chat.accept의 한도와 기간은 1 이상이어야 합니다.");
+		if (rateMax < 1 || rateWindow.toMillis() < 1 || dedupTtl.toMillis() < 1) {
+			throw new IllegalArgumentException("qkok.chat.accept의 한도는 1건 이상, 기간은 1밀리초 이상이어야 합니다.");
 		}
 	}
 }

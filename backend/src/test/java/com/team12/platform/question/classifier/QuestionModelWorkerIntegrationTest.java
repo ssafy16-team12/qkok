@@ -72,6 +72,34 @@ class QuestionModelWorkerIntegrationTest {
 	}
 
 	@Test
+	void automaticallyReviewsLargeRoomAndKeepsLegacyRoomSeparate() {
+		long host = insertUser();
+		long room = insertRoom(host);
+		long legacy = insertRoom(host);
+		long user = insertUser();
+		GMS.respondToReview(body -> "{\"q1\":1}");
+		jdbc.update("UPDATE chat_rooms SET embedding_profile=? WHERE id=?", GmsEmbeddingProfile.LARGE.getProfileId(),
+			room);
+		for (long id : List.of(room, legacy)) {
+			saveAndPublish(id, user, 1, "자료 배포 일정은 언제인가요?");
+			saveAndPublish(id, user, 2, "자료 공유 일정은 언제인가요?");
+		}
+		await().atMost(WAIT_LIMIT).untilAsserted(() -> {
+			assertThat(stages(room)).containsExactly("GROUPED", "GROUPED");
+			assertThat(stages(legacy)).containsExactly("GROUPED", "GROUPED");
+		});
+		assertThat(jdbc.queryForObject("SELECT count(DISTINCT group_id) FROM questions WHERE chat_room_id=?",
+			Integer.class, room)).isOne();
+		assertThat(jdbc.queryForObject("SELECT count(DISTINCT group_id) FROM questions WHERE chat_room_id=?",
+			Integer.class, legacy)).isEqualTo(2);
+		assertThat(jdbc.queryForObject("""
+			SELECT count(*) FROM questions q JOIN chat_rooms r ON r.id=q.chat_room_id WHERE r.id IN (?,?)
+				AND q.embedding_profile=r.embedding_profile AND q.claim_token IS NULL
+			""", Integer.class, room, legacy)).isEqualTo(4);
+		assertThat(GMS.requests().stream().filter(r -> r.body().has("messages"))).hasSize(1);
+	}
+
+	@Test
 	void groupsCommittedRedisChatAutomaticallyWhileKeepingRedisPollingIndependent() {
 		long participant = insertUser();
 		long questionRoom = insertRoom(insertUser());

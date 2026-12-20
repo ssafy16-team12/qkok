@@ -47,10 +47,11 @@ def setup(pg):
     """)
 
 
-def create_rooms(pg):
-    rooms = sql(pg, """
-        INSERT INTO chat_rooms(host_id,title,join_code,status,started_at,embedding_profile)
-          SELECT 1,'시험'||i, 'q'||i||'r'||txid_current(),'LIVE',now(),'qa125-te3l-1536'
+def create_rooms(pg, runtime=False):
+    field, value = ("", "") if runtime else (",embedding_profile", ",'qa125-te3l-1536'")
+    rooms = sql(pg, f"""
+        INSERT INTO chat_rooms(host_id,title,join_code,status,started_at{field})
+          SELECT 1,'시험'||i, 'q'||i||'r'||txid_current(),'LIVE',now(){value}
           FROM generate_series(1,2) i RETURNING id;
     """)
     ids = sorted(map(int, rooms.splitlines()))
@@ -60,11 +61,12 @@ def create_rooms(pg):
     return ids
 
 
-def inject(client, rooms, preset, mixed):
+def inject(client, rooms, preset, mixed, runtime=False):
     total, expected, interval, chunk = LOADS[preset]
     topics = json.loads(source(DATA, "scripts/question-evaluation/topics.json"))
     texts = [t.rstrip("?") + "?" for topic in topics for t in topic["chats"][:6]]
-    sha = client.script_load(source(STREAM, "backend/src/main/resources/lua/accept_chat.lua"))
+    lua = "backend/src/main/resources/lua/accept_chat.lua"
+    sha = client.script_load((ROOT / lua).read_text() if runtime else source(STREAM, lua))
     messages = []
     step = total // expected
     for i in range(total):
@@ -150,16 +152,17 @@ def run(output, preset, name, mixed=True):
     password = subprocess.check_output(["docker", "exec", cache, "printenv", "REDIS_PASSWORD"], text=True).strip()
     client = redis.Redis(host="127.0.0.1", port=int(port), password=password, decode_responses=True)
     setup(pg)
-    rooms = create_rooms(pg)
+    runtime = (output / "runtime").exists()
+    rooms = create_rooms(pg, runtime)
     log = output / "worker.log"
     offset = log.stat().st_size
-    accepted, duration = inject(client, rooms, preset, mixed)
+    accepted, duration = inject(client, rooms, preset, mixed, runtime)
     print(name, "received", len(accepted), duration, flush=True)
     counts, rows = collect(pg, rooms, accepted)
     pending = [client.xpending("room:{%d}:chat" % r, "classifier")["pending"] for r in rooms]
     sql(pg, f"UPDATE chat_rooms SET status='ENDED', ended_at=now() WHERE id IN ({rooms[0]},{rooms[1]});")
     events = [s for s in log.read_bytes()[offset:].decode(errors="replace").splitlines() if s.startswith("QA_")]
-    result = dict(preset=preset, mixed=mixed, duration=duration, expected=len(accepted), counts=counts,
+    result = dict(runtime=runtime, preset=preset, mixed=mixed, duration=duration, expected=len(accepted), counts=counts,
                   pending=pending, rows=rows, events=events)
     target.write_text(json.dumps(result))
     print(name, counts, len(rows), sum(row["grouped"] is not None for row in rows), pending, flush=True)

@@ -106,7 +106,8 @@ class ChatAcceptanceServiceTest {
 		for (String text : List.of(emojis, mixed, blank)) {
 			service.accept(ROOM_ID, USER_ID, NICKNAME, text, CLIENT_MSG_ID);
 
-			verify(redis).execute(script, KEYS, String.valueOf(USER_ID), NICKNAME, text, CLIENT_MSG_ID, "5", "5", "600",
+			verify(redis).execute(script, KEYS, String.valueOf(USER_ID), NICKNAME, text, CLIENT_MSG_ID, "5", "5000",
+				"600000",
 				"0");
 		}
 
@@ -119,7 +120,8 @@ class ChatAcceptanceServiceTest {
 
 		service.accept(ROOM_ID, USER_ID, NICKNAME, TEXT, CLIENT_MSG_ID.toUpperCase());
 
-		verify(redis).execute(script, KEYS, String.valueOf(USER_ID), NICKNAME, TEXT, CLIENT_MSG_ID, "5", "5", "600",
+		verify(redis).execute(script, KEYS, String.valueOf(USER_ID), NICKNAME, TEXT, CLIENT_MSG_ID, "5", "5000",
+			"600000",
 			"0");
 	}
 
@@ -132,7 +134,8 @@ class ChatAcceptanceServiceTest {
 
 		assertThat(result).isEqualTo(
 			new ChatAcceptResult.Accepted(3, Instant.parse("2025-12-10T07:00:00.123456Z")));
-		verify(redis).execute(script, KEYS, String.valueOf(USER_ID), NICKNAME, TEXT, CLIENT_MSG_ID, "5", "5", "600",
+		verify(redis).execute(script, KEYS, String.valueOf(USER_ID), NICKNAME, TEXT, CLIENT_MSG_ID, "5", "5000",
+			"600000",
 			"0");
 	}
 
@@ -157,7 +160,7 @@ class ChatAcceptanceServiceTest {
 		assertThat(service.accept(ROOM_ID, USER_ID, NICKNAME, TEXT, CLIENT_MSG_ID)).isEqualTo(unavailable);
 		assertThat(service.accept(ROOM_ID, USER_ID, NICKNAME, TEXT, CLIENT_MSG_ID)).isEqualTo(unavailable);
 		verify(redis, times(2)).execute(script, KEYS, String.valueOf(USER_ID), NICKNAME, TEXT, CLIENT_MSG_ID, "5",
-			"5", "600", "0");
+			"5000", "600000", "0");
 	}
 
 	@Test

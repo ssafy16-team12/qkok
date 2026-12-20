@@ -8,12 +8,6 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
-import org.springframework.ai.document.Document;
-import org.springframework.ai.embedding.EmbeddingModel;
-import org.springframework.ai.embedding.EmbeddingRequest;
-import org.springframework.ai.embedding.EmbeddingResponse;
-import org.springframework.ai.openai.OpenAiEmbeddingOptions;
-
 import tools.jackson.databind.json.JsonMapper;
 
 /** 합성 질문만 대상으로 운영 마스킹과 응답 검증을 거쳐 모델별 벡터를 한 번 수집한다. */
@@ -74,7 +68,7 @@ final class WorkerEmbeddings {
 		var delegate = config.gmsEmbeddingModel(url, key);
 		var runs = new ArrayList<Run>();
 		for (String name : MODELS) {
-			var client = new GmsQuestionModels(chat, new ModelOverride(delegate, name));
+			var client = new GmsQuestionModels(chat, delegate);
 			runs.add(new Run(client, new Sample(mode, name, texts, new ArrayList<>(), new ArrayList<>())));
 		}
 		for (int offset = 0; offset < texts.size(); offset += BATCH) {
@@ -82,7 +76,7 @@ final class WorkerEmbeddings {
 			Collections.reverse(runs);
 			for (var run : runs) {
 				long start = System.nanoTime();
-				var vectors = run.client().embed(batch, TIMEOUT);
+				var vectors = run.client().embed(batch, TIMEOUT, GmsEmbeddingProfile.forModel(run.sample().model()));
 				run.sample().milliseconds().add(Duration.ofNanos(System.nanoTime() - start).toMillis());
 				run.sample().vectors().addAll(vectors);
 			}
@@ -102,20 +96,5 @@ final class WorkerEmbeddings {
 	}
 
 	private record Run(GmsQuestionModels client, Sample sample) {
-	}
-
-	private record ModelOverride(EmbeddingModel delegate, String model) implements EmbeddingModel {
-		@Override
-		public EmbeddingResponse call(EmbeddingRequest request) {
-			var options = OpenAiEmbeddingOptions.builder().model(model).timeout(TIMEOUT)
-				.dimensions(GmsQuestionModels.EMBEDDING_DIMENSIONS)
-				.encodingFormat(OpenAiEmbeddingOptions.EncodingFormat.FLOAT).build();
-			return delegate.call(new EmbeddingRequest(request.getInstructions(), options));
-		}
-
-		@Override
-		public float[] embed(Document document) {
-			throw new UnsupportedOperationException();
-		}
 	}
 }

@@ -26,6 +26,7 @@ public class GmsQuestionClassificationService {
 	private final QuestionClassificationBatchService batches;
 	private final GmsQuestionModels models;
 	private final QuestionGroupPlacementRepository groups;
+	private final SemanticPlacementService placement;
 
 	/**
 	 * 방에 대기 중인 각 단계에서 한 묶음씩 처리합니다.
@@ -33,7 +34,26 @@ public class GmsQuestionClassificationService {
 	public void processRoom(long roomId) {
 		reserve(roomId, Stage.LLM).ifPresent(this::process);
 		reserve(roomId, Stage.EMBEDDING).ifPresent(this::process);
-		groups.placeReady(roomId);
+		placeReady(roomId);
+	}
+
+	void placeReady(long roomId) {
+		if (profile(roomId) == GmsEmbeddingProfile.LARGE) {
+			placement.placeReady(roomId);
+		} else {
+			groups.placeReady(roomId);
+		}
+	}
+
+	private GmsEmbeddingProfile profile(long roomId) {
+		String id = jdbc.sql("SELECT embedding_profile FROM chat_rooms WHERE id = :room")
+			.param("room", roomId).query(String.class).single();
+		for (var profile : GmsEmbeddingProfile.values()) {
+			if (profile.getProfileId().equals(id)) {
+				return profile;
+			}
+		}
+		throw new AiCallException(Reason.REQUEST_REJECTED);
 	}
 
 	Optional<Work> reserve(long roomId, Stage stage) {
@@ -42,24 +62,25 @@ public class GmsQuestionClassificationService {
 
 	void process(Work work) {
 		long roomId = work.batch().roomId();
+		var profile = profile(roomId);
 		switch (work.batch().stage()) {
 			case LLM -> batches.process(work,
-				(questions, timeout) -> models.classify(readTexts(roomId, questions), timeout),
+				(questions, timeout) -> models.classify(readTexts(roomId, questions, profile), timeout),
 				(question, accepted) -> {
 					jdbc.sql("UPDATE questions SET source = 'LLM' WHERE id = :id")
 						.param("id", question.id()).update();
 					return accepted ? SuccessStage.PENDING_EMBED : SuccessStage.REJECTED;
 				});
 			case EMBEDDING -> batches.process(work,
-				(questions, timeout) -> models.embed(readTexts(roomId, questions), timeout),
+				(questions, timeout) -> models.embed(readTexts(roomId, questions, profile), timeout, profile),
 				(question, vector) -> {
-					groups.saveEmbedding(question.id(), question.contentVersion(), vector);
+					groups.saveEmbedding(question.id(), question.contentVersion(), vector, profile);
 					return SuccessStage.PENDING_EMBED;
 				});
 		}
 	}
 
-	private List<String> readTexts(long roomId, List<ClaimedQuestion> questions) {
+	private List<String> readTexts(long roomId, List<ClaimedQuestion> questions, GmsEmbeddingProfile profile) {
 		var texts = jdbc.sql("""
 			SELECT q.id, m.content
 			FROM questions q JOIN chat_messages m ON m.id = q.chat_message_id AND m.chat_room_id = q.chat_room_id
@@ -67,7 +88,7 @@ public class GmsQuestionClassificationService {
 			WHERE q.id IN (:ids) AND q.chat_room_id = :roomId AND r.embedding_profile = :profile
 			""")
 			.param("ids", questions.stream().map(ClaimedQuestion::id).toList())
-			.param("roomId", roomId).param("profile", GmsQuestionModels.EMBEDDING_PROFILE)
+			.param("roomId", roomId).param("profile", profile.getProfileId())
 			.query((row, index) -> new QuestionText(row.getLong("id"), row.getString("content"))).list();
 		if (texts.size() != questions.size()) {
 			throw new AiCallException(Reason.REQUEST_REJECTED);

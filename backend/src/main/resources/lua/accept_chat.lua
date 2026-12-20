@@ -1,6 +1,6 @@
 -- KEYS[1] room:{r}:seq   KEYS[2] room:{r}:chat   KEYS[3] room:{r}:ended   KEYS[4] room:{r}:ratelimit:{u}
 -- KEYS[5] room:{r}:dedup:{u}:{clientMsgId}
--- ARGV: userId, nickname, text, clientMsgId, rateMax, rateWindowSec, dedupTtlSec, knownEnded('1' = DB가 ENDED)
+-- ARGV: userId, nickname, text, clientMsgId, rateMax, rateWindowMillis, dedupTtlMillis, knownEnded('1' = DB가 ENDED)
 -- returns {status, a, b}: OK/DUP -> seq, acceptedAt | RATE_LIMITED -> retryAfterSec, '' | ENDED -> '', ''
 -- 접수 서비스는 항상 키 5개를 넘긴다. 키 3개로 부르는 다른 파트 테스트 도구는 도배 제한과 중복 확인 없이 접수한다
 
@@ -22,10 +22,13 @@ end
 if KEYS[4] then
 	local sent = redis.call('INCR', KEYS[4])
 	if sent == 1 then
-		redis.call('EXPIRE', KEYS[4], ARGV[6])
+		redis.call('PEXPIRE', KEYS[4], ARGV[6])
 	end
 	if sent > tonumber(ARGV[5]) then
-		return {'RATE_LIMITED', tostring(redis.call('TTL', KEYS[4])), ''}
+		-- 남은 시간을 초로 내리면 안내한 시각에 다시 보내도 거절되므로 밀리초를 올림한다
+		local remaining = redis.call('PTTL', KEYS[4])
+		local seconds = remaining > 0 and math.floor((remaining + 999) / 1000) or 1
+		return {'RATE_LIMITED', string.format('%d', seconds), ''}
 	end
 end
 
@@ -43,7 +46,7 @@ redis.call('XADD', KEYS[2], '*',
 	'acceptedAt', acceptedAt)
 
 if KEYS[5] then
-	redis.call('SET', KEYS[5], seq .. ':' .. acceptedAt, 'EX', ARGV[7])
+	redis.call('SET', KEYS[5], seq .. ':' .. acceptedAt, 'PX', ARGV[7])
 end
 
 return {'OK', seq, acceptedAt}

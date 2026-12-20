@@ -38,7 +38,7 @@ class GmsModelConfiguration {
 		String apiKey) {
 		requireKey(apiKey);
 		return OpenAiEmbeddingModel.builder().options(OpenAiEmbeddingOptions.builder()
-			.baseUrl(baseUrl).apiKey(apiKey).model(GmsQuestionModels.EMBEDDING_MODEL).maxRetries(0).build())
+			.baseUrl(baseUrl).apiKey(apiKey).model(GmsQuestionModels.DEFAULT_PROFILE.getModel()).maxRetries(0).build())
 			.build();
 	}
 

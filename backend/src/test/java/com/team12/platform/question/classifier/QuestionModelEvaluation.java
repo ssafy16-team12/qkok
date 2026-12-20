@@ -98,7 +98,7 @@ final class QuestionModelEvaluation {
 			var placements = dataset.groupCases().stream().map(c -> place(c, vectors, policy)).toList();
 			comparisons.add(new Comparison(policy, placements));
 		}
-		return new Report(mode, GmsQuestionModels.CHAT_MODEL, GmsQuestionModels.EMBEDDING_MODEL, calls,
+		return new Report(mode, GmsQuestionModels.CHAT_MODEL, GmsQuestionModels.DEFAULT_PROFILE.getModel(), calls,
 			questions, comparisons, dataset.groupCases().stream().map(c -> runtime(c, vectors, texts)).toList());
 	}
 
