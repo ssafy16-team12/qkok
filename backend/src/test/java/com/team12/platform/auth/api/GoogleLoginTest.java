@@ -95,6 +95,8 @@ import com.team12.platform.giveaway.service.CouponService.RegisteredCoupons;
 import com.team12.platform.giveaway.service.WinnerCouponService;
 import com.team12.platform.giveaway.service.WinnerCouponService.ClaimedWin;
 import com.team12.platform.giveaway.service.WinnerCouponService.OpenedCoupon;
+import com.team12.platform.notify.repository.NotificationRepository;
+import com.team12.platform.notify.repository.NotificationRepository.NotificationRow;
 import com.team12.platform.question.answer.AnswerService;
 import com.team12.platform.question.repository.AnswerRepository.Answer;
 import com.team12.platform.question.repository.MyQuestionRepository;
@@ -142,6 +144,9 @@ class GoogleLoginTest {
 
 	@MockitoBean
 	private MyQuestionRepository myQuestions;
+
+	@MockitoBean
+	private NotificationRepository notificationRows;
 
 	@MockitoBean
 	private AuthAccountService accounts;
@@ -397,6 +402,22 @@ class GoogleLoginTest {
 				.andExpect(status().is2xxSuccessful());
 		}
 		verify(coupons).delete(42, 11);
+	}
+
+	@Test
+	void servesOnlyTheVerifiedUsersNotifications() throws Exception {
+		var issued = jwtIssuer.issueCookie(42);
+		var access = new Cookie(issued.getName(), issued.getValue());
+		when(notificationRows.findMine(42, null, 21)).thenReturn(List.of(new NotificationRow(9, "ANSWER_STARTED",
+			"{\"eventId\": 3}", OffsetDateTime.parse("2026-12-21T01:02:03Z"))));
+
+		mvc.perform(get("/api/me/notifications")).andExpect(status().isUnauthorized());
+		mvc.perform(get("/api/me/notifications").cookie(access)).andExpect(status().isOk())
+			.andExpect(jsonPath("$.items[0].id").value(9))
+			.andExpect(jsonPath("$.items[0].payload.eventId").value(3))
+			.andExpect(jsonPath("$.items[0].createdAt").value("2026-12-21T01:02:03Z"))
+			.andExpect(jsonPath("$.nextBefore").doesNotExist());
+		verify(notificationRows).findMine(42, null, 21);
 	}
 
 	@Test
