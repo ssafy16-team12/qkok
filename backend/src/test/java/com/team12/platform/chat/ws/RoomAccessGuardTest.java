@@ -25,6 +25,7 @@ import org.springframework.messaging.MessageHandler;
 import org.springframework.messaging.simp.broker.SimpleBrokerMessageHandler;
 import org.springframework.messaging.simp.stomp.StompCommand;
 import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
+import org.springframework.messaging.simp.user.UserDestinationMessageHandler;
 import org.springframework.messaging.support.MessageBuilder;
 
 import com.team12.platform.common.security.JwtPrincipal;
@@ -47,29 +48,38 @@ class RoomAccessGuardTest {
 		guard.preSend(frame(StompCommand.SUBSCRIBE, "/topic/events/7"), null);
 
 		assertThat(session.get(RoomAccessGuard.JOINED_ROOMS)).isEqualTo(Map.of(7L, "철수"));
-		verify(broadcaster, never()).join(anyLong(), any(), any());
+		verify(broadcaster, never()).join(anyLong(), any());
 	}
 
 	@Test
-	@DisplayName("브로커가 방 구독을 등록한 뒤에만 경계 순번을 정한다")
-	void joinsAfterBrokerRegistersSubscription() {
+	@DisplayName("개인 결과 구독이 먼저 등록되어 있으면 방 구독이 브로커에 등록된 뒤에만 경계 순번을 정한다")
+	void joinsAfterBrokerRegistersRoomSubscription() {
+		registerPersonal();
 		var subscribe = frame(StompCommand.SUBSCRIBE, "/topic/events/7");
 
 		guard.afterMessageHandled(subscribe, null, mock(MessageHandler.class), null);
 		guard.afterMessageHandled(subscribe, null, mock(SimpleBrokerMessageHandler.class), new RuntimeException());
-		verify(broadcaster, never()).join(anyLong(), any(), any());
+		verify(broadcaster, never()).join(anyLong(), any());
 
 		guard.afterMessageHandled(subscribe, null, mock(SimpleBrokerMessageHandler.class), null);
-		verify(broadcaster).join(eq(7L), any(), eq("42"));
+		verify(broadcaster).join(eq(7L), any());
 	}
 
 	@Test
-	@DisplayName("개인 결과 주소 구독은 경계 순번을 정하지 않는다")
-	void doesNotJoinOnPersonalSubscription() {
-		guard.afterMessageHandled(frame(StompCommand.SUBSCRIBE, "/user/queue/events"), null,
+	@DisplayName("방 구독이 개인 결과 구독보다 먼저 등록되면 개인 구독이 등록될 때 경계 순번을 정한다")
+	void waitsForPersonalSubscriptionBeforeJoining() {
+		guard.afterMessageHandled(frame(StompCommand.SUBSCRIBE, "/topic/events/7"), null,
 			mock(SimpleBrokerMessageHandler.class), null);
+		verify(broadcaster, never()).join(anyLong(), any());
 
-		verify(broadcaster, never()).join(anyLong(), any(), any());
+		registerPersonal();
+
+		verify(broadcaster).join(eq(7L), any());
+	}
+
+	private void registerPersonal() {
+		guard.afterMessageHandled(frame(StompCommand.SUBSCRIBE, "/user/queue/events"), null,
+			mock(UserDestinationMessageHandler.class), null);
 	}
 
 	@Test

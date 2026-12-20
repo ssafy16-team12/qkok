@@ -139,6 +139,35 @@ class ChatBroadcastIntegrationTest {
 		}
 	}
 
+	@Test
+	@DisplayName("방 구독이 개인 결과 구독보다 먼저 등록되어도 ROOM_JOINED를 받는다")
+	void deliversRoomJoinedWhenRoomSubscriptionComesFirst() throws Exception {
+		long hostId = insertUser("broadcast-host-2", "호스트2");
+		long userId = insertUser("broadcast-user-2", "참여자2");
+		long roomId = database.queryForObject("""
+			INSERT INTO chat_rooms (host_id, title, join_code, status)
+			VALUES (?, '테스트 행사', 'BCAST002', 'LIVE')
+			RETURNING id
+			""", Long.class, hostId);
+		database.update("INSERT INTO chat_room_participants (chat_room_id, user_id) VALUES (?, ?)", roomId, userId);
+		redis.delete(List.of(ChatKeys.seq(roomId), ChatKeys.chat(roomId), ChatKeys.ended(roomId)));
+
+		var client = new WebSocketStompClient(new StandardWebSocketClient());
+		var personal = new LinkedBlockingQueue<String>();
+		try {
+			StompSession session = connect(client, userId);
+			session.subscribe("/topic/events/" + roomId, collectInto(new LinkedBlockingQueue<>()));
+			Thread.sleep(300);
+			session.subscribe("/user/queue/events", collectInto(personal));
+
+			JsonNode joined = JSON.readTree(personal.poll(5, TimeUnit.SECONDS));
+			assertThat(joined.get("type").asString()).isEqualTo("ROOM_JOINED");
+			assertThat(joined.get("roomId").asLong()).isEqualTo(roomId);
+		} finally {
+			client.stop();
+		}
+	}
+
 	private long accept(long roomId, long userId, String text) {
 		var result = acceptance.accept(roomId, userId, "호스트", text, UUID.randomUUID().toString());
 		return ((ChatAcceptResult.Accepted)result).seq();

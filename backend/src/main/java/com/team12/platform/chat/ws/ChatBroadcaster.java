@@ -14,9 +14,7 @@ import org.springframework.data.redis.connection.stream.ReadOffset;
 import org.springframework.data.redis.connection.stream.StreamOffset;
 import org.springframework.data.redis.connection.stream.StreamReadOptions;
 import org.springframework.data.redis.core.StringRedisTemplate;
-import org.springframework.messaging.simp.SimpMessageHeaderAccessor;
 import org.springframework.messaging.simp.SimpMessageSendingOperations;
-import org.springframework.messaging.simp.SimpMessageType;
 import org.springframework.stereotype.Component;
 
 import com.team12.platform.chat.lua.ChatKeys;
@@ -48,18 +46,20 @@ class ChatBroadcaster {
 	}
 
 	/**
-	 * 구독 승인 직후 호출한다. 커서를 경계보다 먼저 잡아야 경계 뒤의 채팅이 빠지지 않는다.
+	 * 방 구독과 개인 결과 구독이 모두 브로커에 등록된 뒤 호출한다. 커서를 경계보다 먼저 잡아야 경계 뒤의 채팅이 빠지지 않는다.
+	 * Redis 조회가 실패하면 그 연결에 {@code ROOM_JOIN_FAILED}를 보내 클라이언트가 방 구독을 다시 하게 한다.
 	 */
-	void join(long roomId, String sessionId, String user) {
-		cursors.computeIfAbsent(roomId, this::latestId);
-		String seq = redis.opsForValue().get(ChatKeys.seq(roomId));
-		long fromSeq = seq == null ? 0 : Long.parseLong(seq);
-
-		var headers = SimpMessageHeaderAccessor.create(SimpMessageType.MESSAGE);
-		headers.setSessionId(sessionId);
-		headers.setLeaveMutable(true);
-		messaging.convertAndSendToUser(user, "/queue/events", new RoomJoined("ROOM_JOINED", roomId, fromSeq),
-			headers.getMessageHeaders());
+	void join(long roomId, String sessionId) {
+		Object event;
+		try {
+			cursors.computeIfAbsent(roomId, this::latestId);
+			String seq = redis.opsForValue().get(ChatKeys.seq(roomId));
+			event = new RoomJoined("ROOM_JOINED", roomId, seq == null ? 0 : Long.parseLong(seq));
+		} catch (RuntimeException e) {
+			log.warn("방 구독 경계 순번 조회 실패 roomId={}", roomId, e);
+			event = new RoomJoinFailed("ROOM_JOIN_FAILED", roomId);
+		}
+		messaging.convertAndSend(PersonalDestinations.events(sessionId), event);
 	}
 
 	void broadcastOnce() {
@@ -101,6 +101,9 @@ class ChatBroadcaster {
 	}
 
 	record RoomJoined(String type, long roomId, long fromSeq) {
+	}
+
+	record RoomJoinFailed(String type, long roomId) {
 	}
 
 	record ChatBatch(String type, long roomId, List<Item> items) {
