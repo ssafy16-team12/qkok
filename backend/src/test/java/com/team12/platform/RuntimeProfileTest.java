@@ -105,7 +105,7 @@ class RuntimeProfileTest {
 
 	private static String[] webRoleArguments(boolean flywayRequested) {
 		List<String> arguments = new ArrayList<>(List.of(
-			"--server.port=0",
+			"--server.port=0", "--qkok.chat.logout-listener-enabled=false",
 			"--FLYWAY_ENABLED=" + flywayRequested,
 			"--qkok.chat.allowed-origins=https://qkok.example"));
 		JWT.properties().forEach((name, value) -> arguments.add("--" + name + "=" + value));

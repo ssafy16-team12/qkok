@@ -216,7 +216,7 @@
 | 메시지 버퍼 | Redis Stream | [확정] ADR-006 |
 | 채팅 전파 | Chat Server별 Redis Streams `XREAD` → WebSocket(STOMP) 배치 전송 | [확정] 채팅 전파 경로에는 Redis Pub/Sub·공유 Consumer Group 미사용 |
 | 화면 상태 동기화 | 질문 군집 갱신, 행사·경품 이벤트 및 당첨 결과 상태의 중계 방식 | [미정] Redis Pub/Sub 사용 여부 별도 검토(7.3) |
-| 로그인 인증 | JWT와 기본 만료 검증. 수명·보관·전달·폐기와 WS 전달·검증 세부는 구현 검토. 토큰 재발급과 Rotation은 추후 구현 | [확정] JWT |
+| 로그인 인증 | 동일 출처 쿠키의 JWT 서명·만료·Redis 폐기 여부를 REST와 WebSocket에서 확인한다. 재발급과 Rotation은 추후 구현 | [확정] JWT |
 | DB | PostgreSQL + pgvector | [확정] ADR-009 |
 | AI | 외부 LLM·임베딩 API, Spring AI `ChatModel`·`EmbeddingModel`. 벡터 검색은 `JdbcTemplate` 직접 SQL | [확정] ADR-011 |
 | 평가 | Python 노트북 (운영과 같은 전처리·SQL) | [확정] |
@@ -688,6 +688,8 @@ CREATE INDEX idx_notifications_event ON notifications (event_id);
 
 | Key | 자료구조 | 저장 내용 | 만료 | 예상 용량 (방 1개) |
 | --- | --- | --- | --- | ---: |
+| `auth:jwt:revoked:<jti>` | String | 폐기 표시 `1` | JWT 원래 만료 시각 | 방과 무관 |
+| `auth:jwt:connections:<jti>` | Set | 서버별로 열린 연결의 UUID | 마지막 연결 종료 시 삭제. 잔여 키는 JWT 만료 30초 뒤 정리 | 방과 무관 |
 | `room:{roomId}:seq` | String | 마지막 발급 순번 (정수) | 행사 뒤 삭제 | 1KB 미만 |
 | `room:{roomId}:chat` | Stream | 전파·저장·분류가 읽는 채팅: `seq, userId, nickname, text, clientMsgId, acceptedAt` | 기존 10초 정리 주기 참고. 각 소비자의 처리 위치를 고려한 안전 범위에서 `XTRIM MINID`(16.11) | 약 8MB(원문 버스트 10초 지연 기준). Chat Server 지연을 포함해 재측정 [가정] |
 | `room:{roomId}:dedup:{userId}:{clientMsgId}` | String | 처음 접수 결과 `"<seq>:<acceptedAt 마이크로초>"` | 600초 | 약 1MB |
@@ -705,6 +707,7 @@ CREATE INDEX idx_notifications_event ON notifications (event_id);
 
 
 ### 7.3 Redis Pub/Sub 적용 범위
+- **로그아웃 종료 요청.** API가 폐기 기록 저장 후 열린 연결이 있으면 `auth:jwt:logout` 채널로 `jti`만 전파한다. 각 Chat은 해당 연결을 차단하고 종료 콜백에서 연결 ID를 제거한다. 구독자 수로 성공을 판단하지 않는다.
 - **채팅 전파 [확정].** Redis Pub/Sub 채널을 거치지 않는다. 각 Chat Server가 방 Stream에서 직접 읽어 자체 WebSocket 구독자에게 전달한다(9.2).
 - **실시간 화면 상태 동기화 [미정].** 질문 군집 갱신, 행사 시작·종료, 경품 생성·시작·마감·추첨, 당첨 결과 상태를 화면에 동기화하는 요구는 유지한다. 기존 API·Persister·추첨 Worker의 방 상태 이벤트와 Chat Server의 Redis 채널 구독 → 브라우저 STOMP 전달 구조는 Pub/Sub 채택 시의 참고안이다. Pub/Sub 사용 여부와 채널 계약은 별도 검토한다(8.3).
 - DB 변경에 따른 화면 상태는 커밋 뒤 전달한다. 개인 알림은 DB 커밋 뒤 Web Push 발송기로 전달한다(9.9). 같은 호스트·참여자의 채팅 접수 응답은 8.3을 따른다. `ENTRY_RESULT(CLOSED)`의 개인 UI 전달 방식은 범위 확인 항목(9.4)이다.
@@ -734,7 +737,7 @@ CREATE INDEX idx_notifications_event ON notifications (event_id);
 | 항목 | 규칙 |
 | --- | --- |
 | 형식 | JSON (UTF-8). 시각은 ISO-8601 UTC (`2026-12-24T10:00:00.123Z`). ID는 숫자 |
-| 인증 | Google OAuth 후 JWT 발급·검증 및 만료 거절 [확정]. 별도 재발급과 Kakao [추후 구현]. 토큰 수명·저장·전달·폐기와 OAuth 상태 저장은 설계 검토. Rotation은 재발급 구현에서 검토 |
+| 인증 | Google OAuth 후 JWT를 발급한다. 보호 요청은 서명·만료·폐기를 확인한다. 로그아웃 재시도만 이미 폐기된 유효 기간 내 JWT를 허용한다. 별도 재발급과 Kakao [추후 구현] |
 | CSRF | 로그인 쿠키를 쓰는 REST 변경 요청은 인증 후 CSRF를 검증한다. 로그인 후 `GET /api/csrf`의 토큰을 `X-XSRF-TOKEN` 헤더로 제출한다. 인증 실패는 401, CSRF 실패는 403이다. STOMP CONNECT는 같은 쿠키·헤더 계약과 WebSocket Origin 검사에 연동한다. |
 | 라우팅 | Nginx 경로 규칙: `/ws` → 채팅 컨테이너. `/api/**`, `/oauth2/**`, `/login/oauth2/**`와 그 밖(웹 화면 정적 파일) → API 컨테이너. 웹 화면(SPA)은 API 컨테이너가 정적 파일로 함께 서빙한다 [추천] |
 | 시각 | Redis 내부의 `acceptedAt`은 epoch 마이크로초 문자열이고, API·STOMP로 나갈 때는 ISO-8601로 바꾼다 |
@@ -760,6 +763,8 @@ CREATE INDEX idx_notifications_event ON notifications (event_id);
 | 415 | `UNSUPPORTED_MEDIA_TYPE` | 지원하지 않는 요청 데이터 형식 |
 | 429 | `RATE_LIMITED` | 요청 과다 |
 | 500 | `INTERNAL_SERVER_ERROR` | REST 요청 처리 중 발생한 예상 밖 서버 오류 |
+| 503 | `AUTH_UNAVAILABLE` | Redis에서 JWT 폐기 상태를 확인할 수 없음. 인증을 중단하고 쿠키는 유지 |
+| 503 | `LOGOUT_UNAVAILABLE` | 폐기 저장 또는 전체 연결 종료 확인 실패. 기존 쿠키와 CSRF 헤더로 로그아웃 재시도 |
 | 503 | `DRAW_NOT_READY` | 랜덤 마감 뒤 저장 대기 중 (재시도 가능, `Retry-After`) |
 | 503 | `CHAT_CLOSURE_UNAVAILABLE` | Redis에서 신규 접수 차단과 종료 경계를 확인하지 못함. 종료 재요청 가능 |
 | 기존 오류 상태 | `HTTP_ERROR` | 공통 또는 기능별 응답 코드가 지정되지 않은 오류 |
@@ -775,7 +780,14 @@ CREATE INDEX idx_notifications_event ON notifications (event_id);
 | GET /api/me | 로그인 | — | `{id, nickname, provider}` [추천 조회 경로]. 로그인 상태 복원에 필요한 응답을 재사용할 수 있음(AUTH-02) |
 | GET /api/csrf | 로그인 | — | `{headerName, token}`을 반환하고 호스트 전용 CSRF 쿠키를 발급한다. 응답은 캐시하지 않는다. |
 | **[추후 구현 AUTH-09]** PATCH /api/me | 로그인 | `{nickname}` (2~20자) | `{id, nickname}` |
-| POST /api/logout | 로그인 | — | [연동 예정] 현재 JWT의 `jti`를 원래 만료 시각까지 폐기하고 로그인 쿠키와 현재 기기 알림 구독을 정리한다. 같은 JWT로 연 채팅 연결을 종료한다. |
+| POST /api/logout | 로그인 + CSRF | 본문 없음 | 현재 JWT를 폐기하고 같은 JWT로 연 모든 채팅의 종료를 확인한 뒤 로그인·CSRF 쿠키를 삭제한다. `204 No Content`로 응답한다. 현재 기기 Web Push 구독 해제는 NOTI-11 연동에서 처리한다. |
+
+**로그아웃 처리 (AUTH-03·06)**
+
+1. `POST /api/logout`은 로그인 쿠키와 `X-XSRF-TOKEN` 헤더를 검증한다. 인증 실패는 401, CSRF 실패는 403이다. 동일 계정의 다른 JWT는 유지한다.
+2. 폐기된 JWT로 보호 API와 새 채팅 연결을 요청하면 401이다. 폐기 여부를 확인할 수 없으면 보호 API는 `503 AUTH_UNAVAILABLE`을 반환하고 새 채팅 연결은 업그레이드 전에 HTTP 503으로 거절한다. 핸드셰이크 뒤 실제 연결 등록 시에도 폐기·만료 검사와 등록을 Redis에서 원자적으로 처리한다.
+3. API는 종료 요청 후 50ms 간격으로 연결 목록을 최대 2초간 확인한다. 목록이 비면 두 쿠키를 `Max-Age=0`으로 지우고 `Cache-Control: no-store`로 응답한다. Redis 장애나 확인 시간 초과 시 503을 반환하며 기존 폐기 기록을 되돌리지 않는다.
+4. 503이나 응답 유실 시 프런트는 보관한 CSRF 값으로 같은 요청을 다시 보낸다. JWT가 이미 폐기되면 `GET /api/csrf`도 거절된다. JWT가 만료되면 재시도를 멈추고 로그인 화면으로 이동한다.
 
 **행사**
 | 메서드 · 경로 | 권한 | 요청 | 응답 / 비고 |
@@ -864,7 +876,7 @@ CREATE INDEX idx_notifications_event ON notifications (event_id);
 - 업그레이드 요청의 `Origin`이 배포 설정(`qkok.chat.allowed-origins`)과 정확히 같을 때만 연결한다. `Origin`이 없어도 거절한다(브라우저 전용 연결). 설정이 비었거나 `*`면 Chat 서버가 시작하지 않는다.
 - 연결 실패 응답: 쿠키 없음, 중복, 위조, 만료는 HTTP 401, 출처 불일치나 `Origin` 없음은 HTTP 403, 본문 없음. 브라우저 JS는 이 둘을 구분할 수 없으므로(onclose 1006) 클라이언트는 연결 실패 시 `GET /api/me`로 로그인 상태를 확인한다.
 - 연결 뒤 JWT 만료: 서버가 5초마다 열린 연결을 검사해 만료된 연결을 WebSocket 종료 코드 `4401`(이유 `SESSION_EXPIRED`)로 끊는다. 검사 전까지는 송수신이 가능하다. 클라이언트는 4401을 받으면 `/api/me`로 확인하고 다시 로그인한 뒤 재연결한다.
-- STOMP `CONNECT`의 CSRF 검증은 [미정]이며 AUTH-07에서 정한다(8.1). 로그아웃 시 JWT 폐기와 열린 연결 종료는 AUTH-06에서 정한다.
+- 로그아웃 시 같은 JWT의 모든 연결을 `4401 LOGGED_OUT`으로, 만료 시 `4401 SESSION_EXPIRED`로 종료한다. 클라이언트는 같은 JWT로 자동 재접속하지 않는다. Chat은 5초 간격으로 폐기 상태를 묶어서 확인해 누락된 통지를 보완한다. 확인이 불가능하면 해당 연결을 차단하고 종료한다.
 - STOMP 하트비트 10초/10초. Nginx의 연결 유휴 타임아웃은 60초 이상을 원문 기준으로 검토 [추천].
 - `SUBSCRIBE /topic/events/{id}`는 그 행사에 입장(`chat_room_participants`)한 사용자만 허용 (인바운드 채널 인터셉터에서 확인). 구독할 때 한 번 DB로 확인하고, 승인한 방은 그 연결에 기록한다.
 - `SEND /app/events/{id}/chat`은 같은 연결에서 그 방의 구독이 승인된 경우만 허용한다(전송마다 DB를 다시 보지 않는다). 구독 주소는 `/topic/events/{id}`와 `/user/queue/events`만, SEND 주소는 `/app/events/{id}/chat`만 받고 그 밖의 주소는 거절한다.
@@ -1086,7 +1098,7 @@ PENDING_EMBED ─[3단계 임베딩 최대 5건 → 벡터 저장 → 방 잠금
 - **외부 AI 전송:** 본문만, 개인정보 마스킹. 업체별 데이터 보관·학습 사용 설정 확인 [미정]. 로그에는 본문 대신 ID·오류 코드.
 - **웹 푸시:** VAPID 비공개 키는 비밀 저장소에 보관. 푸시 내용에 쿠폰·개인정보 없음.
 - **공개 현황판:** 행사 참여자만, 당첨자 마스킹.
-- **인증:** JWT의 유효성·만료를 검증한다. API와 Chat의 공통 검증기는 폐기 검사가 활성화되면 Redis에서 JWT의 `jti`를 확인하고, 이미 폐기됐거나 폐기 상태를 확인할 수 없는 요청을 거절한다. 검사 기본값은 비활성이다. 로그아웃 요청과 열린 채팅 연결 종료를 연동하고 폐기 기록의 내구성을 확인한 뒤 두 역할에서 함께 활성화한다. 별도 재발급은 [추후 구현]이다. [JWT 상세 설계](../design/auth-04-jwt-validation.md#로그아웃과-탈취-대응)
+- **인증** · API와 Chat은 JWT 검증을 켜면 같은 Redis에서 폐기 여부를 반드시 확인한다. 폐기 상태를 확인할 수 없으면 인증을 중단한다. 폐기 기록은 원래 만료 시각까지 유지한다. 별도 재발급은 [추후 구현]이다. [JWT 상세 설계](../design/auth-04-jwt-validation.md#로그아웃과-탈취-대응)
 - **도배 방지:** 사용자별 채팅 속도 제한.
 
 ---
@@ -1150,7 +1162,7 @@ PENDING_EMBED ─[3단계 임베딩 최대 5건 → 벡터 저장 → 방 잠금
 | AI 품질·성능 평가 | 기준값(τ, τ_rep, δ), 평가 데이터 출처·라벨링 담당, 외부 전송 데이터 정책, 목표 부하에서 p95·GMS 할당량 | 규칙 + Spring AI/외부 API. 원문 후보를 같은 평가 데이터로 비교, 편입 정밀도 ≥ 95% |
 | 질문 분류 세부 | 임대 세대 번호, 2등 그룹 계산, 상태 전이, 최초 저장의 방 잠금, LLM 실패 처리·수동 확인/판정과 편집·제외 경계, 질문자 수 재계산 비용, 편입 시각. 분류기 한 프로세스 및 LLM 실패 후보 호스트에게만 표시 | 반영 후 남은 세부는 구현 테스트 목록으로 |
 | 랜덤 추첨 | 16.4의 워터마크 비교·경계 예외, 대기 알람의 운영값 및 장기 지연 대응 | Persister 커서 기준. 저장 완료까지 대기 |
-| JWT | MVP 인증의 기간·보관·전달·폐기·WS·CSRF 세부. 재발급은 추후 구현 | Rotation과 재발급 수단은 후속 범위 |
+| JWT | 쿠키 전달, Redis 폐기·연결 종료는 8장과 인증 설계에 따른다. 재발급은 추후 구현 | Rotation과 재발급 수단은 후속 범위 |
 | 전체 채팅 배치 전파 | 승인에 사용하는 경계의 기술적 구현, 묶음 전송 주기·최대 크기, 서버 커서·장애 복구, 각 소비자 위치를 고려한 Stream 정리, 느린 노드·클라이언트 역압, 수평 확장 Redis 읽기 부하 | 구독 승인 전 채팅 화면 제외는 확정. REST 백필 경계는 추후 범위 |
 | 실시간 화면 상태 | 질문 군집 갱신, 행사 시작·종료, 경품 이벤트·당첨 결과의 Pub/Sub 사용 여부 | 채팅 전파와 별도(7.3) |
 | 선착순 미당첨 결과 | [추후 구현] 닫히는 묶음의 개인 UI 결과 전달 방식 | `ENTRY_RESULT(CLOSED)`를 보존. Web Push 3종과 별개 |
@@ -1772,7 +1784,7 @@ DELETE FROM chat_messages WHERE chat_room_id = :r;
 | `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` | PostgreSQL |
 | `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD` | Redis |
 | `OAUTH_GOOGLE_*`, `OAUTH_KAKAO_*` | 소셜 로그인 |
-| JWT 설정 | 서명·검증 및 갱신·폐기 관련 설정 이름·주입 방식 [미정] |
+| JWT 설정 | [공통 검증 설정](../design/auth-04-jwt-validation.md)을 사용한다. API·Chat은 같은 Redis에 연결하며 폐기 검사는 별도 설정 없이 적용한다. |
 | `COUPON_STORAGE_ENABLED`, `S3_BUCKET`, `AWS_REGION` | 쿠폰 이미지 저장소. API(업로드·서명 URL·삭제)와 워커의 `persister`(보관 기한 정리)에 같은 값을 주입한다. 운영 권한은 IAM 역할(기본 자격 증명 체인), 액세스 키 없음. API는 `PutObject`·`GetObject`·`DeleteObject`, 워커는 `DeleteObject`가 필요하다. 서명 URL 만료는 `qkok.coupon-storage.presign-ttl`(기본 60초) |
 | `COUPON_RETENTION_INTERVAL` | 워커의 쿠폰 이미지 보관 정리 주기(ISO-8601, 기본 `PT1H`) |
 | `S3_ENDPOINT`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_CREATE_BUCKET` | 로컬·CI MinIO 전용. 운영에서는 설정하지 않는다 |
@@ -1829,7 +1841,7 @@ DELETE FROM chat_messages WHERE chat_room_id = :r;
 | # | 시나리오 | 기대 결과 |
 | --- | --- | --- |
 | A1 | 두 방·복수 Chat Server 구독자, 평시·버스트·묶음 경계 | 각 서버가 독립 XREAD로 방의 정상 접수 전체를 읽는다. 각 구독자는 자기 승인 이후 접수와 같은 seq 집합을 중복 없이 받는다. 입장 이전·타 방 메시지 누출 없음 |
-| A2 | OAuth2 로그인 후 JWT REST·WebSocket 검증, 만료·변조·타 방 접근 | 정상 사용자는 권한대로 접근, 변조·만료·타 방은 차단. 갱신·폐기·재인증 시나리오는 세부 구현 확정 시 추가 |
+| A2 | OAuth2 로그인 후 JWT REST·WebSocket 검증, 만료·변조·타 방 접근, 로그아웃·재시도 | 변조·만료·타 방 접근을 막는다. 로그아웃 시 여러 Chat 노드의 동일 JWT 연결을 닫고 재사용을 거절한다. 다른 로그인은 유지한다. 종료 미확인은 503, 재시도 완료는 204다. |
 | A3 | 답변 시작·당첨·실제 지급, Push 구독 거부·만료 | 세 종류만 발송. 답변 완료 Push와 개인 WS 알림/ACK 없음. CHAT_ACCEPTED는 동작한다. 구독 거부·미수신에도 본인 알림 내역을 확인하고 404/410 구독을 정리한다. 읽음은 추후 |
 | A4 | 이미지·코드 누락, 동일 코드 동시 등록 | 누락 거절, 중복 0건, 실패 시 등록·S3 객체 일관성. 자동 인식 없이 등록 가능. 목록 썸네일은 추후 |
 | A5 | 선착순 시작 전·후 채팅, 동일 마이크로초, 중복 시작, 이미 당첨된 계정, 행사 종료 경합 | 시작 전 제외, 중복 시작에서 경계·상한 유지, 호스트 제외·중복 방어. 종료 전 확정 결과 보존. 개별 취소·개인 미당첨 전달은 추후 |

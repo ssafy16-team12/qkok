@@ -1,6 +1,11 @@
 package com.team12.platform.chat.ws;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -15,11 +20,13 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.data.redis.RedisConnectionFailureException;
 import org.springframework.messaging.simp.stomp.StompHeaders;
 import org.springframework.messaging.simp.stomp.StompSession;
 import org.springframework.messaging.simp.stomp.StompSessionHandlerAdapter;
@@ -28,15 +35,29 @@ import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.web.socket.WebSocketHttpHeaders;
 import org.springframework.web.socket.client.standard.StandardWebSocketClient;
 import org.springframework.web.socket.messaging.WebSocketStompClient;
 
+import com.team12.platform.common.security.JwtChatConnections;
 import com.team12.platform.common.security.JwtCookieAuthenticator;
+import com.team12.platform.common.security.JwtRevocations;
 
 @ActiveProfiles("chat")
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class ChatWebSocketAuthenticationTest {
+	@MockitoBean
+	private JwtChatConnections connections;
+
+	@MockitoBean
+	private JwtRevocations revocations;
+
+	@BeforeEach
+	void allowConnections() {
+		when(connections.register(any(), any())).thenReturn(true);
+	}
+
 	private static final String ORIGIN = "https://qkok.example";
 	private static final long USER_ID = 42L;
 	private static final TestJwt JWT = TestJwt.create();
@@ -54,6 +75,7 @@ class ChatWebSocketAuthenticationTest {
 	@DynamicPropertySource
 	static void properties(DynamicPropertyRegistry registry) {
 		JWT.register(registry);
+		registry.add("qkok.chat.logout-listener-enabled", () -> false);
 		registry.add("qkok.chat.allowed-origins", () -> ORIGIN);
 	}
 
@@ -116,6 +138,15 @@ class ChatWebSocketAuthenticationTest {
 		assertThat(handshakeStatus(accessCookie(valid) + "; " + accessCookie(valid), ORIGIN)).isEqualTo(401);
 		assertThat(handshakeStatus(accessCookie(valid + "x"), ORIGIN)).isEqualTo(401);
 		assertThat(handshakeStatus(accessCookie(JWT.expired(USER_ID)), ORIGIN)).isEqualTo(401);
+	}
+
+	@Test
+	@DisplayName("폐기 상태를 확인할 수 없으면 연결을 등록하지 않고 업그레이드 전에 503")
+	void refusesUpgradeWhenRevocationLookupFails() {
+		doThrow(new RedisConnectionFailureException("offline")).when(revocations).requireActive(any());
+
+		assertThat(handshakeStatus(accessCookie(JWT.valid(USER_ID)), ORIGIN)).isEqualTo(503);
+		verify(connections, never()).register(any(), any());
 	}
 
 	@Test
