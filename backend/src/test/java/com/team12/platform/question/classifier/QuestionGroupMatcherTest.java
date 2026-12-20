@@ -32,10 +32,46 @@ class QuestionGroupMatcherTest {
 		"본선 결과 언제, 본선 진출 여부 언제",
 		"휠체어 좌석 위치, 휠체어 출입구 위치",
 		"1.2 버전 설명, 12 버전 설명",
-		"2일차 발표 일정, 3일차 발표 일정"
+		"2일차 발표 일정, 3일차 발표 일정",
+		"첫 번째 세션 시간, 2부 시작 시간",
+		"지하 주차장은 어디로 들어가나요?, 주차장에서 나가는 길이 어디죠?",
+		"기념품을 어디서 수령하나요?, 기념품은 누가 받나요?",
+		"주차권은 어디서 받나요?, 주차권은 어떻게 받아요?",
+		"발표 들으려면 어디로 가나요?, 발표 자료 어디서 다운받나요?",
+		"집에 갈 때 셔틀버스 위치, 행사장 가는 셔틀 위치",
+		"신청 방법, 신청 자격",
+		"참가비 얼마인가요?, 참가비 결제 방법은?",
+		"추첨 쿠폰은 언제 받나요?, 추첨 쿠폰 어디서 받나요?",
+		"현장 접수 시작 시간, 온라인 접수 시작 시간",
+		"어린이 참가비가 얼마인가요?, 성인 참가비가 얼마인가요?",
+		"1 2 버전, 12 버전"
 	})
 	void rejectsIncompatibleAnswersEvenWithHighScores(String input, String reference) {
 		assertThat(QuestionGroupMatcher.choose(input, List.of(new Match(1, 0.98, 0.97, reference)))).isNull();
+	}
+
+	@ParameterizedTest
+	@CsvSource({
+		"첫 번째 세션은 몇 시에 시작하나요?, １부 언제 시작해요?",
+		"물품 보관소 위치, 가방을 어디에 맡기죠?",
+		"참여 비용은 얼마인가요?, 참가비가 궁금합니다",
+		"현장 등록 마감은 언제인가요?, 현장 접수 종료 시각이 궁금해요"
+	})
+	void acceptsCanonicalTopicAndIntentOnlyWithEnoughEvidence(String input, String reference) {
+		var exact = new Match(1, 0.45, 0.45, reference);
+		assertThat(QuestionGroupMatcher.choose(input, List.of(exact))).isEqualTo(exact);
+		assertThat(QuestionGroupMatcher.choose(input, List.of(new Match(1, 0.54, 0.44, reference)))).isNull();
+		assertThat(QuestionGroupMatcher.choose(input, List.of(exact, new Match(2, 0.44, 0.44, reference)))).isNull();
+	}
+
+	@Test
+	void requiresStrongEvidenceEvenWhenReceiptInstructionsCanCoverLocationAndMethod() {
+		var input = "당첨 쿠폰은 어디서 받나요?";
+		var reference = "당첨되었는데 쿠폰을 어떻게 받아요?";
+		var strong = new Match(1, 0.81, 0.81, reference);
+		assertThat(QuestionGroupMatcher.choose(input, List.of(strong))).isEqualTo(strong);
+		assertThat(QuestionGroupMatcher.choose(input, List.of(new Match(1, 0.79, 0.79, reference)))).isNull();
+		assertThat(QuestionGroupMatcher.choose(input, List.of(new Match(1, 0.92, 0.92, "쿠폰 신청 방법")))).isNull();
 	}
 
 	@Test
