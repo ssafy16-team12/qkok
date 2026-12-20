@@ -111,7 +111,50 @@ tasks.withType(SpotlessTask).configureEach {
     dependsOn prepareFormatter
 }
 
+// 실제 GMS 호출과 DB 재채점을 분리해 규칙을 바꿔도 같은 벡터를 반복 사용한다.
+def sampleSet = providers.gradleProperty('groupingSet').orElse('scores')
+def evaluationMode = providers.gradleProperty('useGms').map { it == 'true' ? 'gms' : 'simulation' }.orElse('simulation')
+def groupingTask = { taskName, entryPoint ->
+    tasks.register(taskName, JavaExec) {
+        dependsOn testClasses
+        classpath = sourceSets.test.runtimeClasspath
+        mainClass = "com.team12.platform.question.classifier.${entryPoint}"
+        def dataset = sampleSet.get()
+        if (!(dataset in ['scores', 'check', 'edge', 'final'])) {
+            throw new GradleException('groupingSet은 scores, check, edge, final 중 하나여야 합니다.')
+        }
+        def mode = evaluationMode.get()
+        args = [file("../scripts/question-evaluation/qa-122-${dataset}.tsv").absolutePath,
+                layout.buildDirectory.dir("grouping/${dataset}/${mode}").get().asFile.absolutePath, mode]
+    }
+}
+groupingTask('collectGroupingVectors', 'WorkerEmbeddings')
+groupingTask('replayGrouping', 'WorkerGroupingEvaluation')
+
 jib {
     from.image = 'eclipse-temurin:21-jre'
     to.image = 'team12-platform:local'
+}
+
+// 운영 이미지에 평가 코드를 넣지 않고 명시적으로 실행한 경우에만 외부 모델을 호출한다.
+tasks.register('evaluateQuestions', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.team12.platform.question.classifier.QuestionModelEvaluation'
+    args = [file('../scripts/question-evaluation/dataset.json').absolutePath,
+            layout.buildDirectory.file('question-evaluation/results.json').get().asFile.absolutePath]
+    if (providers.gradleProperty('useGms').orNull == 'true') {
+        args 'gms'
+    }
+}
+
+tasks.register('benchmarkQuestions', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.team12.platform.question.classifier.QuestionBenchmark'
+    args = [file('../scripts/question-evaluation/topics.json').absolutePath,
+            layout.buildDirectory.file('question-evaluation/benchmark.json').get().asFile.absolutePath]
+    if (providers.gradleProperty('useGms').orNull == 'true') {
+        args 'gms'
+    }
 }

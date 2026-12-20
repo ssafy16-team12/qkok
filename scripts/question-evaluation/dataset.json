@@ -154,6 +154,7 @@
   "groupCases": [
     {
       "id": "g01",
+      "memberIds": {"c01": ["c03"]},
       "chatId": "c02",
       "candidateIds": [
         "c01",
@@ -217,6 +218,7 @@
     },
     {
       "id": "g06",
+      "memberIds": {"c08": ["c09"]},
       "chatId": "c10",
       "candidateIds": [
         "c08",
@@ -239,6 +241,7 @@
     },
     {
       "id": "g08",
+      "memberIds": {"c11": ["c12"]},
       "chatId": "c13",
       "candidateIds": [
         "c08",
@@ -259,6 +262,7 @@
     },
     {
       "id": "g10",
+      "memberIds": {"c01": ["c03"]},
       "chatId": "c16",
       "candidateIds": [
         "c01",

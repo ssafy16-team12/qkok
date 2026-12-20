@@ -11,6 +11,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.util.List;
 import java.util.Optional;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -136,13 +137,13 @@ class RoomControllerTest {
 	}
 
 	@Test
-	void joinsWithTheAuthenticatedUserAndReturnsOnlyRoomStatusAndRole() throws Exception {
-		when(participation.join(7L, 42L)).thenReturn(new RoomVisit(7L, "큐콕 행사", "LIVE", Role.PARTICIPANT));
+	void joinsWithTheAuthenticatedUserAndReturnsActiveGiveaways() throws Exception {
+		when(participation.join(7L, 42L)).thenReturn(new RoomVisit(7L, "큐콕 행사", "LIVE", Role.PARTICIPANT, List.of()));
 
 		mvc.perform(post("/api/events/{id}/join", 7).principal(() -> "42").header("X-User-Id", "8"))
 			.andExpect(status().isOk())
 			.andExpect(content().json("""
-				{"id":7,"title":"큐콕 행사","status":"LIVE","myRole":"PARTICIPANT"}
+				{"id":7,"title":"큐콕 행사","status":"LIVE","myRole":"PARTICIPANT","activeGiveaways":[]}
 				""", JsonCompareMode.STRICT));
 
 		verify(participation).join(7L, 42L);
@@ -150,12 +151,13 @@ class RoomControllerTest {
 
 	@Test
 	void restoresAnExistingHostsRoleForAnEndedRoom() throws Exception {
-		when(participation.findJoinedRoom(7L, 42L)).thenReturn(new RoomVisit(7L, "큐콕 행사", "ENDED", Role.HOST));
+		when(participation.findJoinedRoom(7L, 42L))
+			.thenReturn(new RoomVisit(7L, "큐콕 행사", "ENDED", Role.HOST, List.of()));
 
 		mvc.perform(get("/api/events/{id}", 7).principal(() -> "42"))
 			.andExpect(status().isOk())
 			.andExpect(content().json("""
-				{"id":7,"title":"큐콕 행사","status":"ENDED","myRole":"HOST"}
+				{"id":7,"title":"큐콕 행사","status":"ENDED","myRole":"HOST","activeGiveaways":[]}
 				""", JsonCompareMode.STRICT));
 	}
 

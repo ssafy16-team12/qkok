@@ -20,6 +20,7 @@ import com.team12.platform.common.exception.ApiExceptionHandler;
 import com.team12.platform.giveaway.api.CouponController;
 import com.team12.platform.giveaway.api.WinnerCouponController;
 import com.team12.platform.giveaway.coupon.CouponImageRetentionWorker;
+import com.team12.platform.giveaway.service.ActiveGiveawayService;
 import com.team12.platform.giveaway.service.CouponRetentionService;
 import com.team12.platform.persist.ChatBatchPersister;
 import com.team12.platform.persist.ChatPersistProgress;
@@ -45,6 +46,7 @@ class RuntimeProfileTest {
 			assertThat(app.getEnvironment().getActiveProfiles()).containsExactly(role, "local");
 			assertThat(app.getEnvironment().getProperty("local.server.port")).isNotBlank();
 			assertThat(app.getBeansOfType(Flyway.class)).isEmpty();
+			assertThat(app.containsBean("questionRecoveryRunner")).isFalse();
 			assertThat(app.containsBean("springSecurityFilterChain")).isFalse();
 			assertThat(app.getBeansOfType(ApiExceptionHandler.class)).hasSize("api".equals(role) ? 1 : 0);
 			assertThat(app.getBeansOfType(ChatBatchPersister.class)).isEmpty();
@@ -52,6 +54,9 @@ class RuntimeProfileTest {
 			assertThat(app.getBeansOfType(ChatPersistProgress.class)).isEmpty();
 			assertChatAcceptance(app, "chat".equals(role));
 			assertRoomQuery(app, true);
+			assertThat(app.containsBean("answerService")).isEqualTo("api".equals(role));
+			assertThat(app.containsBean("answerRepository")).isEqualTo("api".equals(role));
+			assertEndServices(app, "api".equals(role));
 			assertThat(app.containsBean("chatWebSocketConfiguration")).isEqualTo("chat".equals(role));
 			assertThat(app.containsBean("chatSessionRegistry")).isEqualTo("chat".equals(role));
 			assertThat(app.containsBean("chatSessionExpiryExecutor")).isEqualTo("chat".equals(role));
@@ -61,10 +66,13 @@ class RuntimeProfileTest {
 			assertThat(app.containsBean("myQuestionRepository")).isEqualTo("api".equals(role));
 			assertThat(app.containsBean("myQuestionService")).isEqualTo("api".equals(role));
 			assertThat(app.containsBean("questionModelTaskScheduler")).isFalse();
+			assertThat(app.containsBean("questionFailureAlerts"))
+				.isEqualTo(app.getEnvironment().matchesProfiles("classifier"));
 			assertThat(app.getBeansOfType(QuestionGroupRepository.class)).hasSize("api".equals(role) ? 1 : 0);
 			assertThat(app.getBeansOfType(UnassignedQuestionRepository.class)).hasSize("api".equals(role) ? 1 : 0);
 			assertThat(app.getBeansOfType(UnassignedQuestionService.class)).hasSize("api".equals(role) ? 1 : 0);
 			assertThat(app.getBeansOfType(QuestionGroupService.class)).hasSize("api".equals(role) ? 1 : 0);
+			assertThat(app.getBeansOfType(ActiveGiveawayService.class)).hasSize("api".equals(role) ? 1 : 0);
 			assertThat(app.getBeansOfType(CouponController.class)).hasSize("api".equals(role) ? 1 : 0);
 			assertThat(app.getBeansOfType(WinnerCouponController.class)).hasSize("api".equals(role) ? 1 : 0);
 			assertThat(app.getBeansOfType(CouponRetentionService.class)).isEmpty();
@@ -80,6 +88,8 @@ class RuntimeProfileTest {
 			assertThat(app.getBeansOfType(EmbeddingModel.class)).containsOnlyKeys("localEmbeddingModel");
 			assertThat(app.getBeansOfType(QuestionClassificationBatchService.class)).hasSize(1);
 			assertThat(app.containsBean("questionModelTaskScheduler")).isFalse();
+			assertThat(app.containsBean("questionFailureAlerts"))
+				.isEqualTo(app.getEnvironment().matchesProfiles("classifier"));
 		}
 	}
 
@@ -89,6 +99,8 @@ class RuntimeProfileTest {
 			assertWorkerIsolation(app);
 			assertNoLocalAiModels(app);
 			assertThat(app.containsBean("questionModelTaskScheduler")).isFalse();
+			assertThat(app.containsBean("questionFailureAlerts"))
+				.isEqualTo(app.getEnvironment().matchesProfiles("classifier"));
 		}
 	}
 
@@ -103,7 +115,7 @@ class RuntimeProfileTest {
 
 	private static String[] webRoleArguments(boolean flywayRequested) {
 		List<String> arguments = new ArrayList<>(List.of(
-			"--server.port=0",
+			"--server.port=0", "--qkok.chat.logout-listener-enabled=false",
 			"--FLYWAY_ENABLED=" + flywayRequested,
 			"--qkok.chat.allowed-origins=https://qkok.example"));
 		JWT.properties().forEach((name, value) -> arguments.add("--" + name + "=" + value));
@@ -121,12 +133,16 @@ class RuntimeProfileTest {
 		assertThat(profiles).contains("persister", "push").doesNotContain("api", "chat");
 		assertThat(app.getEnvironment().getProperty("local.server.port")).isNull();
 		assertThat(app.getBeansOfType(Flyway.class)).isEmpty();
+		assertThat(app.containsBean("questionRecoveryRunner")).isFalse();
 		assertThat(app.getBeansOfType(ApiExceptionHandler.class)).isEmpty();
 		assertThat(app.getBeansOfType(ChatBatchPersister.class)).hasSize(1);
 		assertThat(app.getBeansOfType(ChatPersistWorker.class)).hasSize(1);
 		assertThat(app.getBeansOfType(ChatPersistProgress.class)).hasSize(1);
 		assertChatAcceptance(app, false);
 		assertRoomQuery(app, false);
+		assertThat(app.containsBean("answerService")).isFalse();
+		assertThat(app.containsBean("answerRepository")).isFalse();
+		assertEndServices(app, false);
 		assertThat(app.containsBean("chatWebSocketConfiguration")).isFalse();
 		assertThat(app.containsBean("chatSessionRegistry")).isFalse();
 		assertThat(app.containsBean("chatSessionExpiryExecutor")).isFalse();
@@ -136,6 +152,7 @@ class RuntimeProfileTest {
 		assertThat(app.getBeansOfType(UnassignedQuestionRepository.class)).isEmpty();
 		assertThat(app.getBeansOfType(UnassignedQuestionService.class)).isEmpty();
 		assertThat(app.getBeansOfType(QuestionGroupService.class)).isEmpty();
+		assertThat(app.getBeansOfType(ActiveGiveawayService.class)).isEmpty();
 		assertThat(app.getBeansOfType(CouponController.class)).isEmpty();
 		assertThat(app.getBeansOfType(WinnerCouponController.class)).isEmpty();
 		assertThat(app.getBeansOfType(CouponRetentionService.class)).hasSize(1);
@@ -156,5 +173,11 @@ class RuntimeProfileTest {
 	private void assertRoomQuery(ConfigurableApplicationContext app, boolean registered) {
 		assertThat(app.getBeansOfType(RoomQueryService.class)).hasSize(registered ? 1 : 0);
 		assertThat(app.getBeansOfType(RoomQueryRepository.class)).hasSize(registered ? 1 : 0);
+	}
+
+	private void assertEndServices(ConfigurableApplicationContext app, boolean enabled) {
+		assertThat(app.containsBean("roomEndService")).isEqualTo(enabled);
+		assertThat(app.containsBean("chatClosureService")).isEqualTo(enabled);
+		assertThat(app.containsBean("giveawayClosureService")).isEqualTo(enabled);
 	}
 }

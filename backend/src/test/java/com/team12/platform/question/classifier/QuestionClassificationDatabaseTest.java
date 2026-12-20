@@ -1,6 +1,7 @@
 package com.team12.platform.question.classifier;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Duration;
 import java.util.ArrayList;
@@ -33,6 +34,8 @@ import com.team12.platform.question.classifier.AiCallException.Reason;
 import com.team12.platform.question.classifier.AiRetryPolicy.Stage;
 import com.team12.platform.question.classifier.QuestionClassificationRepository.ClaimedBatch;
 import com.team12.platform.question.classifier.QuestionClassificationRepository.SuccessStage;
+
+import io.micrometer.core.instrument.MeterRegistry;
 
 @ActiveProfiles("classifier")
 @EnabledIfEnvironmentVariable(named = "TEAM12_RUN_INFRA_TESTS", matches = "true")
@@ -260,6 +263,58 @@ class QuestionClassificationDatabaseTest {
 		}
 		assertThat(repository.claim(roomId, Stage.LLM, 4).orElseThrow().questions())
 			.extracting(QuestionClassificationRepository.ClaimedQuestion::id).containsExactly(third);
+	}
+
+	@Autowired
+	private MeterRegistry metrics;
+
+	@Test
+	void countsCommittedTerminalFailuresOnlyOnceAndIgnoresRetries() {
+		long room = insertRoom(database);
+		for (Stage stage : Stage.values()) {
+			String initial = stage == Stage.LLM ? "CANDIDATE" : "PENDING_EMBED";
+			long id = addQuestion(room, initial);
+			double before = failures(stage, "TRANSIENT");
+			List<ItemResult<Boolean>> failure = List.of(new ItemResult.Failure<>(Reason.TRANSIENT));
+			var retry = repository.claim(room, stage, 1).orElseThrow();
+			repository.complete(retry, failure, (q, v) -> SuccessStage.PENDING_EMBED);
+			assertThat(failures(stage, "TRANSIENT")).isEqualTo(before);
+			database.update("UPDATE questions SET attempts = ?, next_attempt_at = now() WHERE id = ?",
+				stage.maxAttempts() - 1, id);
+			var last = repository.claim(room, stage, 1).orElseThrow();
+			for (int delivery = 0; delivery < 2; delivery++) {
+				repository.complete(last, failure, (q, v) -> SuccessStage.PENDING_EMBED);
+			}
+			assertThat(stage(id)).isEqualTo(stage.failureState().name());
+			assertThat(failures(stage, "TRANSIENT")).isEqualTo(before + 1);
+		}
+	}
+
+	@Test
+	void reportsTheNumberOfExpiredFinalClaimsAndSkipsRollback() {
+		long room = insertRoom(database);
+		long one = addQuestion(room, "CANDIDATE");
+		long two = addQuestion(room, "CANDIDATE");
+		database.update("UPDATE questions SET attempts = 2 WHERE chat_room_id = ?", room);
+		double rejected = failures(Stage.LLM, "INPUT_ERROR");
+		var batch = repository.claim(room, Stage.LLM, 2).orElseThrow();
+		assertThatThrownBy(() -> repository.<Boolean>complete(batch,
+			List.of(new ItemResult.Failure<>(Reason.INPUT_ERROR), new ItemResult.Success<>(true)),
+			(q, v) -> {
+				throw new IllegalStateException("rollback");
+			})).isInstanceOf(IllegalStateException.class);
+		assertThat(failures(Stage.LLM, "INPUT_ERROR")).isEqualTo(rejected);
+		assertThat(stage(one)).isEqualTo("CANDIDATE");
+		double before = failures(Stage.LLM, "LEASE_EXPIRED");
+		expire(one);
+		expire(two);
+		assertThat(repository.claim(room, Stage.LLM, 2)).isEmpty();
+		assertThat(repository.claim(room, Stage.LLM, 2)).isEmpty();
+		assertThat(failures(Stage.LLM, "LEASE_EXPIRED")).isEqualTo(before + 2);
+	}
+
+	private double failures(Stage stage, String reason) {
+		return metrics.counter(QuestionFailureAlerts.METRIC, "stage", stage.name(), "reason", reason).count();
 	}
 
 	private int accept(ClaimedBatch batch) {

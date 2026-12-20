@@ -9,6 +9,8 @@ import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.team12.platform.question.classifier.QuestionGroupMatcher.Match;
+
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 
@@ -16,9 +18,6 @@ import lombok.RequiredArgsConstructor;
 @Profile("classifier")
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class QuestionGroupPlacementRepository {
-	private static final double MIN_SIMILARITY = 0.80;
-	private static final double MIN_REPRESENTATIVE_SIMILARITY = 0.70;
-	private static final double MIN_MARGIN = 0.03;
 	private static final String PROFILE = GmsQuestionModels.EMBEDDING_PROFILE;
 
 	private final JdbcClient jdbc;
@@ -41,29 +40,34 @@ class QuestionGroupPlacementRepository {
 		if (!locked) {
 			return;
 		}
+		// 행사 종료로 묶음이 완료되는 동안 이전 상태를 기준으로 질문을 편입하지 않는다.
+		jdbc.sql("SELECT id FROM chat_rooms WHERE id = :roomId FOR SHARE")
+			.param("roomId", roomId).query(Long.class).optional();
 		var questions = jdbc.sql("""
-			SELECT id, CASE WHEN stage = 'PENDING_EMBED' AND embedding_version = content_version
+			SELECT q.id, m.content, CASE WHEN stage = 'PENDING_EMBED' AND embedding_version = content_version
 				AND embedding_profile = :profile AND claim_token IS NULL THEN embedding::text END AS ready_vector
-			FROM questions
-			WHERE chat_room_id = :roomId AND stage IN ('CANDIDATE', 'PENDING_EMBED')
+			FROM questions q JOIN chat_messages m ON m.id = q.chat_message_id AND m.chat_room_id = q.chat_room_id
+			WHERE q.chat_room_id = :roomId AND stage IN ('CANDIDATE', 'PENDING_EMBED')
 				AND status <> 'EXCLUDED' AND next_attempt_at <= statement_timestamp()
-			ORDER BY id LIMIT :maximum FOR UPDATE
+			ORDER BY q.id LIMIT :maximum FOR UPDATE OF q
 			""").param("roomId", roomId).param("profile", PROFILE).param("maximum", GmsQuestionModels.MAX_BATCH_SIZE)
-			.query((row, index) -> new PendingQuestion(row.getLong("id"), row.getString("ready_vector"))).list();
+			.query((row, index) -> new PendingQuestion(row.getLong("id"), row.getString("ready_vector"),
+				row.getString("content")))
+			.list();
 		for (var question : questions) {
 			if (question.embedding() == null) {
 				break;
 			}
-			place(roomId, question.id(), question.embedding());
+			place(roomId, question);
 		}
 	}
 
-	private record PendingQuestion(long id, String embedding) {
+	private record PendingQuestion(long id, String embedding, String content) {
 	}
 
-	private void place(long roomId, long questionId, String embedding) {
-		List<GroupMatch> matches = findMatches(roomId, embedding);
-		GroupMatch match = acceptableMatch(matches);
+	private void place(long roomId, PendingQuestion question) {
+		long questionId = question.id();
+		Match match = QuestionGroupMatcher.choose(question.content(), findMatches(roomId, question.embedding()));
 		long groupId = match == null ? createGroup(roomId, questionId) : match.id();
 		jdbc.sql("""
 			UPDATE questions SET group_id = :groupId, stage = 'GROUPED',
@@ -81,7 +85,7 @@ class QuestionGroupPlacementRepository {
 			""").param("groupId", groupId).update();
 	}
 
-	private List<GroupMatch> findMatches(long roomId, String embedding) {
+	private List<Match> findMatches(long roomId, String embedding) {
 		return jdbc.sql("""
 			WITH best AS (
 				SELECT g.id, g.representative_question_id,
@@ -91,31 +95,19 @@ class QuestionGroupPlacementRepository {
 					AND q.stage = 'GROUPED' AND q.status <> 'EXCLUDED' AND q.embedding_profile = :profile
 					AND q.embedding_version = q.content_version
 				GROUP BY g.id
-				ORDER BY score DESC, g.id LIMIT 2
+				ORDER BY score DESC, g.id LIMIT 4
 			)
-			SELECT best.id, best.score, 1 - (r.embedding <=> CAST(:embedding AS vector)) AS rep_score
+			SELECT best.id, best.score, m.content, 1 - (r.embedding <=> CAST(:embedding AS vector)) AS rep_score
 			FROM best LEFT JOIN questions r ON r.id = best.representative_question_id
 				AND r.group_id = best.id AND r.chat_room_id = :roomId AND r.status <> 'EXCLUDED'
 				AND r.embedding_profile = :profile AND r.embedding_version = r.content_version
+			LEFT JOIN chat_messages m ON m.id = r.chat_message_id AND m.chat_room_id = :roomId
 			ORDER BY best.score DESC, best.id
 			""")
 			.param("embedding", embedding).param("roomId", roomId).param("profile", PROFILE)
-			.query((row, index) -> new GroupMatch(row.getLong("id"), row.getDouble("score"),
-				row.getObject("rep_score", Double.class)))
+			.query((row, index) -> new Match(row.getLong("id"), row.getDouble("score"),
+				row.getObject("rep_score", Double.class), row.getString("content")))
 			.list();
-	}
-
-	private static GroupMatch acceptableMatch(List<GroupMatch> matches) {
-		if (matches.isEmpty()) {
-			return null;
-		}
-		var best = matches.getFirst();
-		if (best.score() < MIN_SIMILARITY || best.representativeScore() == null
-			|| best.representativeScore() < MIN_REPRESENTATIVE_SIMILARITY
-			|| (matches.size() > 1 && best.score() - matches.get(1).score() < MIN_MARGIN)) {
-			return null;
-		}
-		return best;
 	}
 
 	private long createGroup(long roomId, long questionId) {
@@ -134,8 +126,5 @@ class QuestionGroupPlacementRepository {
 			values.add(Float.toString(value));
 		}
 		return values.toString();
-	}
-
-	private record GroupMatch(long id, double score, Double representativeScore) {
 	}
 }

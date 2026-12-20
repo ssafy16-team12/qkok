@@ -86,6 +86,17 @@ class GmsQuestionClassificationIntegrationTest {
 	}
 
 	@Test
+	void separatesStartAndEndEvenWhenTheEmbeddingIsIdentical() {
+		long start = saveAndRegister(1, participant, "행사 시작은 몇 시인가요?");
+		long end = saveAndRegister(2, participant, "행사 종료는 몇 시인가요?");
+		long again = saveAndRegister(3, otherParticipant, "행사가 언제 끝나나요?");
+		classifier.processRoom(room);
+
+		assertThat(questionGroupId(start)).isNotNull().isNotEqualTo(questionGroupId(end));
+		assertThat(questionGroupId(again)).isNotNull().isEqualTo(questionGroupId(end));
+	}
+
+	@Test
 	void groupsStoredQuestionsUsingBothModelsAndPreservesOriginalText() {
 		assertThat(storedChat.register(room, 1)).isFalse();
 		long first = saveAndRegister(1, participant, "문의 sample@example.com 행사 일정 확인해 주세요");

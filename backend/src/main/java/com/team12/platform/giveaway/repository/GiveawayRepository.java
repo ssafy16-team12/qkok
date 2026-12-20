@@ -1,5 +1,7 @@
 package com.team12.platform.giveaway.repository;
 
+import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.Optional;
 
 import org.springframework.context.annotation.Profile;
@@ -42,6 +44,26 @@ public class GiveawayRepository {
 			.param("giveawayId", giveawayId)
 			.query(GiveawayOwnership.class)
 			.optional();
+	}
+
+	/** 진행 중인 선착순만 재고를 조회한다. 재고로 정원을 제한하지 않는 경품은 availableCount가 null이다. */
+	public List<ActiveGiveawayRow> findActiveByRoom(long roomId) {
+		return jdbc.sql("""
+			SELECT g.id, g.type, g.prize_name, g.capacity, g.winner_count, g.status, g.opens_at,
+				CASE WHEN g.type = 'FIRST_COME' AND g.status = 'OPEN' THEN (
+					SELECT count(*) FROM coupons c WHERE c.giveaway_id = g.id AND %s
+				) END AS available_count
+			FROM giveaways g
+			WHERE g.chat_room_id = :roomId AND g.status IN ('SCHEDULED', 'OPEN')
+			ORDER BY g.id
+			""".formatted(CouponRepository.AVAILABLE_STOCK))
+			.param("roomId", roomId)
+			.query(ActiveGiveawayRow.class)
+			.list();
+	}
+
+	public record ActiveGiveawayRow(long id, String type, String prizeName, int capacity, int winnerCount,
+		String status, OffsetDateTime opensAt, Long availableCount) {
 	}
 
 	public record GiveawayOwnership(long id, String type, String status, long hostId) {
