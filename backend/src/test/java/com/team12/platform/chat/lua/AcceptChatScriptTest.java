@@ -36,6 +36,7 @@ class AcceptChatScriptTest {
 	private static final long USER_ID = 42L;
 	private static final int RATE_MAX = 5;
 	private static final int RATE_WINDOW_SECONDS = 5;
+	private static final int DEDUP_SECONDS = 600;
 	private static final String NICKNAME = "철수";
 	private static final String TEXT = "안녕하세요";
 
@@ -56,6 +57,46 @@ class AcceptChatScriptTest {
 	void deleteRoomKeys() {
 		redis.delete(List.of(ChatKeys.seq(ROOM_ID), ChatKeys.chat(ROOM_ID), ChatKeys.ended(ROOM_ID)));
 		redis.delete(redis.keys("room:{" + ROOM_ID + "}:ratelimit:*"));
+		redis.delete(redis.keys("room:{" + ROOM_ID + "}:dedup:*"));
+	}
+
+	@Test
+	@DisplayName("같은 clientMsgId 재전송은 DUP과 처음 순번, 시각을 돌려주고 Stream에 다시 넣지 않는다")
+	void returnsFirstResultForResend() {
+		List<Object> first = accept(ROOM_ID, USER_ID, "msg-1");
+
+		List<Object> resend = accept(ROOM_ID, USER_ID, "msg-1");
+
+		assertThat(resend).containsExactly("DUP", first.get(1), first.get(2));
+		assertThat(redis.opsForStream().size(ChatKeys.chat(ROOM_ID))).isEqualTo(1);
+		assertThat(redis.getExpire(ChatKeys.dedup(ROOM_ID, USER_ID, "msg-1"))).isBetween(1L, (long)DEDUP_SECONDS);
+	}
+
+	@Test
+	@DisplayName("종료 뒤에도 재전송에는 처음 결과를 돌려주고 새 채팅은 거절한다")
+	void answersResendAfterEnd() {
+		List<Object> first = accept(ROOM_ID, USER_ID, "msg-1");
+		redis.opsForValue().set(ChatKeys.ended(ROOM_ID), "1");
+
+		assertThat(accept(ROOM_ID, USER_ID, "msg-1")).containsExactly("DUP", first.get(1), first.get(2));
+		assertThat(accept(ROOM_ID, USER_ID, "msg-2")).containsExactly("ENDED", "", "");
+	}
+
+	@Test
+	@DisplayName("ended 표시가 없어도 DB가 종료라고 알려 주면 새 채팅을 거절한다")
+	void rejectsNewChatWhenDatabaseSaysEnded() {
+		assertThat(accept(ROOM_ID, USER_ID, "msg-1", true)).containsExactly("ENDED", "", "");
+		assertThat(redis.hasKey(ChatKeys.seq(ROOM_ID))).isFalse();
+	}
+
+	@Test
+	@DisplayName("재전송은 도배 제한 횟수에 들어가지 않는다")
+	void resendDoesNotCountTowardRateLimit() {
+		for (int i = 1; i <= RATE_MAX; i++) {
+			accept(ROOM_ID, USER_ID, "msg-" + i);
+		}
+
+		assertThat(accept(ROOM_ID, USER_ID, "msg-1").get(0)).isEqualTo("DUP");
 	}
 
 	@Test
@@ -163,9 +204,15 @@ class AcceptChatScriptTest {
 
 	@SuppressWarnings("unchecked")
 	private List<Object> accept(long roomId, long userId, String clientMsgId) {
+		return accept(roomId, userId, clientMsgId, false);
+	}
+
+	@SuppressWarnings("unchecked")
+	private List<Object> accept(long roomId, long userId, String clientMsgId, boolean knownEnded) {
 		List<String> keys = List.of(ChatKeys.seq(roomId), ChatKeys.chat(roomId), ChatKeys.ended(roomId),
-			ChatKeys.rateLimit(roomId, userId));
+			ChatKeys.rateLimit(roomId, userId), ChatKeys.dedup(roomId, userId, clientMsgId));
 		return redis.execute(acceptChatScript, keys, String.valueOf(userId), NICKNAME, TEXT, clientMsgId,
-			String.valueOf(RATE_MAX), String.valueOf(RATE_WINDOW_SECONDS));
+			String.valueOf(RATE_MAX), String.valueOf(RATE_WINDOW_SECONDS), String.valueOf(DEDUP_SECONDS),
+			knownEnded ? "1" : "0");
 	}
 }

@@ -47,11 +47,12 @@ class ChatMessageController {
 		} catch (DataAccessException e) {
 			return ChatReply.rejected(request.clientMsgId(), ChatRejectReason.TEMPORARILY_UNAVAILABLE);
 		}
-		if (status.isEmpty() || status.get() != RoomStatus.LIVE) {
+		if (status.isEmpty() || status.get() == RoomStatus.SCHEDULED) {
 			return ChatReply.rejected(request.clientMsgId(), ChatRejectReason.EVENT_NOT_LIVE);
 		}
+		// 종료된 방도 Lua로 보낸다: 종료 직후 재전송에는 처음 결과를 돌려주고 새 채팅은 거절한다(CHAT-08)
 		var result = acceptance.accept(roomId, principal.userId(), nickname(accessor, roomId), request.text(),
-			request.clientMsgId());
+			request.clientMsgId(), status.get() == RoomStatus.ENDED);
 		return ChatReply.of(request.clientMsgId(), result);
 	}
 

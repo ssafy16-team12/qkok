@@ -29,9 +29,18 @@ public class ChatAcceptanceService {
 	@SuppressWarnings("rawtypes")
 	private final RedisScript<List> acceptChatScript;
 
-	private final ChatRateLimitSettings rateLimit;
+	private final ChatAcceptSettings settings;
 
 	public ChatAcceptResult accept(long roomId, long userId, String nickname, String text, String clientMsgId) {
+		return accept(roomId, userId, nickname, text, clientMsgId, false);
+	}
+
+	/**
+	 * @param knownEnded DB에서 방이 ENDED임을 확인했으면 true. 재전송이면 처음 결과를 돌려주고, 새 채팅은 Redis ended
+	 *     표시가 만료된 뒤에도 거절한다.
+	 */
+	public ChatAcceptResult accept(long roomId, long userId, String nickname, String text, String clientMsgId,
+		boolean knownEnded) {
 		if (text == null || text.isEmpty() || text.indexOf(NUL) >= 0) {
 			return new ChatAcceptResult.Rejected(ChatRejectReason.INVALID_REQUEST);
 		}
@@ -42,13 +51,15 @@ public class ChatAcceptanceService {
 			return new ChatAcceptResult.Rejected(ChatRejectReason.INVALID_REQUEST);
 		}
 
+		String normalizedId = clientMsgId.toLowerCase(Locale.ROOT);
 		List<String> keys = List.of(ChatKeys.seq(roomId), ChatKeys.chat(roomId), ChatKeys.ended(roomId),
-			ChatKeys.rateLimit(roomId, userId));
+			ChatKeys.rateLimit(roomId, userId), ChatKeys.dedup(roomId, userId, normalizedId));
 		List<?> raw;
 		try {
 			raw = redis.execute(acceptChatScript, keys,
-				String.valueOf(userId), nickname, text, clientMsgId.toLowerCase(Locale.ROOT),
-				String.valueOf(rateLimit.max()), String.valueOf(rateLimit.window().toSeconds()));
+				String.valueOf(userId), nickname, text, normalizedId,
+				String.valueOf(settings.rateMax()), String.valueOf(settings.rateWindow().toSeconds()),
+				String.valueOf(settings.dedupTtl().toSeconds()), knownEnded ? "1" : "0");
 		} catch (RedisConnectionFailureException | QueryTimeoutException e) {
 			return new ChatAcceptResult.Rejected(ChatRejectReason.TEMPORARILY_UNAVAILABLE);
 		}

@@ -38,6 +38,13 @@ class ChatAcceptResultParserTest {
 	}
 
 	@Test
+	@DisplayName("DUP은 처음 접수 결과와 같은 접수 성공이 된다")
+	void parsesDuplicateAsAccepted() {
+		assertThat(ChatAcceptResultParser.parse(List.of("DUP", "7", "1765350000123456")))
+			.isEqualTo(ChatAcceptResultParser.parse(List.of("OK", "7", "1765350000123456")));
+	}
+
+	@Test
 	@DisplayName("RATE_LIMITED는 남은 초와 함께 거절이 되고, 0 이하면 1초로 안내한다")
 	void parsesRateLimitedWithRetryAfter() {
 		assertThat(ChatAcceptResultParser.parse(List.of("RATE_LIMITED", "3", "")))

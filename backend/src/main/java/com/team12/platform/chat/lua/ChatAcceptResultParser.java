@@ -25,7 +25,8 @@ final class ChatAcceptResultParser {
 		String second = text(raw, 1);
 		String third = text(raw, 2);
 		return switch (status) {
-			case "OK" -> parseAccepted(raw, second, third);
+			// 재전송(DUP)도 처음 접수 결과를 그대로 돌려준다
+			case "OK", "DUP" -> parseAccepted(raw, second, third);
 			case "ENDED" -> parseEnded(raw, second, third);
 			case "RATE_LIMITED" -> parseRateLimited(raw, second, third);
 			default -> throw violation(raw, null);

@@ -18,6 +18,13 @@ public final class ChatKeys {
 		return "room:{%d}:ratelimit:%d".formatted(roomId, userId);
 	}
 
+	/**
+	 * @param clientMsgId 소문자로 정규화한 값
+	 */
+	public static String dedup(long roomId, long userId, String clientMsgId) {
+		return "room:{%d}:dedup:%d:%s".formatted(roomId, userId, clientMsgId);
+	}
+
 	public static String ended(long roomId) {
 		return "room:{%d}:ended".formatted(roomId);
 	}

@@ -1,0 +1,24 @@
+package com.team12.platform.chat.lua;
+
+import java.time.Duration;
+
+import org.springframework.boot.context.properties.ConfigurationProperties;
+
+/**
+ * 채팅 접수 Lua 설정(SPEC 18장).
+ *
+ * @param rateMax 사용자별 방 채팅 도배 제한 고정 창의 한도(초기값 5건, chat.rateLimit)
+ * @param rateWindow 고정 창 길이(초기값 5초)
+ * @param dedupTtl 같은 clientMsgId 재전송에 처음 결과를 돌려주는 기간(초기값 600초, chat.dedupTtl)
+ */
+@ConfigurationProperties("qkok.chat.accept")
+public record ChatAcceptSettings(Integer rateMax, Duration rateWindow, Duration dedupTtl) {
+	public ChatAcceptSettings {
+		rateMax = rateMax == null ? 5 : rateMax;
+		rateWindow = rateWindow == null ? Duration.ofSeconds(5) : rateWindow;
+		dedupTtl = dedupTtl == null ? Duration.ofSeconds(600) : dedupTtl;
+		if (rateMax < 1 || rateWindow.toSeconds() < 1 || dedupTtl.toSeconds() < 1) {
+			throw new IllegalArgumentException("qkok.chat.accept의 한도와 기간은 1 이상이어야 합니다.");
+		}
+	}
+}

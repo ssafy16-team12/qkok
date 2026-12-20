@@ -1,6 +1,7 @@
 package com.team12.platform.chat.ws;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -23,6 +24,7 @@ import org.springframework.messaging.simp.SimpMessageType;
 
 import com.team12.platform.chat.lua.ChatAcceptResult;
 import com.team12.platform.chat.lua.ChatAcceptanceService;
+import com.team12.platform.chat.lua.ChatRejectReason;
 import com.team12.platform.common.security.JwtPrincipal;
 import com.team12.platform.room.service.RoomStatus;
 
@@ -40,7 +42,7 @@ class ChatMessageControllerTest {
 	void repliesOnlyToSendingSession() {
 		when(statuses.status(7L)).thenReturn(Optional.of(RoomStatus.LIVE));
 		var acceptedAt = Instant.parse("2026-12-20T01:02:03.123456Z");
-		when(acceptance.accept(eq(7L), eq(42L), eq("철수"), anyString(), anyString()))
+		when(acceptance.accept(eq(7L), eq(42L), eq("철수"), anyString(), anyString(), eq(false)))
 			.thenReturn(new ChatAcceptResult.Accepted(3, acceptedAt));
 
 		controller.send(7L, new ChatSendRequest(CLIENT_MSG_ID, "안녕"), USER, accessor("session-1"));
@@ -58,7 +60,19 @@ class ChatMessageControllerTest {
 
 		verify(messaging).convertAndSend(eq("/queue/events-user" + "session-1"),
 			eq(new ChatReply("CHAT_REJECTED", CLIENT_MSG_ID, null, null, "EVENT_NOT_LIVE", null)));
-		verify(acceptance, never()).accept(anyLong(), anyLong(), any(), any(), any());
+		verify(acceptance, never()).accept(anyLong(), anyLong(), any(), any(), any(), anyBoolean());
+	}
+
+	@Test
+	@DisplayName("종료된 방도 Lua로 보내 재전송에는 처음 결과를, 새 채팅에는 거절을 받게 한다")
+	void passesEndedRoomToLua() {
+		when(statuses.status(7L)).thenReturn(Optional.of(RoomStatus.ENDED));
+		when(acceptance.accept(7L, 42L, "철수", "안녕", CLIENT_MSG_ID, true))
+			.thenReturn(new ChatAcceptResult.Rejected(ChatRejectReason.EVENT_NOT_LIVE));
+
+		controller.send(7L, new ChatSendRequest(CLIENT_MSG_ID, "안녕"), USER, accessor("session-1"));
+
+		verify(acceptance).accept(7L, 42L, "철수", "안녕", CLIENT_MSG_ID, true);
 	}
 
 	private static SimpMessageHeaderAccessor accessor(String sessionId) {
