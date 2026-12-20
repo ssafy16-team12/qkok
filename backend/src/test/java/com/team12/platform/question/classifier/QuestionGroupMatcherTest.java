@@ -16,6 +16,16 @@ class QuestionGroupMatcherTest {
 	private static final Match END = new Match(2, 0.92, 0.88, "발표 종료는 언제인가요?");
 
 	@Test
+	void ignoresUrlConditionsButPreservesSessionNumbersInTheQuestion() {
+		String text = "발표자료는 어디서 다운로드하나요?";
+		var linked = new Match(1, 1, 1.0, text + " https://example.com/123");
+		assertThat(QuestionGroupMatcher.choose(text + " https://example.com/456?회차=3", List.of(linked)))
+			.isEqualTo(linked);
+		var first = new Match(1, 1, 1.0, "1세션 " + text + " www.example.com/123");
+		assertThat(QuestionGroupMatcher.choose("2세션 " + text + " www.example.com/123", List.of(first))).isNull();
+	}
+
+	@Test
 	void requiresBothScoresAndSharedSubjectToRelaxCutoffs() {
 		assertThat(QuestionGroupMatcher.choose(TARGET, List.of(END, SAME))).isEqualTo(SAME);
 		assertThat(QuestionGroupMatcher.choose("공연은 몇 분인가요?", List.of(SAME))).isNull();

@@ -30,7 +30,8 @@ record QuestionExpression(Intent intent, String subject, List<String> conditions
 	private static final Pattern RECEIVE = Pattern.compile("수령|받[아는나으을죠]|받아요");
 
 	static QuestionExpression of(String text) {
-		String normalized = Normalizer.normalize(text, Normalizer.Form.NFKC).toLowerCase(Locale.ROOT);
+		String normalized = QuestionRuleClassifier.removeUrls(Normalizer.normalize(text, Normalizer.Form.NFKC))
+			.toLowerCase(Locale.ROOT);
 		String compact = SPACES.matcher(SEPARATE_NUMBER.matcher(normalized).replaceAll(",")).replaceAll("");
 		String canonical = normalize(compact);
 		String plain = PUNCTUATION.matcher(canonical).replaceAll("");
