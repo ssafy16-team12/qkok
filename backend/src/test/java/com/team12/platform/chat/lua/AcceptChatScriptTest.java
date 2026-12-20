@@ -92,11 +92,17 @@ class AcceptChatScriptTest {
 	@Test
 	@DisplayName("재전송은 도배 제한 횟수에 들어가지 않는다")
 	void resendDoesNotCountTowardRateLimit() {
-		for (int i = 1; i <= RATE_MAX; i++) {
-			accept(ROOM_ID, USER_ID, "msg-" + i);
+		accept(ROOM_ID, USER_ID, "msg-1");
+		String counter = redis.opsForValue().get(ChatKeys.rateLimit(ROOM_ID, USER_ID));
+
+		for (int i = 0; i < RATE_MAX; i++) {
+			assertThat(accept(ROOM_ID, USER_ID, "msg-1").get(0)).isEqualTo("DUP");
 		}
 
-		assertThat(accept(ROOM_ID, USER_ID, "msg-1").get(0)).isEqualTo("DUP");
+		assertThat(redis.opsForValue().get(ChatKeys.rateLimit(ROOM_ID, USER_ID))).isEqualTo(counter);
+		for (int i = 2; i <= RATE_MAX; i++) {
+			assertThat(accept(ROOM_ID, USER_ID, "msg-" + i).get(0)).isEqualTo("OK");
+		}
 	}
 
 	@Test
