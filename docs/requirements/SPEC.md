@@ -871,8 +871,8 @@ CREATE INDEX idx_notifications_event ON notifications (event_id);
 **받기: 채팅 접수 응답(`/user/queue/events`, 동일 노드)**
 | `type` | 본문 | 보내는 곳 |
 | --- | --- | --- |
-| `CHAT_ACCEPTED` | `{clientMsgId, seq, acceptedAt}` | 채팅 노드 (Lua 결과, Pub/Sub 거치지 않음) |
-| `CHAT_REJECTED` | `{clientMsgId, reason, retryAfterSeconds?}` (`RATE_LIMITED`일 때 남은 초, `EVENT_NOT_LIVE`, `TOO_LONG`, `NOT_JOINED`, `TEMPORARILY_UNAVAILABLE`). 승인하지 않은 방으로의 SEND는 `NOT_JOINED` 응답 대신 연결 단계의 권한 거절(STOMP `ERROR` 후 연결 종료)로 처리한다 | 채팅 노드 |
+| `CHAT_ACCEPTED` | `{type, clientMsgId, seq, acceptedAt}`. 본문 JSON에 `type`을 함께 담는다(예: `{"type":"CHAT_ACCEPTED","clientMsgId":"…","seq":1,"acceptedAt":"2026-12-20T01:02:03.123456Z"}`) | 채팅 노드 (Lua 결과, Pub/Sub 거치지 않음) |
+| `CHAT_REJECTED` | `{type, clientMsgId, reason, retryAfterSeconds?}` (`RATE_LIMITED`일 때 남은 초, `EVENT_NOT_LIVE`, `TOO_LONG`, `INVALID_REQUEST`(빈 본문, NUL 포함, `clientMsgId`가 UUID 형식이 아님), `NOT_JOINED`, `TEMPORARILY_UNAVAILABLE`). 본문 JSON 자체가 깨져 `clientMsgId`를 알 수 없으면 응답하지 않는다. 승인하지 않은 방으로의 SEND는 `NOT_JOINED` 응답 대신 연결 단계의 권한 거절(STOMP `ERROR` 후 연결 종료)로 처리한다 | 채팅 노드 |
 [추후 구현 PRIZE-12] 개인 `ENTRY_RESULT {giveawayId, result: "CLOSED"}`는 9.4의 개인 화면 결과 계약으로 보존한다. MVP는 방 마감 상태와 본인 당첨 조회를 사용한다. 이 후속 계약은 Web Push 유형을 추가하지 않으며 전달 방식은 미정이다.
 
 **알림 종류별 내용** (DB `notifications.payload`는 내역 문구와 푸시 문구의 재료)
@@ -1170,7 +1170,7 @@ PENDING_EMBED ─[3단계 임베딩 최대 5건 → 벡터 저장 → 방 잠금
 | 경품 응모 대상 | X | O | 호스트는 선착순·랜덤 대상에서 제외 |
 
 - 권한 확인은 API에서 매 요청마다 DB로 한다 (요청량이 적음).
-- 채팅 경로(초당 수천 건)에서는 DB를 보지 않는다. **구독할 때 한 번** 입장 여부를 DB로 확인해 WebSocket 세션 속성에 `joinedRooms`를 넣어 두고, 채팅마다 그것만 본다. 행사 상태(`LIVE`)는 채팅 노드 메모리에 방별로 두고 30초 주기 조회와 `EVENT_ENDED` 등 기존 방 상태 이벤트로 갱신한다. 노드 간 이벤트 전달 방식은 7.3에서 검토한다. 메모리가 늦게 갱신돼도 Redis의 `room:{r}:ended` 표시가 최종으로 막는다.
+- 채팅 경로(초당 수천 건)에서는 DB를 보지 않는다. **구독할 때 한 번** 입장 여부를 DB로 확인해 WebSocket 세션 속성에 `joinedRooms`를 넣어 두고, 채팅마다 그것만 본다. 행사 상태는 `SCHEDULED → LIVE → ENDED`로만 바뀌므로 채팅 노드가 `LIVE`나 `ENDED`를 한 번 DB에서 보면 메모리에 기억하고 다시 조회하지 않는다. `SCHEDULED`는 기억하지 않아 시작 직후 첫 채팅부터 바로 `LIVE`를 본다(주기 조회 없음). 조회 실패는 기억하지 않고 `TEMPORARILY_UNAVAILABLE`로 응답한다. 메모리가 늦게 갱신돼도 Redis의 `room:{r}:ended` 표시가 최종으로 막는다.
 - **경품 응모 자격(호스트 제외)은 캐시를 쓰지 않는다.** 선착순 판정과 랜덤 추첨 트랜잭션 안에서 `chat_rooms.host_id`를 DB로 조회한다. 질문 규칙에서의 호스트 채팅 제외처럼 당첨 결과에 영향이 없는 곳의 30초 캐시는 원문 추천안으로 유지한다.
 
 **행사 종료(`ENDED`) 뒤**
