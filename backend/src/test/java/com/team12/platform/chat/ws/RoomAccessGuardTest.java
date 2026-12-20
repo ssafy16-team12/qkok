@@ -35,6 +35,8 @@ import com.team12.platform.room.service.RoomQueryService;
 class RoomAccessGuardTest {
 	private static final JwtPrincipal USER = new JwtPrincipal(42L, "token", Instant.parse("2099-01-01T00:00:00Z"));
 
+	private static final String PERSONAL_SUBSCRIPTION = "sub-personal";
+
 	private final RoomQueryService rooms = mock(RoomQueryService.class);
 	private final ChatBroadcaster broadcaster = mock(ChatBroadcaster.class);
 	private final RoomAccessGuard guard = new RoomAccessGuard(rooms, broadcaster);
@@ -77,8 +79,30 @@ class RoomAccessGuardTest {
 		verify(broadcaster).join(eq(7L), any());
 	}
 
+	@Test
+	@DisplayName("개인 결과 구독을 해지한 뒤 등록된 방은 개인 구독이 다시 등록될 때 경계 순번을 정한다")
+	void waitsAgainAfterPersonalUnsubscribe() {
+		registerPersonal();
+		var unsubscribe = StompHeaderAccessor.create(StompCommand.UNSUBSCRIBE);
+		unsubscribe.setSubscriptionId(PERSONAL_SUBSCRIPTION);
+		unsubscribe.setSessionAttributes(session);
+		guard.preSend(MessageBuilder.createMessage(new byte[0], unsubscribe.getMessageHeaders()), null);
+
+		guard.afterMessageHandled(frame(StompCommand.SUBSCRIBE, "/topic/events/7"), null,
+			mock(SimpleBrokerMessageHandler.class), null);
+		verify(broadcaster, never()).join(anyLong(), any());
+
+		registerPersonal();
+		verify(broadcaster).join(eq(7L), any());
+	}
+
 	private void registerPersonal() {
-		guard.afterMessageHandled(frame(StompCommand.SUBSCRIBE, "/user/queue/events"), null,
+		var subscribe = StompHeaderAccessor.create(StompCommand.SUBSCRIBE);
+		subscribe.setDestination("/user/queue/events");
+		subscribe.setSubscriptionId(PERSONAL_SUBSCRIPTION);
+		subscribe.setUser(USER);
+		subscribe.setSessionAttributes(session);
+		guard.afterMessageHandled(MessageBuilder.createMessage(new byte[0], subscribe.getMessageHeaders()), null,
 			mock(UserDestinationMessageHandler.class), null);
 	}
 

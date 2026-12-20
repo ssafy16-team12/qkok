@@ -1,8 +1,10 @@
 package com.team12.platform.chat.ws;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -46,6 +48,9 @@ class RoomAccessGuard implements ExecutorChannelInterceptor {
 			authorizeSubscribe(accessor);
 		} else if (accessor.getCommand() == StompCommand.SEND) {
 			authorizeSend(accessor);
+		} else if (accessor.getCommand() == StompCommand.UNSUBSCRIBE && accessor.getSessionAttributes() != null) {
+			// 해지는 받는 즉시 반영한다. 개인 구독이 없는 동안 등록된 방은 다시 구독될 때까지 기다린다
+			subscriptionState(accessor).unsubscribed(accessor.getSubscriptionId());
 		}
 		return message;
 	}
@@ -75,11 +80,10 @@ class RoomAccessGuard implements ExecutorChannelInterceptor {
 			return;
 		}
 		String destination = accessor.getDestination();
-		var state = (SubscriptionState)accessor.getSessionAttributes()
-			.computeIfAbsent(SUBSCRIPTION_STATE, key -> new SubscriptionState());
+		var state = subscriptionState(accessor);
 		List<Long> ready = List.of();
 		if (PERSONAL_RESULTS.equals(destination) && handler instanceof UserDestinationMessageHandler) {
-			ready = state.personalRegistered();
+			ready = state.personalRegistered(accessor.getSubscriptionId());
 		} else if (handler instanceof AbstractBrokerMessageHandler) {
 			Matcher matcher = ROOM_TOPIC.matcher(destination);
 			if (matcher.matches()) {
@@ -133,22 +137,31 @@ class RoomAccessGuard implements ExecutorChannelInterceptor {
 		return new MessageDeliveryException("이 방을 이용할 권한이 없습니다.");
 	}
 
+	private static SubscriptionState subscriptionState(StompHeaderAccessor accessor) {
+		return (SubscriptionState)accessor.getSessionAttributes()
+			.computeIfAbsent(SUBSCRIPTION_STATE, key -> new SubscriptionState());
+	}
+
 	/**
 	 * 한 연결에서 브로커에 등록된 구독. 개인 결과 구독 전에 등록된 방은 기다렸다가 함께 경계 순번을 보낸다.
 	 */
 	static final class SubscriptionState {
-		private boolean personal;
+		private final Set<String> personalIds = new HashSet<>();
 		private final List<Long> waitingRooms = new ArrayList<>();
 
-		synchronized List<Long> personalRegistered() {
-			personal = true;
+		synchronized List<Long> personalRegistered(String subscriptionId) {
+			personalIds.add(subscriptionId);
 			var ready = List.copyOf(waitingRooms);
 			waitingRooms.clear();
 			return ready;
 		}
 
+		synchronized void unsubscribed(String subscriptionId) {
+			personalIds.remove(subscriptionId);
+		}
+
 		synchronized List<Long> roomRegistered(long roomId) {
-			if (personal) {
+			if (!personalIds.isEmpty()) {
 				return List.of(roomId);
 			}
 			waitingRooms.add(roomId);
