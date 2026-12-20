@@ -7,7 +7,14 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 
 import org.junit.jupiter.api.DisplayName;
@@ -66,5 +73,31 @@ class RoomStatusCacheTest {
 		clock.addAndGet(RoomStatusCache.LIVE_RECHECK.toNanos());
 		assertThat(cache.status(7L)).contains(RoomStatus.ENDED);
 		verify(rooms, times(2)).findStatus(7L);
+	}
+
+	@Test
+	@DisplayName("같은 방을 동시에 조회하면 DB 조회는 한 번만 하고 결과를 함께 쓴다")
+	void coalescesConcurrentLoads() throws Exception {
+		var release = new CountDownLatch(1);
+		when(rooms.findStatus(7L)).thenAnswer(invocation -> {
+			release.await(5, TimeUnit.SECONDS);
+			return Optional.of(RoomStatus.LIVE);
+		});
+		ExecutorService pool = Executors.newFixedThreadPool(8);
+		try {
+			List<Future<Optional<RoomStatus>>> results = new ArrayList<>();
+			for (int i = 0; i < 8; i++) {
+				results.add(pool.submit(() -> cache.status(7L)));
+			}
+			Thread.sleep(200);
+			release.countDown();
+
+			for (var result : results) {
+				assertThat(result.get(5, TimeUnit.SECONDS)).contains(RoomStatus.LIVE);
+			}
+			verify(rooms, times(1)).findStatus(7L);
+		} finally {
+			pool.shutdownNow();
+		}
 	}
 }

@@ -3,6 +3,8 @@ package com.team12.platform.chat.ws;
 import java.time.Duration;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.LongSupplier;
 
@@ -26,6 +28,7 @@ class RoomStatusCache {
 	private final RoomQueryService rooms;
 	private final LongSupplier nanoTime;
 	private final Map<Long, Remembered> known = new ConcurrentHashMap<>();
+	private final Map<Long, CompletableFuture<Optional<RoomStatus>>> loading = new ConcurrentHashMap<>();
 
 	@Autowired
 	RoomStatusCache(RoomQueryService rooms) {
@@ -43,6 +46,35 @@ class RoomStatusCache {
 		if (remembered != null && remembered.stillValid(now)) {
 			return Optional.of(remembered.status());
 		}
+		return loadOnce(roomId, now);
+	}
+
+	/**
+	 * 같은 방을 동시에 조회하는 요청은 먼저 시작한 DB 조회 하나의 결과를 함께 쓴다.
+	 */
+	private Optional<RoomStatus> loadOnce(long roomId, long now) {
+		var mine = new CompletableFuture<Optional<RoomStatus>>();
+		var running = loading.putIfAbsent(roomId, mine);
+		if (running != null) {
+			try {
+				return running.join();
+			} catch (CompletionException e) {
+				throw e.getCause() instanceof RuntimeException cause ? cause : e;
+			}
+		}
+		try {
+			Optional<RoomStatus> result = load(roomId, now);
+			mine.complete(result);
+			return result;
+		} catch (RuntimeException e) {
+			mine.completeExceptionally(e);
+			throw e;
+		} finally {
+			loading.remove(roomId, mine);
+		}
+	}
+
+	private Optional<RoomStatus> load(long roomId, long now) {
 		Optional<RoomStatus> found = rooms.findStatus(roomId);
 		if (found.isEmpty() || found.get() == RoomStatus.SCHEDULED) {
 			return found;

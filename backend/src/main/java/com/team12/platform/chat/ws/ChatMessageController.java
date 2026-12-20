@@ -8,7 +8,7 @@ import org.springframework.dao.DataAccessException;
 import org.springframework.messaging.handler.annotation.DestinationVariable;
 import org.springframework.messaging.handler.annotation.MessageMapping;
 import org.springframework.messaging.simp.SimpMessageHeaderAccessor;
-import org.springframework.messaging.simp.annotation.SendToUser;
+import org.springframework.messaging.simp.SimpMessageSendingOperations;
 import org.springframework.stereotype.Controller;
 
 import com.team12.platform.chat.lua.ChatAcceptanceService;
@@ -25,12 +25,21 @@ import lombok.RequiredArgsConstructor;
 class ChatMessageController {
 	private final RoomStatusCache statuses;
 	private final ChatAcceptanceService acceptance;
+	private final SimpMessageSendingOperations messaging;
 
+	/**
+	 * 접수 결과는 보낸 연결에만 보낸다. 그 연결이 이미 닫혔으면 버린다.
+	 */
 	@MessageMapping("/events/{roomId}/chat")
-	@SendToUser(destinations = "/queue/events", broadcast = false)
-	ChatReply send(
+	void send(
 		@DestinationVariable
 		long roomId, ChatSendRequest request, JwtPrincipal principal,
+		SimpMessageHeaderAccessor accessor) {
+		messaging.convertAndSend(PersonalDestinations.events(accessor.getSessionId()),
+			reply(roomId, request, principal, accessor));
+	}
+
+	private ChatReply reply(long roomId, ChatSendRequest request, JwtPrincipal principal,
 		SimpMessageHeaderAccessor accessor) {
 		Optional<RoomStatus> status;
 		try {
