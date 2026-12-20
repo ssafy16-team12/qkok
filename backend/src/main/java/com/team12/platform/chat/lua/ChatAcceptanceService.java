@@ -76,7 +76,7 @@ public class ChatAcceptanceService {
 
 		String normalizedId = clientMsgId.toLowerCase(Locale.ROOT);
 		List<String> keys = List.of(ChatKeys.seq(roomId), ChatKeys.chat(roomId), ChatKeys.ended(roomId),
-			ChatKeys.rateLimit(roomId, userId), ChatKeys.dedup(roomId, userId, normalizedId));
+			ChatKeys.rateLimit(roomId, userId), ChatKeys.dedup(roomId, userId, normalizedId), ChatKeys.paused(roomId));
 		List<?> raw;
 		try {
 			raw = redis.execute(acceptChatScript, keys,

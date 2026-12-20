@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -45,6 +46,9 @@ class AcceptChatScriptTest {
 	private StringRedisTemplate redis;
 
 	@Autowired
+	private ChatAcceptanceService acceptance;
+
+	@Autowired
 	@SuppressWarnings("rawtypes")
 	private RedisScript<List> acceptChatScript;
 
@@ -56,7 +60,8 @@ class AcceptChatScriptTest {
 
 	@BeforeEach
 	void deleteRoomKeys() {
-		redis.delete(List.of(ChatKeys.seq(ROOM_ID), ChatKeys.chat(ROOM_ID), ChatKeys.ended(ROOM_ID)));
+		redis.delete(List.of(ChatKeys.seq(ROOM_ID), ChatKeys.chat(ROOM_ID), ChatKeys.ended(ROOM_ID),
+			ChatKeys.paused(ROOM_ID)));
 		redis.delete(redis.keys("room:{" + ROOM_ID + "}:ratelimit:*"));
 		redis.delete(redis.keys("room:{" + ROOM_ID + "}:dedup:*"));
 	}
@@ -70,6 +75,22 @@ class AcceptChatScriptTest {
 		redis.expire(ChatKeys.rateLimit(ROOM_ID, USER_ID), Duration.ofMillis(2_211));
 
 		assertThat(accept(ROOM_ID, USER_ID, "msg-late").get(1)).isEqualTo("3");
+	}
+
+	@Test
+	@DisplayName("복구 중지 중에는 실제 접수 경로에서 재전송에 처음 결과를, 새 채팅에 일시 장애를 주고 순번, Stream, 도배 횟수는 그대로다")
+	void pausedRoomAnswersResendAndRejectsNewChat() {
+		String first = UUID.randomUUID().toString();
+		var accepted = acceptance.accept(ROOM_ID, USER_ID, NICKNAME, TEXT, first);
+		String counter = redis.opsForValue().get(ChatKeys.rateLimit(ROOM_ID, USER_ID));
+		redis.opsForValue().set(ChatKeys.paused(ROOM_ID), "1");
+
+		assertThat(acceptance.accept(ROOM_ID, USER_ID, NICKNAME, TEXT, first)).isEqualTo(accepted);
+		assertThat(acceptance.accept(ROOM_ID, USER_ID, NICKNAME, TEXT, UUID.randomUUID().toString()))
+			.isEqualTo(new ChatAcceptResult.Rejected(ChatRejectReason.TEMPORARILY_UNAVAILABLE));
+		assertThat(redis.opsForValue().get(ChatKeys.seq(ROOM_ID))).isEqualTo("1");
+		assertThat(redis.opsForStream().size(ChatKeys.chat(ROOM_ID))).isEqualTo(1);
+		assertThat(redis.opsForValue().get(ChatKeys.rateLimit(ROOM_ID, USER_ID))).isEqualTo(counter);
 	}
 
 	@Test
@@ -228,7 +249,7 @@ class AcceptChatScriptTest {
 	@SuppressWarnings("unchecked")
 	private List<Object> accept(long roomId, long userId, String clientMsgId, boolean knownEnded) {
 		List<String> keys = List.of(ChatKeys.seq(roomId), ChatKeys.chat(roomId), ChatKeys.ended(roomId),
-			ChatKeys.rateLimit(roomId, userId), ChatKeys.dedup(roomId, userId, clientMsgId));
+			ChatKeys.rateLimit(roomId, userId), ChatKeys.dedup(roomId, userId, clientMsgId), ChatKeys.paused(roomId));
 		return redis.execute(acceptChatScript, keys, String.valueOf(userId), NICKNAME, TEXT, clientMsgId,
 			String.valueOf(RATE_MAX), String.valueOf(RATE_WINDOW_SECONDS * 1000),
 			String.valueOf(DEDUP_SECONDS * 1000),

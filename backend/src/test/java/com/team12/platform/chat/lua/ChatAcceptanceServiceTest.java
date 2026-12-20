@@ -35,7 +35,8 @@ class ChatAcceptanceServiceTest {
 	private static final String TEXT = "안녕하세요";
 	private static final String CLIENT_MSG_ID = "3f2b8c1e-9a4d-4e6f-8b7a-1c2d3e4f5a6b";
 	private static final List<String> KEYS = List.of(ChatKeys.seq(ROOM_ID), ChatKeys.chat(ROOM_ID),
-		ChatKeys.ended(ROOM_ID), ChatKeys.rateLimit(ROOM_ID, USER_ID), ChatKeys.dedup(ROOM_ID, USER_ID, CLIENT_MSG_ID));
+		ChatKeys.ended(ROOM_ID), ChatKeys.rateLimit(ROOM_ID, USER_ID), ChatKeys.dedup(ROOM_ID, USER_ID, CLIENT_MSG_ID),
+		ChatKeys.paused(ROOM_ID));
 
 	@Mock
 	private StringRedisTemplate redis;

@@ -28,4 +28,11 @@ public final class ChatKeys {
 	public static String ended(long roomId) {
 		return "room:{%d}:ended".formatted(roomId);
 	}
+
+	/**
+	 * Redis 장애 복구 중 접수 정지 표시(OPS-02). 있으면 채팅 Lua가 {@code TEMPORARILY_UNAVAILABLE}로 거절한다.
+	 */
+	public static String paused(long roomId) {
+		return "room:{%d}:paused".formatted(roomId);
+	}
 }

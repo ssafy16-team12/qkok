@@ -38,6 +38,13 @@ class ChatAcceptResultParserTest {
 	}
 
 	@Test
+	@DisplayName("PAUSED는 TEMPORARILY_UNAVAILABLE 거절이 된다")
+	void parsesPausedAsTemporarilyUnavailable() {
+		assertThat(ChatAcceptResultParser.parse(List.of("PAUSED", "", "")))
+			.isEqualTo(new ChatAcceptResult.Rejected(ChatRejectReason.TEMPORARILY_UNAVAILABLE));
+	}
+
+	@Test
 	@DisplayName("DUP은 처음 접수 결과와 같은 접수 성공이 된다")
 	void parsesDuplicateAsAccepted() {
 		assertThat(ChatAcceptResultParser.parse(List.of("DUP", "7", "1765350000123456")))

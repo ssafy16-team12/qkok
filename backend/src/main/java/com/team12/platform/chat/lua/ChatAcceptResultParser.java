@@ -29,6 +29,7 @@ final class ChatAcceptResultParser {
 			case "OK", "DUP" -> parseAccepted(raw, second, third);
 			case "ENDED" -> parseEnded(raw, second, third);
 			case "RATE_LIMITED" -> parseRateLimited(raw, second, third);
+			case "PAUSED" -> parsePaused(raw, second, third);
 			default -> throw violation(raw, null);
 		};
 	}
@@ -56,6 +57,13 @@ final class ChatAcceptResultParser {
 		// TTL이 막 끝나 0이나 -1(만료 없음, 정상 경로에서는 없음)이면 1초 뒤 재시도로 안내한다
 		int retryAfter = Math.max(1, Integer.parseInt(retryAfterText));
 		return new ChatAcceptResult.Rejected(ChatRejectReason.RATE_LIMITED, retryAfter);
+	}
+
+	private static ChatAcceptResult parsePaused(List<?> raw, String second, String third) {
+		if (!second.isEmpty() || !third.isEmpty()) {
+			throw violation(raw, null);
+		}
+		return new ChatAcceptResult.Rejected(ChatRejectReason.TEMPORARILY_UNAVAILABLE);
 	}
 
 	private static ChatAcceptResult parseEnded(List<?> raw, String second, String third) {
