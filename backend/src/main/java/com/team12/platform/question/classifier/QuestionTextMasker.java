@@ -25,17 +25,30 @@ public final class QuestionTextMasker {
 			+ "\\p{Nd}{3,4}" + SEPARATOR + "\\p{Nd}{4}|1[568]\\p{Nd}{2}[\\h.-]+\\p{Nd}{4})(?!\\p{Nd})");
 	private static final Pattern LONG_NUMBER = Pattern.compile("\\p{Nd}{6,}");
 
-	/** 모델 요청과 내부 표현 비교에 동일한 입력을 사용한다. */
+	/** 모델 입력에는 개인정보 종류만 남긴다. */
 	String prepare(String text) {
+		return mask(normalize(text)).strip();
+	}
+
+	// [전화번호] 같은 대체 문구가 질문 의도를 바꾸지 않도록 비교할 때만 공백으로 치환한다.
+	String comparisonText(String text) {
+		return redact(normalize(text), false).strip();
+	}
+
+	private static String normalize(String text) {
 		String normalized = Normalizer.normalize(text, Normalizer.Form.NFKC);
 		String withoutLinks = QuestionRuleClassifier.removeUrls(normalized);
-		return mask(REPEATED_JAMO.matcher(withoutLinks).replaceAll("$1")).strip();
+		return REPEATED_JAMO.matcher(withoutLinks).replaceAll("$1");
 	}
 
 	public String mask(String text) {
+		return redact(text, true);
+	}
+
+	private static String redact(String text, boolean label) {
 		// 이메일과 전화번호 안의 긴 숫자열이 먼저 가려지면 나머지 일부가 남을 수 있습니다.
-		String maskedEmails = EMAIL.matcher(text).replaceAll("[이메일]");
-		String maskedPhones = PHONE.matcher(maskedEmails).replaceAll("[전화번호]");
-		return LONG_NUMBER.matcher(maskedPhones).replaceAll("[숫자]");
+		String maskedEmails = EMAIL.matcher(text).replaceAll(label ? "[이메일]" : " ");
+		String maskedPhones = PHONE.matcher(maskedEmails).replaceAll(label ? "[전화번호]" : " ");
+		return LONG_NUMBER.matcher(maskedPhones).replaceAll(label ? "[숫자]" : " ");
 	}
 }
