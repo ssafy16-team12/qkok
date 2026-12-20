@@ -1815,7 +1815,7 @@ DELETE FROM chat_messages WHERE chat_room_id = :r;
 | 통합 | Testcontainers (pgvector, Redis 7, MinIO) | API/JWT, Lua 스크립트, 다중 Chat Server의 XREAD 배치 전파, Persister 묶음, 추첨, 쿠폰 입력 코드·배정, 분류기 단계, Web Push 계약 |
 | 동시성 | Testcontainers + 여러 스레드·여러 프로세스 | 아래 표 |
 | 부하 | k6 또는 JMeter [미정] | 13장 측정 항목. 단계별 동시 접속, 선착순 버스트, 발표 직후 읽기 몰림, Chat Server 수평 확장과 Redis 읽기 부하 |
-| AI 평가 | Python 노트북 | 9.7 평가 (판별 재현율, 편입 정밀도) |
+| AI 평가 | [Java 21 평가 명령과 Node.js 채점 도구](../../scripts/question-evaluation/README.md) | [OPS-05 합성 채팅 240건 평가](../design/qa-110-embedding-evaluation.md)에서 조정·검증 주제를 분리해 판별 재현율·편입 정밀도·재현율과 임계값을 비교한다. 기본값은 모의 실행이며 GMS 실측은 명시 실행으로 분리한다. 모델 호출별 지연과 채팅 접수부터 묶음 반영까지의 지연을 구분한다. |
 
 **반드시 있어야 할 동시성·장애 테스트**
 | # | 시나리오 | 기대 결과 |

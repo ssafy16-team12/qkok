@@ -16,9 +16,6 @@ import lombok.RequiredArgsConstructor;
 @Profile("classifier")
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class QuestionGroupPlacementRepository {
-	private static final double MIN_SIMILARITY = 0.80;
-	private static final double MIN_REPRESENTATIVE_SIMILARITY = 0.70;
-	private static final double MIN_MARGIN = 0.03;
 	private static final String PROFILE = GmsQuestionModels.EMBEDDING_PROFILE;
 
 	private final JdbcClient jdbc;
@@ -113,12 +110,8 @@ class QuestionGroupPlacementRepository {
 			return null;
 		}
 		var best = matches.getFirst();
-		if (best.score() < MIN_SIMILARITY || best.representativeScore() == null
-			|| best.representativeScore() < MIN_REPRESENTATIVE_SIMILARITY
-			|| (matches.size() > 1 && best.score() - matches.get(1).score() < MIN_MARGIN)) {
-			return null;
-		}
-		return best;
+		Double second = matches.size() > 1 ? matches.get(1).score() : null;
+		return QuestionMatchPolicy.CURRENT.accepts(best.score(), best.representativeScore(), second) ? best : null;
 	}
 
 	private long createGroup(long roomId, long questionId) {
