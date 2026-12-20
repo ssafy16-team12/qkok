@@ -659,7 +659,13 @@ CREATE INDEX idx_notifications_event ON notifications (event_id);
 
 - `chat_rooms.end_stream_id`에 종료 시점의 마지막 채팅 Stream ID를 기록한다. 기존 행의 값은 NULL로 유지한다.
 
-**Flyway V10 · 신규 행사의 임베딩 기본값**
+**Flyway V12 · Web Push 발송 (NOTI-01, NOTI-09)**
+
+- `notifications`에 `push_attempts` INT 기본 0, `push_claim_token` UUID, `push_lease_until`과 `PENDING` 발송 대기 부분 인덱스를 추가한다.
+- `push_subscriptions`: `id`, `user_id` FK, `endpoint` VARCHAR(2048) UK, `p256dh`, `auth`, `created_at`, `last_success_at`. 같은 `endpoint`는 마지막으로 등록한 사용자 한 명의 구독이다.
+- 번호는 병합 시점에 정한다: develop에 먼저 병합되는 마이그레이션부터 develop의 마지막 번호 다음 번호를 쓰고, 나중에 병합하는 브랜치는 병합 직전에 번호를 다시 매긴다. 그래야 이미 적용된 DB를 초기화하지 않고 순서대로 올라간다. [팀 확인 필요]
+
+**[Flyway V13](../../backend/src/main/resources/db/migration/V13__default_new_room_embedding_profile.sql) · 신규 행사의 임베딩 기본값**
 
 - `chat_rooms.embedding_profile`의 기본값만 `oai-te3l-1536-sym-v1`로 바꾼다. 기존 행과 임베딩은 그대로 둔다. 적용 전의 예약 행사도 기존 프로필을 유지한다. [프로필 전환과 배포 순서](../adr/0007-semantic-placement.md)
 
@@ -911,15 +917,15 @@ CREATE INDEX idx_notifications_event ON notifications (event_id);
 **받기: 채팅 접수 응답(`/user/queue/events`, 동일 노드)**
 | `type` | 본문 | 보내는 곳 |
 | --- | --- | --- |
-| `CHAT_ACCEPTED` | `{clientMsgId, seq, acceptedAt}` | 채팅 노드 (Lua 결과, Pub/Sub 거치지 않음) |
-| `CHAT_REJECTED` | `{clientMsgId, reason, retryAfterSeconds?}` (`RATE_LIMITED`일 때 남은 초, `EVENT_NOT_LIVE`, `TOO_LONG`, `NOT_JOINED`, `TEMPORARILY_UNAVAILABLE`). 승인하지 않은 방으로의 SEND는 `NOT_JOINED` 응답 대신 연결 단계의 권한 거절(STOMP `ERROR` 후 연결 종료)로 처리한다 | 채팅 노드 |
+| `CHAT_ACCEPTED` | `{type, clientMsgId, seq, acceptedAt}`. 본문 JSON에 `type`을 함께 담는다(예: `{"type":"CHAT_ACCEPTED","clientMsgId":"…","seq":1,"acceptedAt":"2026-12-20T01:02:03.123456Z"}`) | 채팅 노드 (Lua 결과, Pub/Sub 거치지 않음) |
+| `CHAT_REJECTED` | `{type, clientMsgId, reason, retryAfterSeconds?}` (`RATE_LIMITED`일 때 남은 초, `EVENT_NOT_LIVE`, `TOO_LONG`, `INVALID_REQUEST`(빈 본문, NUL 포함, `clientMsgId`가 UUID 형식이 아님), `NOT_JOINED`, `TEMPORARILY_UNAVAILABLE`). 본문 JSON 자체가 깨져 `clientMsgId`를 알 수 없으면 응답하지 않는다. 승인하지 않은 방으로의 SEND는 `NOT_JOINED` 응답 대신 연결 단계의 권한 거절(STOMP `ERROR` 후 연결 종료)로 처리한다 | 채팅 노드 |
 [추후 구현 PRIZE-12] 개인 `ENTRY_RESULT {giveawayId, result: "CLOSED"}`는 9.4의 개인 화면 결과 계약으로 보존한다. MVP는 방 마감 상태와 본인 당첨 조회를 사용한다. 이 후속 계약은 Web Push 유형을 추가하지 않으며 전달 방식은 미정이다.
 
 **알림 종류별 내용** (DB `notifications.payload`는 내역 문구와 푸시 문구의 재료)
 | `type` | payload | 웹 푸시 |
 | --- | --- | --- |
 | `WON` | `{eventId, eventTitle, giveawayId, prizeName, winRank, winnerId}` | 제목 "당첨됐어요", 본문 "{prizeName} 당첨! 눌러서 확인하세요", 링크 내 당첨 |
-| `ANSWER_STARTED` | `{eventId, eventTitle, groupId, representativeText}` | 제목 "질문에 답변을 시작해요", 본문 "{representativeText}", 링크 행사 화면 |
+| `ANSWER_STARTED` | `{eventId, eventTitle, groupId, representativeText}` | 제목 "질문에 답변을 시작해요", 본문 "내 질문에 답변을 시작했어요. 눌러서 확인하세요"(대표 질문은 사용자 원문이라 개인정보가 있을 수 있어 넣지 않음), 링크 행사 화면 |
 | `COUPON_ASSIGNED` | `{eventId, giveawayId, winnerId, prizeName}` | 제목 "기프티콘이 지급됐어요", 본문 "내 당첨에서 확인하세요", 링크 내 당첨. 문구 [추천] |
 
 - 수신자별 알림 ID·내용을 분리한다. 푸시에는 쿠폰 이미지·코드 및 개인정보를 담지 않는다. 대표 질문에서 식별 정보가 검출되면 푸시용 문구에서 마스킹하는 방식은 구현 검토다.
@@ -1043,7 +1049,7 @@ PENDING_EMBED ─[3단계 임베딩 최대 5건 → 벡터 저장 → 방 잠금
 - **QA-17 운영 경보** · 분류 워커는 `UNVERIFIED` 또는 `FAILED` 전환이 커밋된 뒤 `QUESTION_CLASSIFICATION_FAILED` 경고와 `qkok.question.classification.failures` 누적 건수를 기록한다. 즉시 중단한 입력·요청 오류와 마지막 작업권 만료(`LEASE_EXPIRED`)도 포함한다. 재시도 대기, 무효 결과, 롤백은 세지 않는다.
 - 지표 태그는 `stage`(LLM·EMBEDDING)와 `reason`(오류 분류)만 사용한다. 운영 로그에서 행사 ID와 실패 상태, 건수를 확인한다. 질문 원문·사용자 정보·작업 토큰은 기록하지 않는다. 지표는 프로세스 단위이며 외부 알림 채널과 집계는 OPS-13에서 연동한다.
 - **개인정보:** 외부 전송 전 전화번호·이메일·긴 숫자열 마스킹. 닉네임·사용자 ID는 보내지 않음.
-- SSAFY GMS의 `gpt-4o-mini`로 질문 후보를 판별한다. 1,536차원 벡터는 기존 행사에서 small, V10 적용 후 생성한 행사에서 large를 사용한다. 신규 행사는 모호한 후보만 같은 GPT 모델로 재판정한다. 각 호출은 최대 5건이며 대기 항목이 더 적어도 처리한다. 질문 묶음 편입 p95는 4.3의 평상시 5초·대규모 트래픽 10초 기준으로 평가한다. 기존 [질문 판별·임베딩 설계](../design/qa-76-gms-question-models.md)와 [운영 워커 전환 결과](../design/qa-127-semantic-review.md)를 참고한다.
+- SSAFY GMS의 `gpt-4o-mini`로 질문 후보를 판별한다. 1,536차원 벡터는 기존 행사에서 small, V13 적용 후 생성한 행사에서 large를 사용한다. 신규 행사는 모호한 후보만 같은 GPT 모델로 재판정한다. 각 호출은 최대 5건이며 대기 항목이 더 적어도 처리한다. 질문 묶음 편입 p95는 4.3의 평상시 5초·대규모 트래픽 10초 기준으로 평가한다. 기존 [질문 판별·임베딩 설계](../design/qa-76-gms-question-models.md)와 [운영 워커 전환 결과](../design/qa-127-semantic-review.md)를 참고한다.
 
 ### 9.8 답변과 알림 [확정]
 - 호스트가 답변을 시작하면 행사 잠금 안에서 묶음을 `ANSWERING`으로 바꾸고 유효 질문자마다 시작 알림을 기록한다. 커밋된 알림이 Web Push 대상이다.
@@ -1212,7 +1218,7 @@ PENDING_EMBED ─[3단계 임베딩 최대 5건 → 벡터 저장 → 방 잠금
 | 경품 응모 대상 | X | O | 호스트는 선착순·랜덤 대상에서 제외 |
 
 - 권한 확인은 API에서 매 요청마다 DB로 한다 (요청량이 적음).
-- 채팅 경로(초당 수천 건)에서는 DB를 보지 않는다. **구독할 때 한 번** 입장 여부를 DB로 확인해 WebSocket 세션 속성에 `joinedRooms`를 넣어 두고, 채팅마다 그것만 본다. 행사 상태(`LIVE`)는 채팅 노드 메모리에 방별로 두고 30초 주기 조회와 `EVENT_ENDED` 등 기존 방 상태 이벤트로 갱신한다. 노드 간 이벤트 전달 방식은 7.3에서 검토한다. 메모리가 늦게 갱신돼도 Redis의 `room:{r}:ended` 표시가 최종으로 막는다.
+- 채팅 경로(초당 수천 건)에서는 DB를 보지 않는다. **구독할 때 한 번** 입장 여부를 DB로 확인해 WebSocket 세션 속성에 `joinedRooms`를 넣어 두고, 채팅마다 그것만 본다. 행사 상태는 `SCHEDULED → LIVE → ENDED`로만 바뀌므로 채팅 노드가 `ENDED`를 한 번 DB에서 보면 메모리에 계속 기억하고, `LIVE`는 1분 동안 기억한 뒤 다시 조회한다(종료 7일 뒤 `ended` 표시가 만료돼도 1분 안에 종료를 알아챔). `SCHEDULED`는 기억하지 않아 시작 직후 첫 채팅부터 바로 `LIVE`를 본다(주기 조회 없음). 조회 실패는 기억하지 않고 `TEMPORARILY_UNAVAILABLE`로 응답한다. 메모리가 늦게 갱신돼도 Redis의 `room:{r}:ended` 표시가 최종으로 막는다.
 - **경품 응모 자격(호스트 제외)은 캐시를 쓰지 않는다.** 선착순 판정과 랜덤 추첨 트랜잭션 안에서 `chat_rooms.host_id`를 DB로 조회한다. 질문 규칙에서의 호스트 채팅 제외처럼 당첨 결과에 영향이 없는 곳의 30초 캐시는 원문 추천안으로 유지한다.
 
 **행사 종료(`ENDED`) 뒤**
@@ -1613,6 +1619,7 @@ UPDATE notifications
 ```
 - 개인 WebSocket 수신 확인과 3초 fallback은 제거했다. `SENT`는 푸시 서비스 수락 결과이며 기기의 실제 표시와 구분한다. 구독이 없어 `SKIPPED`여도 알림 행을 내역에 남긴다.
 - 푸시 본문: `{title, body, url, tag: notificationId}`. 쿠폰 정보·개인정보 없음.
+- **[구현, NOTI-09]** 한 알림의 구독 중 하나라도 2xx면 `SENT`, 구독이 없거나 모두 404/410(구독 삭제)이면 `SKIPPED`, 그 밖의 실패(5xx, 429, 시간 초과)가 남으면 재시도한다. 암호화(RFC 8291 aes128gcm)와 VAPID 서명(ES256)은 JDK 기본 암호 기능으로 구현하고 RFC 8291 예시 값으로 검증한다. VAPID 키(`VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`)가 없으면 Worker는 시작하되 발송하지 않고 경고를 남긴다. 링크는 답변 시작 `/events/{eventId}`, 당첨과 기프티콘 `/me/wins`. 구독 `endpoint`는 허용한 푸시 서비스 호스트(`qkok.push.allowed-endpoint-hosts`: FCM, Mozilla, Apple, `*.notify.windows.com`)의 https 기본 포트 주소만 등록하고, 발송 직전에도 다시 확인해 허용 밖이면 보내지 않고 구독을 지운다(SSRF 방지). 발송 대기는 전용 스레드(`push-worker`)에서 돌아 같은 Worker의 다른 스케줄 작업을 막지 않는다. 동시 발송은 최대 10건이고, 주기마다 빈 슬롯 수만큼만 선점하며 발송 완료를 기다리지 않는다. 404/410으로 구독을 지울 때는 보낼 때 읽은 구독(사용자, 키)이 그대로일 때만 지운다.
 - **전달 보장은 "최소 한 번"**이다. 발송기가 보내고 완료를 기록하기 전에 죽으면 다시 보낼 수 있다. 같은 알림은 서비스 워커의 `tag = notificationId`와 클라이언트의 알림 ID 중복 제거로 한 번만 보인다.
 
 ### 16.10 전체 채팅 전파 (Batch Broadcasting)
