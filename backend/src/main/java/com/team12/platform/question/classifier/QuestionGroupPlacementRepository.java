@@ -24,11 +24,16 @@ class QuestionGroupPlacementRepository {
 
 	@Transactional(propagation = Propagation.MANDATORY)
 	void saveEmbedding(long questionId, long contentVersion, float[] vector) {
+		saveEmbedding(questionId, contentVersion, vector, GmsEmbeddingProfile.SMALL);
+	}
+
+	@Transactional(propagation = Propagation.MANDATORY)
+	void saveEmbedding(long questionId, long contentVersion, float[] vector, GmsEmbeddingProfile profile) {
 		jdbc.sql("""
 			UPDATE questions SET embedding = CAST(:embedding AS vector),
 				embedding_profile = :profile, embedding_version = :version
 			WHERE id = :questionId
-			""").param("embedding", toSqlVector(vector)).param("profile", PROFILE)
+			""").param("embedding", toSqlVector(vector)).param("profile", profile.getProfileId())
 			.param("version", contentVersion).param("questionId", questionId).update();
 	}
 
@@ -68,6 +73,11 @@ class QuestionGroupPlacementRepository {
 	private void place(long roomId, PendingQuestion question) {
 		long questionId = question.id();
 		Match match = QuestionGroupMatcher.choose(question.content(), findMatches(roomId, question.embedding()));
+		store(roomId, questionId, match);
+	}
+
+	@Transactional(propagation = Propagation.MANDATORY)
+	void store(long roomId, long questionId, Match match) {
 		long groupId = match == null ? createGroup(roomId, questionId) : match.id();
 		jdbc.sql("""
 			UPDATE questions SET group_id = :groupId, stage = 'GROUPED',

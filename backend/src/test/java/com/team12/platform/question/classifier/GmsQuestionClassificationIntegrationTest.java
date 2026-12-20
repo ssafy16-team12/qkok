@@ -5,6 +5,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 import javax.sql.DataSource;
 
@@ -219,6 +222,130 @@ class GmsQuestionClassificationIntegrationTest {
 		long third = saveAndRegister(1, participant, "행사 일정은 언제인가요?");
 		classifier.processRoom(room);
 		assertThat(questionGroupId(third)).isNotIn(answeredGroup, questionGroupId(second));
+	}
+
+	private void useLarge() {
+		jdbc.update("UPDATE chat_rooms SET embedding_profile=? WHERE id=?", GmsEmbeddingProfile.LARGE.getProfileId(),
+			room);
+		GMS.respondToReview(body -> "{\"q1\":1}");
+	}
+
+	@Test
+	void considersEarlierQuestionsInSameWindowWithoutPublishingTemporaryGroups() {
+		useLarge();
+		long first = saveAndRegister(1, participant, "자료 배포 일정은 언제인가요?");
+		long second = saveAndRegister(2, otherParticipant, "자료 공유 일정은 언제인가요?");
+		classifier.processRoom(room);
+		assertThat(questionGroupId(first)).isEqualTo(questionGroupId(second));
+		assertThat(
+			jdbc.queryForObject("SELECT asker_count FROM question_groups WHERE chat_room_id=?", Integer.class, room))
+			.isEqualTo(2);
+		assertThat(GMS.requests()).hasSize(2);
+	}
+
+	@Test
+	void refusesStaleSelectionWhenHostCompletesGroupDuringReview() throws Exception {
+		useLarge();
+		long first = saveAndRegister(1, participant, "자료 배포 일정은 언제인가요?");
+		classifier.processRoom(room);
+		long group = questionGroupId(first);
+		long second = saveAndRegister(2, otherParticipant, "자료 공유 일정은 언제인가요?");
+		var started = new CountDownLatch(1);
+		var gate = new CountDownLatch(1);
+		GMS.pauseChatUntil(body -> {
+			started.countDown();
+			return gate;
+		});
+		try (var tasks = Executors.newVirtualThreadPerTaskExecutor()) {
+			var job = tasks.submit(() -> classifier.processRoom(room));
+			try {
+				assertThat(started.await(5, TimeUnit.SECONDS)).isTrue();
+				tasks.submit(() -> classifier.processRoom(room)).get(3, TimeUnit.SECONDS);
+				assertThat(GMS.requests()).hasSize(3);
+				jdbc.update("UPDATE question_groups SET status='ANSWERED' WHERE id=?", group);
+			} finally {
+				gate.countDown();
+			}
+			job.get(5, TimeUnit.SECONDS);
+		}
+		assertThat(questionGroupId(second)).isNotEqualTo(group);
+	}
+
+	@Test
+	void ignoresExpiredReviewAndRecoversStoredEmbeddingWithoutReembedding() {
+		useLarge();
+		long first = saveAndRegister(1, participant, "자료 배포 일정은 언제인가요?");
+		classifier.processRoom(room);
+		long second = saveAndRegister(2, otherParticipant, "자료 공유 일정은 언제인가요?");
+		GMS.respondToReview(body -> {
+			jdbc.update("UPDATE questions SET lease_until=now()-interval '1 second' WHERE chat_message_id=?", second);
+			return "{\"q1\":1}";
+		});
+		classifier.processRoom(room);
+		assertThat(stage(second)).isEqualTo("PENDING_EMBED");
+		GMS.respondToReview(body -> "{\"q1\":1}");
+		classifier.processRoom(room);
+		assertThat(questionGroupId(first)).isEqualTo(questionGroupId(second));
+		assertThat(GMS.requests().stream().filter(r -> r.body().has("input"))).hasSize(2);
+	}
+
+	@Test
+	void leavesReplacementLeaseUntouchedIfAnotherWorkerReclaimsTheQuestion() {
+		useLarge();
+		saveAndRegister(1, participant, "자료 배포 일정은 언제인가요?");
+		classifier.processRoom(room);
+		long second = saveAndRegister(2, otherParticipant, "자료 공유 일정은 언제인가요?");
+		var replacement = UUID.randomUUID();
+		GMS.respondToReview(body -> {
+			jdbc.update("UPDATE questions SET claim_token=? WHERE chat_message_id=?", replacement, second);
+			return "{\"q1\":1}";
+		});
+		classifier.processRoom(room);
+		assertThat(stage(second)).isEqualTo("PENDING_EMBED");
+		assertThat(jdbc.queryForObject("SELECT claim_token FROM questions WHERE chat_message_id=?",
+			UUID.class, second)).isEqualTo(replacement);
+	}
+
+	@Test
+	void detectsBroadcastTopicBeforeReviewAndKeepsDownloadsSeparate() {
+		useLarge();
+		long watch = saveAndRegister(1, participant, "온라인으로 지금 어디서 볼 수 있나요?");
+		long download = saveAndRegister(2, otherParticipant, "발표 자료 내려받는 곳이 어디인가요?");
+		classifier.processRoom(room);
+		assertThat(questionGroupId(watch)).isNotEqualTo(questionGroupId(download));
+		assertThat(GMS.requests()).hasSize(1);
+		assertThat(QuestionRejection.of("온라인으로 지금 신청 가능한가요?").topics()).isEmpty();
+	}
+
+	@Test
+	void checksEveryMemberForConflictsEvenIfTheRepresentativeIsNeutral() {
+		useLarge();
+		long representative = saveAndRegister(1, participant, "노트북 위치는 어디인가요?");
+		long rental = saveAndRegister(2, participant, "노트북 대여 위치는 어디인가요?");
+		long returned = saveAndRegister(3, otherParticipant, "노트북 반납 위치는 어디인가요?");
+		classifier.processRoom(room);
+		assertThat(questionGroupId(rental)).isEqualTo(questionGroupId(representative));
+		assertThat(questionGroupId(returned)).isNotEqualTo(questionGroupId(representative));
+		assertThat(GMS.requests()).hasSize(1);
+	}
+
+	@Test
+	void keepsUncertainQuestionsSeparateOnRateLimitAndBlocksOppositeDirections() {
+		useLarge();
+		long first = saveAndRegister(1, participant, "자료 배포 일정은 언제인가요?");
+		long second = saveAndRegister(2, otherParticipant, "자료 공유 일정은 언제인가요?");
+		GMS.setChatStatus(429);
+		classifier.processRoom(room);
+		assertThat(questionGroupId(first)).isNotEqualTo(questionGroupId(second));
+		assertThat(GMS.requests()).hasSize(2);
+		GMS.reset();
+		room = insertRoom();
+		useLarge();
+		long rental = saveAndRegister(1, participant, "노트북 대여 위치는 어디인가요?");
+		long returned = saveAndRegister(2, otherParticipant, "노트북 반납 위치는 어디인가요?");
+		classifier.processRoom(room);
+		assertThat(questionGroupId(rental)).isNotEqualTo(questionGroupId(returned));
+		assertThat(GMS.requests()).hasSize(1);
 	}
 
 	private long insertUser() {

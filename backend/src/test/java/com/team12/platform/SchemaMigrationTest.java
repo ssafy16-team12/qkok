@@ -42,6 +42,9 @@ class SchemaMigrationTest {
 
 	@Test
 	void flywayAppliesCoreSchema() {
+		assertThat(
+			database.queryForObject("SELECT embedding_profile FROM chat_rooms WHERE id = ?", String.class, roomId))
+			.isEqualTo("oai-te3l-1536-sym-v1");
 		assertThat(flyway.info().applied())
 			.anyMatch(migration -> migration.getScript().equals("V2__create_core_schema.sql"))
 			.anyMatch(migration -> migration.getScript().equals("V3__add_question_classification_claims.sql"))

@@ -2,7 +2,9 @@ package com.team12.platform.chat.ws;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -19,8 +21,11 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.MessageDeliveryException;
+import org.springframework.messaging.MessageHandler;
+import org.springframework.messaging.simp.broker.SimpleBrokerMessageHandler;
 import org.springframework.messaging.simp.stomp.StompCommand;
 import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
+import org.springframework.messaging.simp.user.UserDestinationMessageHandler;
 import org.springframework.messaging.support.MessageBuilder;
 
 import com.team12.platform.common.security.JwtPrincipal;
@@ -30,8 +35,11 @@ import com.team12.platform.room.service.RoomQueryService;
 class RoomAccessGuardTest {
 	private static final JwtPrincipal USER = new JwtPrincipal(42L, "token", Instant.parse("2099-01-01T00:00:00Z"));
 
+	private static final String PERSONAL_SUBSCRIPTION = "sub-personal";
+
 	private final RoomQueryService rooms = mock(RoomQueryService.class);
-	private final RoomAccessGuard guard = new RoomAccessGuard(rooms);
+	private final ChatBroadcaster broadcaster = mock(ChatBroadcaster.class);
+	private final RoomAccessGuard guard = new RoomAccessGuard(rooms, broadcaster);
 	private final Map<String, Object> session = new HashMap<>();
 
 	@Test
@@ -42,6 +50,60 @@ class RoomAccessGuardTest {
 		guard.preSend(frame(StompCommand.SUBSCRIBE, "/topic/events/7"), null);
 
 		assertThat(session.get(RoomAccessGuard.JOINED_ROOMS)).isEqualTo(Map.of(7L, "철수"));
+		verify(broadcaster, never()).join(anyLong(), any());
+	}
+
+	@Test
+	@DisplayName("개인 결과 구독이 먼저 등록되어 있으면 방 구독이 브로커에 등록된 뒤에만 경계 순번을 정한다")
+	void joinsAfterBrokerRegistersRoomSubscription() {
+		registerPersonal();
+		var subscribe = frame(StompCommand.SUBSCRIBE, "/topic/events/7");
+
+		guard.afterMessageHandled(subscribe, null, mock(MessageHandler.class), null);
+		guard.afterMessageHandled(subscribe, null, mock(SimpleBrokerMessageHandler.class), new RuntimeException());
+		verify(broadcaster, never()).join(anyLong(), any());
+
+		guard.afterMessageHandled(subscribe, null, mock(SimpleBrokerMessageHandler.class), null);
+		verify(broadcaster).join(eq(7L), any());
+	}
+
+	@Test
+	@DisplayName("방 구독이 개인 결과 구독보다 먼저 등록되면 개인 구독이 등록될 때 경계 순번을 정한다")
+	void waitsForPersonalSubscriptionBeforeJoining() {
+		guard.afterMessageHandled(frame(StompCommand.SUBSCRIBE, "/topic/events/7"), null,
+			mock(SimpleBrokerMessageHandler.class), null);
+		verify(broadcaster, never()).join(anyLong(), any());
+
+		registerPersonal();
+
+		verify(broadcaster).join(eq(7L), any());
+	}
+
+	@Test
+	@DisplayName("개인 결과 구독을 해지한 뒤 등록된 방은 개인 구독이 다시 등록될 때 경계 순번을 정한다")
+	void waitsAgainAfterPersonalUnsubscribe() {
+		registerPersonal();
+		var unsubscribe = StompHeaderAccessor.create(StompCommand.UNSUBSCRIBE);
+		unsubscribe.setSubscriptionId(PERSONAL_SUBSCRIPTION);
+		unsubscribe.setSessionAttributes(session);
+		guard.preSend(MessageBuilder.createMessage(new byte[0], unsubscribe.getMessageHeaders()), null);
+
+		guard.afterMessageHandled(frame(StompCommand.SUBSCRIBE, "/topic/events/7"), null,
+			mock(SimpleBrokerMessageHandler.class), null);
+		verify(broadcaster, never()).join(anyLong(), any());
+
+		registerPersonal();
+		verify(broadcaster).join(eq(7L), any());
+	}
+
+	private void registerPersonal() {
+		var subscribe = StompHeaderAccessor.create(StompCommand.SUBSCRIBE);
+		subscribe.setDestination("/user/queue/events");
+		subscribe.setSubscriptionId(PERSONAL_SUBSCRIPTION);
+		subscribe.setUser(USER);
+		subscribe.setSessionAttributes(session);
+		guard.afterMessageHandled(MessageBuilder.createMessage(new byte[0], subscribe.getMessageHeaders()), null,
+			mock(UserDestinationMessageHandler.class), null);
 	}
 
 	@Test
