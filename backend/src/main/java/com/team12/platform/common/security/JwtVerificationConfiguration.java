@@ -8,7 +8,6 @@ import java.time.Duration;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.ConfigurationProperties;
@@ -45,13 +44,12 @@ import com.nimbusds.jwt.proc.DefaultJWTProcessor;
 @EnableConfigurationProperties(JwtVerificationConfiguration.Settings.class)
 class JwtVerificationConfiguration {
 	@Bean
-	JwtCookieAuthenticator jwtCookieAuthenticator(Settings settings, Optional<JwtRevocations> revocations) {
+	JwtCookieAuthenticator jwtCookieAuthenticator(Settings settings, JwtRevocations revocations) {
 		var verifier = new JwtVerifier(decoder(settings.publicKeys()), settings, Clock.systemUTC());
 		return new JwtCookieAuthenticator(verifier, revocations);
 	}
 
 	@Bean
-	@ConditionalOnProperty(prefix = "qkok.auth.jwt", name = "revocation-enabled", havingValue = "true")
 	JwtRevocations jwtRevocations(StringRedisTemplate redis) {
 		return new JwtRevocations(redis, Clock.systemUTC());
 	}

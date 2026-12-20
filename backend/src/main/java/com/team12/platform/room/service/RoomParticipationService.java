@@ -1,9 +1,14 @@
 package com.team12.platform.room.service;
 
+import java.util.List;
+
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.team12.platform.giveaway.service.ActiveGiveawayService;
+import com.team12.platform.giveaway.service.ActiveGiveawayService.ActiveGiveaway;
 import com.team12.platform.room.repository.RoomRepository;
 import com.team12.platform.room.repository.RoomRepository.RoomDetails;
 import com.team12.platform.room.service.RoomParticipationException.Reason;
@@ -16,6 +21,7 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class RoomParticipationService {
 	private final RoomRepository rooms;
+	private final ActiveGiveawayService giveaways;
 
 	@Transactional
 	public RoomVisit join(long roomId, long userId) {
@@ -29,7 +35,7 @@ public class RoomParticipationService {
 		return visit(room, userId);
 	}
 
-	@Transactional(readOnly = true)
+	@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 	public RoomVisit findJoinedRoom(long roomId, long userId) {
 		var room = rooms.findDetails(roomId)
 			.orElseThrow(() -> new RoomParticipationException(Reason.ROOM_NOT_FOUND));
@@ -41,10 +47,11 @@ public class RoomParticipationService {
 
 	private RoomVisit visit(RoomDetails room, long userId) {
 		Role role = room.hostId() == userId ? Role.HOST : Role.PARTICIPANT;
-		return new RoomVisit(room.id(), room.title(), room.status(), role);
+		return new RoomVisit(room.id(), room.title(), room.status(), role,
+			"LIVE".equals(room.status()) ? giveaways.findByRoom(room.id()) : List.of());
 	}
 
-	public record RoomVisit(long id, String title, String status, Role myRole) {
+	public record RoomVisit(long id, String title, String status, Role myRole, List<ActiveGiveaway> activeGiveaways) {
 	}
 
 	public enum Role {

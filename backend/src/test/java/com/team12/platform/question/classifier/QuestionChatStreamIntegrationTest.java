@@ -246,6 +246,24 @@ class QuestionChatStreamIntegrationTest {
 	}
 
 	@Test
+	void onlyProcessesDeliveredSequencesAndRetriesMissingOnesSeparately() {
+		saveChat(1, participant, "시작 시각은 언제인가요?");
+		saveChat(2, participant, "전달되지 않은 질문인가요?");
+		publish("1");
+		publish("3");
+		publish("1");
+		consumer.readNew(room);
+
+		assertThat(stages()).containsExactly("PENDING_EMBED");
+		assertThat(pendingCount()).isOne();
+		saveChat(3, participant, "행사 일정 확인해 주세요");
+		retryOwnPending();
+
+		assertThat(stages()).containsExactly("PENDING_EMBED", "CANDIDATE");
+		assertThat(pendingCount()).isZero();
+	}
+
+	@Test
 	void registersPersistedTextAndAcknowledgesRepeatedRedisEventsOnlyOncePerChat() {
 		saveChat(1, participant, "행사가 몇 시에 끝나나요?");
 		publish("1");
@@ -324,11 +342,13 @@ class QuestionChatStreamIntegrationTest {
 	void retainsTheDeliveryOnDatabaseFailureAndAcknowledgesAfterSuccessfulRetry() {
 		long chatId = saveChat(1, participant, "행사 일정 확인해 주세요");
 		publish("1");
+		saveChat(2, participant, "종료 시각은 언제인가요?");
+		publish("2");
 		jdbc.execute("ALTER TABLE questions ADD CONSTRAINT test_fail CHECK (chat_message_id <> " + chatId + ")");
 		try {
 			consumer.readNew(room);
 			assertThat(pendingCount()).isEqualTo(1);
-			assertThat(stages()).isEmpty();
+			assertThat(stages()).containsExactly("PENDING_EMBED");
 		} finally {
 			jdbc.execute("ALTER TABLE questions DROP CONSTRAINT test_fail");
 		}
@@ -336,7 +356,7 @@ class QuestionChatStreamIntegrationTest {
 		retryOwnPending();
 
 		assertThat(pendingCount()).isZero();
-		assertThat(stages()).containsExactly("CANDIDATE");
+		assertThat(stages()).containsExactly("PENDING_EMBED", "CANDIDATE");
 	}
 
 	@Test

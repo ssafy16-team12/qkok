@@ -20,6 +20,7 @@ import com.team12.platform.common.exception.ApiExceptionHandler;
 import com.team12.platform.giveaway.api.CouponController;
 import com.team12.platform.giveaway.api.WinnerCouponController;
 import com.team12.platform.giveaway.coupon.CouponImageRetentionWorker;
+import com.team12.platform.giveaway.service.ActiveGiveawayService;
 import com.team12.platform.giveaway.service.CouponRetentionService;
 import com.team12.platform.persist.ChatBatchPersister;
 import com.team12.platform.persist.ChatPersistProgress;
@@ -63,10 +64,13 @@ class RuntimeProfileTest {
 			assertThat(app.containsBean("myQuestionRepository")).isEqualTo("api".equals(role));
 			assertThat(app.containsBean("myQuestionService")).isEqualTo("api".equals(role));
 			assertThat(app.containsBean("questionModelTaskScheduler")).isFalse();
+			assertThat(app.containsBean("questionFailureAlerts"))
+				.isEqualTo(app.getEnvironment().matchesProfiles("classifier"));
 			assertThat(app.getBeansOfType(QuestionGroupRepository.class)).hasSize("api".equals(role) ? 1 : 0);
 			assertThat(app.getBeansOfType(UnassignedQuestionRepository.class)).hasSize("api".equals(role) ? 1 : 0);
 			assertThat(app.getBeansOfType(UnassignedQuestionService.class)).hasSize("api".equals(role) ? 1 : 0);
 			assertThat(app.getBeansOfType(QuestionGroupService.class)).hasSize("api".equals(role) ? 1 : 0);
+			assertThat(app.getBeansOfType(ActiveGiveawayService.class)).hasSize("api".equals(role) ? 1 : 0);
 			assertThat(app.getBeansOfType(CouponController.class)).hasSize("api".equals(role) ? 1 : 0);
 			assertThat(app.getBeansOfType(WinnerCouponController.class)).hasSize("api".equals(role) ? 1 : 0);
 			assertThat(app.getBeansOfType(CouponRetentionService.class)).isEmpty();
@@ -82,6 +86,8 @@ class RuntimeProfileTest {
 			assertThat(app.getBeansOfType(EmbeddingModel.class)).containsOnlyKeys("localEmbeddingModel");
 			assertThat(app.getBeansOfType(QuestionClassificationBatchService.class)).hasSize(1);
 			assertThat(app.containsBean("questionModelTaskScheduler")).isFalse();
+			assertThat(app.containsBean("questionFailureAlerts"))
+				.isEqualTo(app.getEnvironment().matchesProfiles("classifier"));
 		}
 	}
 
@@ -91,6 +97,8 @@ class RuntimeProfileTest {
 			assertWorkerIsolation(app);
 			assertNoLocalAiModels(app);
 			assertThat(app.containsBean("questionModelTaskScheduler")).isFalse();
+			assertThat(app.containsBean("questionFailureAlerts"))
+				.isEqualTo(app.getEnvironment().matchesProfiles("classifier"));
 		}
 	}
 
@@ -105,7 +113,7 @@ class RuntimeProfileTest {
 
 	private static String[] webRoleArguments(boolean flywayRequested) {
 		List<String> arguments = new ArrayList<>(List.of(
-			"--server.port=0",
+			"--server.port=0", "--qkok.chat.logout-listener-enabled=false",
 			"--FLYWAY_ENABLED=" + flywayRequested,
 			"--qkok.chat.allowed-origins=https://qkok.example"));
 		JWT.properties().forEach((name, value) -> arguments.add("--" + name + "=" + value));
@@ -142,6 +150,7 @@ class RuntimeProfileTest {
 		assertThat(app.getBeansOfType(UnassignedQuestionRepository.class)).isEmpty();
 		assertThat(app.getBeansOfType(UnassignedQuestionService.class)).isEmpty();
 		assertThat(app.getBeansOfType(QuestionGroupService.class)).isEmpty();
+		assertThat(app.getBeansOfType(ActiveGiveawayService.class)).isEmpty();
 		assertThat(app.getBeansOfType(CouponController.class)).isEmpty();
 		assertThat(app.getBeansOfType(WinnerCouponController.class)).isEmpty();
 		assertThat(app.getBeansOfType(CouponRetentionService.class)).hasSize(1);

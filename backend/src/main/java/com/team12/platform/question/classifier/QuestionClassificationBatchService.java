@@ -21,8 +21,8 @@ import com.team12.platform.question.classifier.QuestionClassificationRepository.
 @Profile("classifier")
 public class QuestionClassificationBatchService {
 	private static final Duration BATCH_LIMIT = Duration.ofSeconds(25);
-	private static final Duration LLM_CALL_LIMIT = Duration.ofSeconds(20);
-	private static final Duration EMBEDDING_CALL_LIMIT = Duration.ofSeconds(10);
+	static final Duration LLM_CALL_LIMIT = Duration.ofSeconds(20);
+	static final Duration EMBEDDING_CALL_LIMIT = Duration.ofSeconds(10);
 
 	private final QuestionClassificationRepository repository;
 	private final AiBatchProcessor batchProcessor = new AiBatchProcessor();
