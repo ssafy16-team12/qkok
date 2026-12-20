@@ -56,10 +56,12 @@ class LogoutIntegrationTest {
 			String revoked = "auth:jwt:revoked:" + tokenId;
 			String sessions = "auth:jwt:connections:" + tokenId;
 			var csrf = MockCookie.parse(getCsrf(http, api, access).headers().firstValue("Set-Cookie").orElseThrow());
-			try (var a = connect(http, chat1, access);
-				var b = connect(http, chat1, access);
-				var c = connect(http, chat2, access);
-				var separateLogin = connect(http, chat2, other)) {
+			var otherCsrf = MockCookie
+				.parse(getCsrf(http, api, other).headers().firstValue("Set-Cookie").orElseThrow());
+			try (var a = connect(http, chat1, access, csrf);
+				var b = connect(http, chat1, access, csrf);
+				var c = connect(http, chat2, access, csrf);
+				var separateLogin = connect(http, chat2, other, otherCsrf)) {
 				assertThat(redis.opsForSet().size(sessions)).isEqualTo(3);
 				assertThat(logout(http, api, access, null).statusCode()).isEqualTo(403);
 				assertThat(redis.hasKey(revoked)).isFalse();
@@ -78,7 +80,7 @@ class LogoutIntegrationTest {
 				assertThat(redis.hasKey(sessions)).isFalse();
 				assertThat(redis.getExpire(revoked)).isBetween(1L, 300L);
 				assertThat(getCsrf(http, api, access).statusCode()).isEqualTo(401);
-				assertThatThrownBy(() -> connect(http, chat1, access))
+				assertThatThrownBy(() -> connect(http, chat1, access, csrf))
 					.hasCauseInstanceOf(WebSocketHandshakeException.class)
 					.satisfies(ex -> assertThat(((WebSocketHandshakeException)ex.getCause()).getResponse().statusCode())
 						.isEqualTo(401));
@@ -154,11 +156,15 @@ class LogoutIntegrationTest {
 		return app.getEnvironment().getRequiredProperty("local.server.port");
 	}
 
-	private Tab connect(HttpClient http, ConfigurableApplicationContext chat, String access) throws Exception {
+	private Tab connect(HttpClient http, ConfigurableApplicationContext chat, String access, MockCookie csrf)
+		throws Exception {
+		String cookies = access + "; " + csrf.getName() + "=" + csrf.getValue();
 		var tab = new Tab();
-		tab.socket = http.newWebSocketBuilder().header("Cookie", access).header("Origin", ORIGIN)
+		tab.socket = http.newWebSocketBuilder().header("Cookie", cookies).header("Origin", ORIGIN)
 			.buildAsync(URI.create("ws://localhost:" + port(chat) + "/ws"), tab).get(5, TimeUnit.SECONDS);
-		tab.socket.sendText("CONNECT\naccept-version:1.2\nhost:localhost\n\n\0", true).join();
+		tab.socket.sendText(
+			"CONNECT\naccept-version:1.2\nhost:localhost\n" + CsrfCookie.HEADER + ":" + csrf.getValue() + "\n\n\0",
+			true).join();
 		assertThat(tab.connected.get(5, TimeUnit.SECONDS)).startsWith("CONNECTED");
 		return tab;
 	}

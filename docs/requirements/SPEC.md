@@ -880,6 +880,7 @@ CREATE INDEX idx_notifications_event ON notifications (event_id);
 - 업그레이드 요청의 `Origin`이 배포 설정(`qkok.chat.allowed-origins`)과 정확히 같을 때만 연결한다. `Origin`이 없어도 거절한다(브라우저 전용 연결). 설정이 비었거나 `*`면 Chat 서버가 시작하지 않는다.
 - 연결 실패 응답: 쿠키 없음, 중복, 위조, 만료는 HTTP 401, 출처 불일치나 `Origin` 없음은 HTTP 403, 본문 없음. 브라우저 JS는 이 둘을 구분할 수 없으므로(onclose 1006) 클라이언트는 연결 실패 시 `GET /api/me`로 로그인 상태를 확인한다.
 - 연결 뒤 JWT 만료: 서버가 5초마다 열린 연결을 검사해 만료된 연결을 WebSocket 종료 코드 `4401`(이유 `SESSION_EXPIRED`)로 끊는다. 검사 전까지는 송수신이 가능하다. 클라이언트는 4401을 받으면 `/api/me`로 확인하고 다시 로그인한 뒤 재연결한다.
+- AUTH-07 · 로그인 확인 후 업그레이드에서 `__Host-qkok-csrf` 쿠키가 없거나 비어 있거나 중복되면 HTTP 403이다. 브라우저는 연결 전에 `GET /api/csrf` 응답의 token을 받아 STOMP `CONNECT` 또는 `STOMP` 프레임에 `X-XSRF-TOKEN` 헤더 하나로 제출한다. 쿠키와 불일치·누락·중복 또는 검증 전 송신·구독은 ERROR로 거절하고 연결을 닫는다. 재연결 시에도 검증한다.
 - 로그아웃 시 같은 JWT의 모든 연결을 `4401 LOGGED_OUT`으로, 만료 시 `4401 SESSION_EXPIRED`로 종료한다. 클라이언트는 같은 JWT로 자동 재접속하지 않는다. Chat은 5초 간격으로 폐기 상태를 묶어서 확인해 누락된 통지를 보완한다. 확인이 불가능하면 해당 연결을 차단하고 종료한다.
 - STOMP 하트비트 10초/10초. Nginx의 연결 유휴 타임아웃은 60초 이상을 원문 기준으로 검토 [추천].
 - `SUBSCRIBE /topic/events/{id}`는 그 행사에 입장(`chat_room_participants`)한 사용자만 허용 (인바운드 채널 인터셉터에서 확인). 구독할 때 한 번 DB로 확인하고, 승인한 방은 그 연결에 기록한다.

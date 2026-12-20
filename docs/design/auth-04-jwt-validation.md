@@ -87,7 +87,7 @@ API와 채팅 서버는 같은 로그인 정보를 확인해 요청한 사용자
 
 REST는 로그인 쿠키를 먼저 검증한 뒤 변경 요청에 CSRF 쿠키와 헤더를 비교합니다. 쿠키가 없거나 JWT가 유효하지 않으면 401 UNAUTHENTICATED를, CSRF 값이 없거나 일치하지 않으면 403 FORBIDDEN을 반환합니다. 로그아웃과 행사 생성·입장·시작·종료(`POST /api/logout`, `POST /api/events`, `POST /api/events/{id}/join`, `POST /api/events/{id}/start`, `POST /api/events/{id}/end`)에 적용합니다. 행사 상세 조회(`GET`·`HEAD /api/events/{id}`)에는 로그인 쿠키가 필요하고 참여 코드 조회(`GET /api/events/by-code/{joinCode}`)는 공개합니다. 입장 이력과 호스트 권한은 인증된 사용자 번호로 행사 서비스에서 확인합니다. 쿠폰 API(GIFT-46)는 등록·삭제·수령 확인(`POST /api/giveaways/{id}/coupons`, `DELETE /api/coupons/{id}`, `POST /api/me/wins/{winnerId}/claim`)에 CSRF를 적용하고, 재고·내 당첨·쿠폰 원본 조회(`GET`·`HEAD /api/giveaways/{id}/coupons`, `/api/me/wins`, `/api/me/wins/{winnerId}/coupon`)에는 로그인 쿠키만 요구합니다. 호스트·당첨자 본인 여부는 인증된 사용자 번호로 쿠폰 서비스에서 확인합니다.
 
-Chat 연동에서는 허용된 Origin과 JWT를 확인하는 업그레이드에서 CSRF 쿠키 값도 서버 세션에 기록합니다. STOMP CONNECT에서 X-XSRF-TOKEN 헤더 하나를 제출하고, 업그레이드에서 기록한 값과 일치해야 CONNECT를 승인합니다. 실제 Chat 진입점 연동에는 CHAT-69의 WebSocket 구성이 선행합니다.
+Chat 연동에서는 허용된 Origin과 JWT를 확인하는 업그레이드에서 CSRF 쿠키 값도 서버 세션에 기록합니다. STOMP CONNECT에서 X-XSRF-TOKEN 헤더 하나를 제출하고, 업그레이드에서 기록한 값과 일치해야 CONNECT를 승인합니다. WebSocket 업그레이드에서 빈 값이나 중복된 CSRF 쿠키도 403으로 거절합니다. CONNECT와 STOMP 명령 모두 같은 검사를 통과해야 하며 연결 확인 전 SEND·SUBSCRIBE도 거절합니다. 재연결 전에는 같은 출처 GET /api/csrf에서 값을 확인하고 새 연결 헤더에 넣습니다. JWT는 STOMP 헤더로 보내지 않습니다.
 
 ## 로그아웃과 탈취 대응
 
