@@ -386,6 +386,22 @@ class GoogleLoginTest {
 	}
 
 	@Test
+	void restoresTheProxyAddressInLoginRedirectsBehindAnHttpsProxy() throws Exception {
+		try (var http = HttpClient.newHttpClient()) {
+			var response = http.send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port
+				+ GoogleLoginSettings.CALLBACK_PATH + "?code=google-code&state=unknown"))
+				.timeout(Duration.ofSeconds(5))
+				.header("X-Forwarded-Proto", "https")
+				.header("X-Forwarded-Host", "localhost:58443")
+				.build(), HttpResponse.BodyHandlers.discarding());
+
+			assertThat(response.statusCode()).isEqualTo(302);
+			assertThat(response.headers().firstValue(HttpHeaders.LOCATION))
+				.hasValue("https://localhost:58443/?login=failed");
+		}
+	}
+
+	@Test
 	void keepsTheJoinCodeLookupPublic() throws Exception {
 		when(rooms.findByJoinCode("QKQK2345")).thenReturn(Optional.of(new RoomSummary(17, "행사", "LIVE")));
 		mvc.perform(get("/api/events/by-code/QKQK2345"))
