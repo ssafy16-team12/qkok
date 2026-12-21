@@ -1,0 +1,101 @@
+/* 화면 시안 C안(연두 #43E660) 공통 색과 기본 부품. 참여자와 호스트 화면이 함께 쓴다. */
+:root {
+  --qk-bg: #0e1011;
+  --qk-surface: #222327;
+  --qk-surface-low: #17181a;
+  --qk-line: #323232;
+  --qk-text: #eff0f4;
+  --qk-text-sub: #c9cad0;
+  --qk-text-muted: #999999;
+  --qk-accent: #43e660;
+  --qk-on-accent: #0e1011;
+  --qk-accent-tint: #143320;
+  --qk-danger: #ff8a80;
+  --qk-radius: 8px;
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  background: var(--qk-bg);
+  color: var(--qk-text);
+  font-family: Pretendard, 'Noto Sans KR', sans-serif;
+  letter-spacing: -0.2px;
+  -webkit-text-size-adjust: 100%;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+/* 모바일 웹 전용: 넓은 화면에서도 휴대폰 폭으로 가운데 표시한다. */
+.qk-app {
+  max-width: 480px;
+  min-height: 100dvh;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.qk-btn {
+  height: 50px;
+  padding: 0 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  border: 0;
+  border-radius: var(--qk-radius);
+  background: var(--qk-accent);
+  color: var(--qk-on-accent);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.qk-btn:disabled {
+  background: var(--qk-line);
+  color: #777777;
+  cursor: not-allowed;
+}
+
+.qk-btn--secondary {
+  background: var(--qk-line);
+  color: #ffffff;
+  font-weight: 500;
+}
+
+.qk-btn--block {
+  width: 100%;
+}
+
+.qk-card {
+  background: var(--qk-surface);
+  border-radius: var(--qk-radius);
+  padding: 14px 16px;
+}
+
+.qk-chip {
+  display: inline-block;
+  border: 1px solid var(--qk-accent);
+  border-radius: 24px;
+  padding: 1px 8px;
+  color: var(--qk-accent);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.qk-muted {
+  color: var(--qk-text-muted);
+}
+
+.qk-error {
+  color: var(--qk-danger);
+}
