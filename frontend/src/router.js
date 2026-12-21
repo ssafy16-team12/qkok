@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 
 import { loadSession, session, takeNextPath } from './auth/session.js'
+import { hostRoutes } from './host/routes.js'
 import HomePage from './pages/HomePage.vue'
 import LoginPage from './pages/LoginPage.vue'
 
@@ -14,6 +15,7 @@ export const routes = [
     meta: { requiresAuth: true },
   },
   { path: '/login', name: 'login', component: LoginPage },
+  ...hostRoutes,
   { path: '/:pathMatch(.*)*', redirect: '/' },
 ]
 
