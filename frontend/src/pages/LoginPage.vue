@@ -19,7 +19,7 @@ function login() {
     <main class="login__main">
       <span class="login__ring">
         <span class="login__mark">
-          <QkokLogo :size="62" background="#323232" />
+          <QkokLogo :size="62" background="var(--qk-line)" />
         </span>
       </span>
       <div class="login__copy">
@@ -75,7 +75,11 @@ function login() {
   height: 112px;
   padding: 4px;
   border-radius: 50%;
-  background: conic-gradient(#2fd04f, #b6ffc4, #2fd04f);
+  background: conic-gradient(
+    var(--qk-ring-a),
+    var(--qk-ring-b),
+    var(--qk-ring-a)
+  );
 }
 
 .login__mark {
@@ -107,9 +111,11 @@ function login() {
   text-align: center;
 }
 
+/* Google 로그인 버튼은 두 모드 모두 흰 바탕에 짙은 글자로 둔다. */
 .login__google {
   background: #ffffff;
-  color: var(--qk-line);
+  color: #1f1f1f;
+  border: 1px solid var(--qk-line);
 }
 
 .login__terms {

@@ -27,12 +27,12 @@ const HAND_TRANSFORM = 'translate(12 12.6) scale(0.44) translate(-8 -2)'
       cy="6.6"
       r="4.8"
       fill="none"
-      stroke="var(--qk-accent)"
+      stroke="var(--qk-accent-text)"
       stroke-width="2.1"
     />
     <path
       d="M15.2 9.8l2.2 2.2"
-      stroke="var(--qk-accent)"
+      stroke="var(--qk-accent-text)"
       stroke-width="2.1"
       stroke-linecap="round"
     />
@@ -54,7 +54,7 @@ const HAND_TRANSFORM = 'translate(12 12.6) scale(0.44) translate(-8 -2)'
     <g
       :transform="HAND_TRANSFORM"
       fill="none"
-      stroke="var(--qk-accent)"
+      stroke="var(--qk-accent-text)"
       stroke-width="3.2"
       stroke-linecap="round"
       stroke-linejoin="round"
