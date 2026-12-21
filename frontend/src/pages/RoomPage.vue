@@ -3,7 +3,7 @@ import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import { ApiError, api } from '../api/http.js'
-import { session } from '../auth/session.js'
+import { expireSession, session } from '../auth/session.js'
 import { createChatConnection } from '../chat/connection.js'
 import BellLink from '../components/BellLink.vue'
 import ChatPanel from '../components/ChatPanel.vue'
@@ -24,7 +24,8 @@ import {
   applyRoomEvent,
   bannerGiveaways,
   decidesWinners,
-  fromActive,
+  reconcile,
+  refreshesGiveaways,
 } from '../participant/giveaways.js'
 
 // 행사방(C5, C6, C13, C14). 행사 상태 복원(ROOM-06), 채팅(CHAT-01, 02, 12), 경품 배너(PRIZE-04, 05).
@@ -33,6 +34,7 @@ const route = useRoute()
 const router = useRouter()
 const id = Number(route.params.eventId)
 const POLL_MS = 5000
+const REFRESH_SPREAD_MS = 3000
 
 const event = ref(null)
 const loadError = ref('')
@@ -54,7 +56,8 @@ let connection = null
 let stopRoom = null
 let pollTimer = null
 let cooldownTimer = null
-let everConnected = false
+// 행사를 다시 읽는 동안 도착한 방 이벤트. 응답에 덧씌운다.
+const loading = new Set()
 let knownWins = new Set()
 
 const banner = computed(() => bannerGiveaways(giveaways.value))
@@ -70,13 +73,16 @@ watch(
 )
 
 async function loadEvent() {
+  const during = []
+  loading.add(during)
   try {
     const loaded = await api.get(`/api/events/${id}`)
     if (disposed) {
       return
     }
-    event.value = loaded
-    giveaways.value = fromActive(loaded.activeGiveaways)
+    const ended = during.some((message) => message.type === 'EVENT_ENDED')
+    event.value = ended ? { ...loaded, status: 'ENDED' } : loaded
+    giveaways.value = reconcile(loaded.activeGiveaways, during)
     loadError.value = ''
   } catch (failure) {
     if (disposed) {
@@ -90,6 +96,8 @@ async function loadEvent() {
     } else {
       loadError.value = failure.message
     }
+  } finally {
+    loading.delete(during)
   }
 }
 
@@ -119,8 +127,11 @@ function startChat() {
   }
   connection = createChatConnection({
     onPersonal,
-    onSessionClosed: () =>
-      router.replace({ name: 'login', query: { next: route.fullPath } }),
+    onSessionClosed: () => {
+      // 지우지 않으면 라우터가 로그인한 것으로 보고 로그인 화면 대신 홈으로 보낸다.
+      expireSession()
+      router.replace({ name: 'login', query: { next: route.fullPath } })
+    },
     onError: () => {
       connectionError.value = '채팅 연결이 끊겼어요.'
     },
@@ -133,12 +144,6 @@ function startChat() {
 function onStateChange(state) {
   connected.value = state === 'connected'
   if (state === 'connected') {
-    // 끊긴 동안 놓친 행사 종료와 경품 변화는 다시 보내 주지 않으니 다시 읽는다.
-    if (everConnected) {
-      loadEvent()
-      checkWins()
-    }
-    everConnected = true
     return
   }
   joined.value = false
@@ -156,6 +161,9 @@ function onRoomMessage(message) {
     chatBatch(chat, message.items)
     return
   }
+  for (const during of loading) {
+    during.push(message)
+  }
   if (message.type === 'EVENT_ENDED') {
     event.value = { ...event.value, status: 'ENDED' }
     return
@@ -167,6 +175,13 @@ function onRoomMessage(message) {
   if (decidesWinners(message)) {
     checkWins()
   }
+  if (refreshesGiveaways(message)) {
+    // 모든 참여자가 같은 순간 다시 읽지 않도록 조금씩 늦춘다.
+    setTimeout(
+      () => !disposed && loadEvent(),
+      Math.random() * REFRESH_SPREAD_MS,
+    )
+  }
 }
 
 function onPersonal(message) {
@@ -175,6 +190,10 @@ function onPersonal(message) {
       if (message.roomId === id) {
         roomJoined(chat, message.fromSeq)
         joined.value = true
+        // 처음 읽은 뒤부터 구독 승인 전까지(재연결이면 끊긴 동안) 놓친 종료와 경품 변화는
+        // 다시 보내 주지 않으니, 구독이 승인될 때마다 다시 읽는다.
+        loadEvent()
+        checkWins()
       }
       break
     case 'ROOM_JOIN_FAILED':

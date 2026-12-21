@@ -1,6 +1,12 @@
 import { expect, test } from 'vitest'
 
-import { applyRoomEvent, bannerGiveaways, fromActive } from './giveaways.js'
+import {
+  applyRoomEvent,
+  bannerGiveaways,
+  fromActive,
+  reconcile,
+  refreshesGiveaways,
+} from './giveaways.js'
 
 const start = fromActive([
   {
@@ -89,4 +95,59 @@ test('늦게 도착한 옛 이벤트는 상태를 되돌리지 않고 장애 복
     status: 'CLOSED',
   })
   expect(lateClose[0]).toMatchObject({ status: 'DRAWN', winnerCount: 3 })
+})
+
+test('다시 읽은 목록에 읽는 동안 도착한 이벤트를 덧씌운다', () => {
+  // 읽기 시작한 뒤 경품 1이 마감되고 경품 2가 새로 생겼는데, 응답은 그 전 상태다.
+  const loaded = [
+    {
+      id: 1,
+      type: 'FIRST_COME',
+      prizeName: '아메리카노',
+      capacity: 30,
+      effectiveCapacity: 5,
+      status: 'OPEN',
+    },
+  ]
+  const during = [
+    {
+      type: 'GIVEAWAY_CLOSED',
+      giveawayId: 1,
+      winnerCount: 5,
+      status: 'CLOSED',
+    },
+    {
+      type: 'GIVEAWAY_ANNOUNCED',
+      giveawayId: 2,
+      giveawayType: 'RANDOM',
+      prizeName: '케이크',
+      capacity: 1,
+      status: 'OPEN',
+    },
+  ]
+
+  const list = reconcile(loaded, during)
+
+  expect(list.map((g) => [g.id, g.status])).toEqual([
+    [1, 'CLOSED'],
+    [2, 'OPEN'],
+  ])
+  expect(list[0].effectiveCapacity).toBe(5)
+})
+
+test('선착순 시작은 재고로 줄어든 당첨 인원을 다시 읽어야 한다', () => {
+  expect(
+    refreshesGiveaways({
+      type: 'GIVEAWAY_OPENED',
+      giveawayId: 1,
+      status: 'OPEN',
+    }),
+  ).toBe(true)
+  expect(
+    refreshesGiveaways({
+      type: 'GIVEAWAY_CLOSED',
+      giveawayId: 1,
+      status: 'CLOSED',
+    }),
+  ).toBe(false)
 })

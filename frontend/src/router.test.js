@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { createMemoryHistory } from 'vue-router'
 
-import { session } from './auth/session.js'
+import { expireSession, session } from './auth/session.js'
 import { createAppRouter } from './router.js'
 
 function meReplies(status, body) {
@@ -76,4 +76,16 @@ test('호스트 대시보드가 쓰는 행사방 경로 계약(이름 room, even
   expect(router.resolve({ name: 'board', params: { eventId: 7 } }).path).toBe(
     '/events/7/board',
   )
+})
+
+test('채팅 연결이 로그인 만료로 끊겨 세션을 지우면 로그인 화면으로 갈 수 있다', async () => {
+  meReplies(200, { id: 1, nickname: '민지', provider: 'GOOGLE' })
+  const router = createAppRouter(createMemoryHistory())
+  await router.push('/events/7')
+
+  expireSession()
+  await router.replace({ name: 'login', query: { next: '/events/7' } })
+
+  expect(router.currentRoute.value.name).toBe('login')
+  expect(router.currentRoute.value.query.next).toBe('/events/7')
 })

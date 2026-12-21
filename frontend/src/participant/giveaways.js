@@ -50,6 +50,22 @@ export function applyRoomEvent(giveaways, event) {
   }
 }
 
+/**
+ * 다시 읽은 activeGiveaways에 읽는 동안 도착한 방 이벤트를 덧씌운다.
+ * 응답이 이벤트보다 옛 상태일 수 있다. 상태는 앞으로만 가므로 다시 적용해도 안전하다.
+ */
+export function reconcile(activeGiveaways, eventsDuringLoad) {
+  return eventsDuringLoad.reduce(
+    (list, event) => applyRoomEvent(list, event) ?? list,
+    fromActive(activeGiveaways),
+  )
+}
+
+/** 선착순 시작 이벤트에는 재고로 줄어든 당첨 인원(effectiveCapacity)이 없어 다시 읽는다. */
+export function refreshesGiveaways(event) {
+  return event.type === 'GIVEAWAY_OPENED'
+}
+
 /** 당첨 여부를 다시 확인해야 하는 이벤트: 선착순 마감과 랜덤 추첨 완료. */
 export function decidesWinners(event) {
   return event.type === 'GIVEAWAY_CLOSED' || event.type === 'GIVEAWAY_DRAWN'
