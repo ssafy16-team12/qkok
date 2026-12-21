@@ -151,3 +151,14 @@ test('선착순 시작은 재고로 줄어든 당첨 인원을 다시 읽어야 
     }),
   ).toBe(false)
 })
+
+test('장애 복구로 다시 연 랜덤 경품은 목록에 없을 수 있어 다시 읽는다', () => {
+  // 마감된 랜덤 경품은 입장 응답(activeGiveaways)에 없어서 다시 열기 이벤트만으로는 되살릴 수 없다.
+  expect(
+    refreshesGiveaways({
+      type: 'GIVEAWAY_REOPENED',
+      giveawayId: 9,
+      status: 'OPEN',
+    }),
+  ).toBe(true)
+})

@@ -61,9 +61,13 @@ export function reconcile(activeGiveaways, eventsDuringLoad) {
   )
 }
 
-/** 선착순 시작 이벤트에는 재고로 줄어든 당첨 인원(effectiveCapacity)이 없어 다시 읽는다. */
+/**
+ * 이벤트만으로는 화면을 맞출 수 없어 다시 읽는다.
+ * - 선착순 시작: 재고로 줄어든 당첨 인원(effectiveCapacity)이 이벤트에 없다.
+ * - 장애 복구의 다시 열기: 마감된 경품은 입장 응답에 없어 목록에 없을 수 있다.
+ */
 export function refreshesGiveaways(event) {
-  return event.type === 'GIVEAWAY_OPENED'
+  return event.type === 'GIVEAWAY_OPENED' || event.type === 'GIVEAWAY_REOPENED'
 }
 
 /** 당첨 여부를 다시 확인해야 하는 이벤트: 선착순 마감과 랜덤 추첨 완료. */
