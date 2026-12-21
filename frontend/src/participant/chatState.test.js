@@ -1,0 +1,85 @@
+import { expect, test } from 'vitest'
+
+import {
+  MAX_MESSAGES,
+  accepted,
+  chatBatch,
+  createChatState,
+  rejected,
+  roomJoined,
+  sending,
+  timeline,
+} from './chatState.js'
+
+const item = (seq, userId = 2, text = `m${seq}`) => ({
+  seq,
+  userId,
+  nickname: `u${userId}`,
+  text,
+  acceptedAt: '2026-12-21T00:00:00Z',
+})
+
+test('구독 승인 전에 온 묶음은 보관했다가 경계 이후 채팅만 보인다', () => {
+  const state = createChatState(1)
+
+  chatBatch(state, [item(4), item(5), item(6)])
+  roomJoined(state, 5)
+
+  expect(timeline(state).map((m) => m.seq)).toEqual([6])
+})
+
+test('묶음 순서가 섞여도 seq 순서로 한 번씩 보인다', () => {
+  const state = createChatState(1)
+  roomJoined(state, 0)
+
+  chatBatch(state, [item(3), item(1)])
+  chatBatch(state, [item(2), item(3)])
+
+  expect(timeline(state).map((m) => m.seq)).toEqual([1, 2, 3])
+})
+
+test('내 접수 응답과 실시간 묶음이 겹쳐도 한 번만 보이고 내 채팅으로 표시한다', () => {
+  const state = createChatState(1)
+  roomJoined(state, 0)
+
+  sending(state, 'c1', '저요')
+  expect(timeline(state).at(-1)).toMatchObject({ status: 'sending' })
+
+  accepted(state, { clientMsgId: 'c1', seq: 7, acceptedAt: 'x' })
+  chatBatch(state, [item(7, 1, '저요')])
+
+  const shown = timeline(state)
+  expect(shown).toHaveLength(1)
+  expect(shown[0]).toMatchObject({ seq: 7, mine: true, nickname: 'u1' })
+})
+
+test('거절된 내 채팅은 사유와 함께 남는다', () => {
+  const state = createChatState(1)
+  roomJoined(state, 0)
+
+  sending(state, 'c2', '한 번 더')
+  rejected(state, { clientMsgId: 'c2', reason: 'RATE_LIMITED' })
+
+  expect(timeline(state)).toEqual([
+    {
+      clientMsgId: 'c2',
+      text: '한 번 더',
+      status: 'failed',
+      reason: 'RATE_LIMITED',
+    },
+  ])
+})
+
+test('오래된 채팅은 최대 개수만 남긴다', () => {
+  const state = createChatState(1)
+  roomJoined(state, 0)
+
+  chatBatch(
+    state,
+    Array.from({ length: MAX_MESSAGES + 5 }, (_, i) => item(i + 1)),
+  )
+
+  const shown = timeline(state)
+  expect(shown).toHaveLength(MAX_MESSAGES)
+  expect(shown[0].seq).toBe(6)
+})

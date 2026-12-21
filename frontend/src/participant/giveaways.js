@@ -1,0 +1,64 @@
+// 행사방 경품 상태(PRIZE-04, PRIZE-05). 입장 응답의 activeGiveaways에서 시작해 방 이벤트로 갱신한다.
+// 이벤트에는 바뀐 뒤의 status가 들어 있어 순서가 섞여 도착해도 상태로 판단한다(SPEC 8.3).
+
+export function fromActive(activeGiveaways = []) {
+  return activeGiveaways.map((g) => ({
+    id: g.id,
+    type: g.type,
+    prizeName: g.prizeName,
+    capacity: g.capacity,
+    effectiveCapacity: g.effectiveCapacity ?? null,
+    winnerCount: g.winnerCount ?? 0,
+    status: g.status,
+  }))
+}
+
+/** 방 이벤트를 반영한 새 목록을 돌려준다. 경품 이벤트가 아니면 null. */
+export function applyRoomEvent(giveaways, event) {
+  switch (event.type) {
+    case 'GIVEAWAY_ANNOUNCED':
+      if (giveaways.some((g) => g.id === event.giveawayId)) {
+        return giveaways
+      }
+      return [
+        ...giveaways,
+        {
+          id: event.giveawayId,
+          type: event.giveawayType,
+          prizeName: event.prizeName,
+          capacity: event.capacity,
+          effectiveCapacity: null,
+          winnerCount: 0,
+          status: event.status,
+        },
+      ]
+    case 'GIVEAWAY_OPENED':
+    case 'GIVEAWAY_CLOSED':
+    case 'GIVEAWAY_DRAWN':
+    case 'GIVEAWAY_REOPENED':
+      return giveaways.map((g) =>
+        g.id === event.giveawayId
+          ? {
+              ...g,
+              status: event.status,
+              winnerCount: event.winnerCount ?? g.winnerCount,
+            }
+          : g,
+      )
+    default:
+      return null
+  }
+}
+
+/** 당첨 여부를 다시 확인해야 하는 이벤트: 선착순 마감과 랜덤 추첨 완료. */
+export function decidesWinners(event) {
+  return event.type === 'GIVEAWAY_CLOSED' || event.type === 'GIVEAWAY_DRAWN'
+}
+
+/** 배너에 보일 경품: 진행 중이 먼저, 다음은 준비 중. */
+export function bannerGiveaways(giveaways) {
+  const rank = { OPEN: 0, SCHEDULED: 1 }
+  return giveaways
+    .filter((g) => g.status in rank)
+    .sort((a, b) => rank[a.status] - rank[b.status] || a.id - b.id)
+}
