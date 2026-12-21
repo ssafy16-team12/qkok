@@ -17,6 +17,7 @@ const REASONS = {
   INVALID_REQUEST: '보낼 수 없는 내용이에요',
   NOT_JOINED: '입장한 행사에서만 보낼 수 있어요',
   TEMPORARILY_UNAVAILABLE: '잠시 뒤 다시 보내 주세요',
+  NO_RESPONSE: '전송 결과를 확인하지 못했어요',
 }
 
 const text = ref('')
@@ -42,13 +43,26 @@ function reasonText(reason) {
   return REASONS[reason] ?? '보내지 못했어요'
 }
 
-watch(
-  () => props.items.length,
-  async () => {
-    await nextTick()
-    list.value?.scrollTo({ top: list.value.scrollHeight })
-  },
-)
+// 마지막 항목이 바뀔 때, 사용자가 아래쪽을 보고 있거나 내가 보낸 채팅이면 맨 아래로 내린다.
+// 길이만 보면 최대 개수에 닿은 뒤 새 채팅을 놓친다.
+const NEAR_BOTTOM = 80
+const lastKey = computed(() => {
+  const last = props.items.at(-1)
+  return last
+    ? `${last.seq ?? ''}:${last.clientMsgId ?? ''}:${last.status ?? ''}`
+    : ''
+})
+
+watch(lastKey, async () => {
+  const el = list.value
+  const last = props.items.at(-1)
+  const nearBottom =
+    !el || el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_BOTTOM
+  await nextTick()
+  if (nearBottom || last?.mine || last?.clientMsgId) {
+    el?.scrollTo({ top: el.scrollHeight })
+  }
+})
 </script>
 
 <template>
@@ -75,7 +89,11 @@ watch(
             class="chat__meta qk-error"
           >
             {{ reasonText(item.reason) }}
-            <button class="chat__retry" @click="emit('resend', item)">
+            <button
+              class="chat__retry"
+              :disabled="disabled || cooldown > 0"
+              @click="emit('resend', item)"
+            >
               다시 보내기
             </button>
           </span>

@@ -53,3 +53,40 @@ test('같은 경품 생성 이벤트가 다시 와도 한 번만 넣고 경품 �
   expect(applyRoomEvent(start, event)).toHaveLength(1)
   expect(applyRoomEvent(start, { type: 'CHAT_BATCH', items: [] })).toBeNull()
 })
+
+test('늦게 도착한 옛 이벤트는 상태를 되돌리지 않고 장애 복구의 다시 열기만 허용한다', () => {
+  const closed = applyRoomEvent(start, {
+    type: 'GIVEAWAY_CLOSED',
+    giveawayId: 1,
+    winnerCount: 30,
+    status: 'CLOSED',
+  })
+
+  const lateOpen = applyRoomEvent(closed, {
+    type: 'GIVEAWAY_OPENED',
+    giveawayId: 1,
+    status: 'OPEN',
+  })
+  expect(lateOpen[0].status).toBe('CLOSED')
+
+  const reopened = applyRoomEvent(closed, {
+    type: 'GIVEAWAY_REOPENED',
+    giveawayId: 1,
+    status: 'OPEN',
+  })
+  expect(reopened[0].status).toBe('OPEN')
+
+  const drawn = applyRoomEvent(closed, {
+    type: 'GIVEAWAY_DRAWN',
+    giveawayId: 1,
+    winnerCount: 3,
+    status: 'DRAWN',
+  })
+  const lateClose = applyRoomEvent(drawn, {
+    type: 'GIVEAWAY_CLOSED',
+    giveawayId: 1,
+    winnerCount: 0,
+    status: 'CLOSED',
+  })
+  expect(lateClose[0]).toMatchObject({ status: 'DRAWN', winnerCount: 3 })
+})

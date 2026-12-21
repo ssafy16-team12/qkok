@@ -5,6 +5,7 @@ import {
   accepted,
   chatBatch,
   createChatState,
+  markUnconfirmed,
   rejected,
   roomJoined,
   sending,
@@ -82,4 +83,43 @@ test('오래된 채팅은 최대 개수만 남긴다', () => {
   const shown = timeline(state)
   expect(shown).toHaveLength(MAX_MESSAGES)
   expect(shown[0].seq).toBe(6)
+})
+
+test('실시간 묶음이 내 접수 응답보다 먼저 와도 한 번만 보인다', () => {
+  const state = createChatState(1)
+  roomJoined(state, 0)
+
+  sending(state, 'c3', '응모')
+  chatBatch(state, [item(9, 1, '응모')])
+  expect(timeline(state)).toHaveLength(1)
+
+  accepted(state, { clientMsgId: 'c3', seq: 9, acceptedAt: 'x' })
+
+  expect(timeline(state)).toHaveLength(1)
+  expect(timeline(state)[0]).toMatchObject({ seq: 9, mine: true })
+})
+
+test('구독 승인 전에 온 접수 응답은 보관했다가 경계 이후 것만 보인다', () => {
+  const state = createChatState(1)
+  sending(state, 'old', '경계 전')
+  sending(state, 'new', '경계 뒤')
+
+  accepted(state, { clientMsgId: 'old', seq: 4, acceptedAt: 'x' })
+  accepted(state, { clientMsgId: 'new', seq: 6, acceptedAt: 'x' })
+  roomJoined(state, 5)
+
+  expect(timeline(state).map((m) => m.seq)).toEqual([6])
+})
+
+test('연결이 끊기면 응답을 기다리던 채팅을 결과 미확인으로 바꾼다', () => {
+  const state = createChatState(1)
+  roomJoined(state, 0)
+  sending(state, 'c4', '보냈나?')
+
+  markUnconfirmed(state)
+
+  expect(timeline(state)[0]).toMatchObject({
+    status: 'failed',
+    reason: 'NO_RESPONSE',
+  })
 })

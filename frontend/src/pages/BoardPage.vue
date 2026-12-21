@@ -1,5 +1,5 @@
 <script setup>
-import { onMounted, ref } from 'vue'
+import { onMounted, onUnmounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 
 import { api } from '../api/http.js'
@@ -19,12 +19,32 @@ const STATUS = {
   CANCELLED: '취소',
 }
 
-onMounted(async () => {
+// 현황판은 실시간 이벤트를 받지 않으니, 열려 있는 동안 10초마다 다시 읽는다(추첨 완료 반영).
+const REFRESH_MS = 10000
+let timer = null
+let disposed = false
+
+async function load() {
   try {
-    board.value = await api.get(`/api/events/${id}/board`)
+    const loaded = await api.get(`/api/events/${id}/board`)
+    if (!disposed) {
+      board.value = loaded
+      error.value = ''
+    }
   } catch (failure) {
-    error.value = failure.message
+    if (!disposed) {
+      error.value = failure.message
+    }
   }
+  if (!disposed) {
+    timer = setTimeout(load, REFRESH_MS)
+  }
+}
+
+onMounted(load)
+onUnmounted(() => {
+  disposed = true
+  clearTimeout(timer)
 })
 </script>
 

@@ -37,7 +37,7 @@ export function applyRoomEvent(giveaways, event) {
     case 'GIVEAWAY_DRAWN':
     case 'GIVEAWAY_REOPENED':
       return giveaways.map((g) =>
-        g.id === event.giveawayId
+        g.id === event.giveawayId && moves(g.status, event)
           ? {
               ...g,
               status: event.status,
@@ -61,4 +61,15 @@ export function bannerGiveaways(giveaways) {
   return giveaways
     .filter((g) => g.status in rank)
     .sort((a, b) => rank[a.status] - rank[b.status] || a.id - b.id)
+}
+
+// 상태는 앞으로만 간다. 늦게 도착한 옛 이벤트(예: 마감 뒤 시작)는 무시한다.
+// 예외는 장애 복구로 랜덤 마감을 되돌리는 REOPENED(CLOSED에서 OPEN, 추첨 전에만)다.
+const ORDER = { SCHEDULED: 0, OPEN: 1, CLOSED: 2, DRAWN: 3, CANCELLED: 3 }
+
+function moves(current, event) {
+  if (event.type === 'GIVEAWAY_REOPENED') {
+    return current === 'CLOSED'
+  }
+  return (ORDER[event.status] ?? 0) > (ORDER[current] ?? 0)
 }

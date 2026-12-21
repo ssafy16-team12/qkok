@@ -13,6 +13,7 @@ import {
   chatBatch,
   createChatState,
   forget,
+  markUnconfirmed,
   rejected,
   resetBoundary,
   roomJoined,
@@ -27,6 +28,7 @@ import {
 } from '../participant/giveaways.js'
 
 // 행사방(C5, C6, C13, C14). 행사 상태 복원(ROOM-06), 채팅(CHAT-01, 02, 12), 경품 배너(PRIZE-04, 05).
+// 라우트가 바뀌면 AppRoot가 화면을 새로 만들므로 id는 이 화면 동안 고정이다.
 const route = useRoute()
 const router = useRouter()
 const id = Number(route.params.id)
@@ -38,14 +40,21 @@ const giveaways = ref([])
 const chat = reactive(createChatState(session.user?.id))
 const items = computed(() => timeline(chat))
 const connected = ref(false)
+// 방 구독 승인(ROOM_JOINED)을 받은 뒤에만 보낼 수 있다(SPEC 8.3).
+const joined = ref(false)
 const connectionError = ref('')
 const cooldown = ref(0)
 const winNotice = ref(null)
+const canSend = computed(
+  () => connected.value && joined.value && cooldown.value === 0,
+)
 
+let disposed = false
 let connection = null
 let stopRoom = null
 let pollTimer = null
 let cooldownTimer = null
+let everConnected = false
 let knownWins = new Set()
 
 const banner = computed(() => bannerGiveaways(giveaways.value))
@@ -62,10 +71,17 @@ watch(
 
 async function loadEvent() {
   try {
-    event.value = await api.get(`/api/events/${id}`)
-    giveaways.value = fromActive(event.value.activeGiveaways)
+    const loaded = await api.get(`/api/events/${id}`)
+    if (disposed) {
+      return
+    }
+    event.value = loaded
+    giveaways.value = fromActive(loaded.activeGiveaways)
     loadError.value = ''
   } catch (failure) {
+    if (disposed) {
+      return
+    }
     if (failure instanceof ApiError && failure.status === 403) {
       loadError.value =
         '입장하지 않은 행사예요. 참여 코드로 먼저 입장해 주세요.'
@@ -87,6 +103,9 @@ async function myWins() {
 
 async function checkWins() {
   const wins = await myWins()
+  if (disposed) {
+    return
+  }
   const fresh = wins.find((win) => !knownWins.has(win.winnerId))
   knownWins = new Set(wins.map((win) => win.winnerId))
   if (fresh) {
@@ -95,6 +114,9 @@ async function checkWins() {
 }
 
 function startChat() {
+  if (disposed || connection) {
+    return
+  }
   connection = createChatConnection({
     onPersonal,
     onSessionClosed: () =>
@@ -102,15 +124,26 @@ function startChat() {
     onError: () => {
       connectionError.value = '채팅 연결이 끊겼어요.'
     },
-    onStateChange: (state) => {
-      connected.value = state === 'connected'
-      if (state !== 'connected') {
-        resetBoundary(chat)
-      }
-    },
+    onStateChange,
   })
   stopRoom = connection.subscribeRoom(id, onRoomMessage)
   connection.connect()
+}
+
+function onStateChange(state) {
+  connected.value = state === 'connected'
+  if (state === 'connected') {
+    // 끊긴 동안 놓친 행사 종료와 경품 변화는 다시 보내 주지 않으니 다시 읽는다.
+    if (everConnected) {
+      loadEvent()
+      checkWins()
+    }
+    everConnected = true
+    return
+  }
+  joined.value = false
+  resetBoundary(chat)
+  markUnconfirmed(chat)
 }
 
 function reconnect() {
@@ -141,10 +174,12 @@ function onPersonal(message) {
     case 'ROOM_JOINED':
       if (message.roomId === id) {
         roomJoined(chat, message.fromSeq)
+        joined.value = true
       }
       break
     case 'ROOM_JOIN_FAILED':
       // 경계를 정하지 못했으니 구독을 끝내고 다시 구독한다(SPEC 8.3).
+      joined.value = false
       stopRoom()
       resetBoundary(chat)
       stopRoom = connection.subscribeRoom(id, onRoomMessage)
@@ -163,15 +198,26 @@ function onPersonal(message) {
   }
 }
 
-function send(text) {
-  const clientMsgId = crypto.randomUUID()
+function send(text, clientMsgId = crypto.randomUUID()) {
+  if (!canSend.value) {
+    return
+  }
   sending(chat, clientMsgId, text)
-  connection.sendChat(id, text, clientMsgId)
+  try {
+    connection.sendChat(id, text, clientMsgId)
+  } catch {
+    rejected(chat, { clientMsgId, reason: 'NO_RESPONSE' })
+  }
 }
 
+// 응답을 못 받은 채팅은 같은 clientMsgId로 보내 서버의 중복 방지로 한 번만 접수되게 한다.
 function resend(item) {
+  if (!canSend.value) {
+    return
+  }
+  const sameId = item.reason === 'NO_RESPONSE'
   forget(chat, item.clientMsgId)
-  send(item.text)
+  send(item.text, sameId ? item.clientMsgId : undefined)
 }
 
 function startCooldown(seconds) {
@@ -186,25 +232,30 @@ function startCooldown(seconds) {
   }, 1000)
 }
 
-// 행사 시작은 방 이벤트가 없어 시작 전에는 상태를 주기적으로 다시 읽는다.
+// 행사 시작은 방 이벤트가 없어 시작 전에는 상태를 다시 읽는다. 앞 요청이 끝난 뒤에 다음을 예약한다.
 function waitForStart() {
-  pollTimer = setInterval(async () => {
+  pollTimer = setTimeout(async () => {
     await loadEvent()
-    if (event.value?.status !== 'SCHEDULED') {
-      clearInterval(pollTimer)
-      if (event.value?.status === 'LIVE') {
-        startChat()
-      }
+    if (disposed) {
+      return
+    }
+    if (event.value?.status === 'LIVE') {
+      startChat()
+    } else if (event.value?.status === 'SCHEDULED') {
+      waitForStart()
     }
   }, POLL_MS)
 }
 
 onMounted(async () => {
   await loadEvent()
-  if (!event.value) {
+  if (disposed || !event.value) {
     return
   }
   knownWins = new Set((await myWins()).map((win) => win.winnerId))
+  if (disposed) {
+    return
+  }
   if (event.value.status === 'LIVE') {
     startChat()
   } else if (event.value.status === 'SCHEDULED') {
@@ -213,7 +264,8 @@ onMounted(async () => {
 })
 
 onUnmounted(() => {
-  clearInterval(pollTimer)
+  disposed = true
+  clearTimeout(pollTimer)
   clearInterval(cooldownTimer)
   connection?.disconnect()
 })
@@ -301,7 +353,7 @@ function bannerText(giveaway) {
         </p>
         <ChatPanel
           :items="items"
-          :disabled="!connected"
+          :disabled="!connected || !joined"
           :cooldown="cooldown"
           @send="send"
           @resend="resend"
