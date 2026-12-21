@@ -4,8 +4,9 @@ import { useRouter } from 'vue-router'
 
 import { logout, session } from '../auth/session.js'
 import PageHeader from '../components/PageHeader.vue'
+import PushBanner from '../components/PushBanner.vue'
 
-// 마이페이지(C12): 내 정보, 아이폰 알림 안내, 로그아웃(AUTH-03).
+// 마이페이지(C12): 내 정보, 기기 알림 켜기(NOTI-01), 로그아웃(AUTH-03).
 const router = useRouter()
 const error = ref('')
 const busy = ref(false)
@@ -37,13 +38,7 @@ async function onLogout() {
           <p class="qk-muted">Google 계정으로 로그인</p>
         </div>
       </div>
-      <div class="me__ios">
-        <strong>아이폰이라면</strong>
-        <p>
-          iOS 16.4 이상에서 Safari 공유 버튼으로 홈 화면에 추가한 뒤 열어야
-          알림을 받을 수 있어요
-        </p>
-      </div>
+      <PushBanner class="me__push" />
       <div class="me__spacer" />
       <p v-if="error" class="qk-error" role="alert">{{ error }}</p>
       <button
@@ -102,21 +97,8 @@ async function onLogout() {
   font-weight: 700;
 }
 
-.me__ios {
-  padding: 16px;
-  border-radius: var(--qk-radius);
-  background: var(--qk-surface-low);
-}
-
-.me__ios strong {
-  font-size: 14px;
-}
-
-.me__ios p {
-  margin: 6px 0 0;
-  color: var(--qk-text-sub);
-  font-size: 13px;
-  line-height: 1.5;
+.me__push {
+  margin: 0;
 }
 
 .me__spacer {

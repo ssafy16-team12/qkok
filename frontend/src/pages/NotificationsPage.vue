@@ -3,6 +3,7 @@ import { onMounted, ref } from 'vue'
 
 import { api } from '../api/http.js'
 import PageHeader from '../components/PageHeader.vue'
+import PushBanner from '../components/PushBanner.vue'
 
 // 알림 목록(C11, NOTI-03): 본인 알림을 최신순으로, 다음 쪽은 nextBefore로.
 const items = ref([])
@@ -69,6 +70,7 @@ function timeText(value) {
 <template>
   <div>
     <PageHeader title="알림" back="/" />
+    <PushBanner />
     <main class="notices">
       <p v-if="error" class="qk-error notices__error" role="alert">
         {{ error }}
