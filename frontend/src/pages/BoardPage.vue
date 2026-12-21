@@ -4,6 +4,7 @@ import { useRoute } from 'vue-router'
 
 import { api } from '../api/http.js'
 import PageHeader from '../components/PageHeader.vue'
+import { startPolling } from '../participant/polling.js'
 
 // 경품 현황판(C8, RESULT): 경품별 상태와 가린 당첨자, 지급과 수령 여부.
 const route = useRoute()
@@ -21,8 +22,8 @@ const STATUS = {
 
 // 현황판은 실시간 이벤트를 받지 않으니, 열려 있는 동안 10초마다 다시 읽는다(추첨 완료 반영).
 const REFRESH_MS = 10000
-let timer = null
 let disposed = false
+let stopPolling = () => {}
 
 async function load() {
   try {
@@ -36,15 +37,14 @@ async function load() {
       error.value = failure.message
     }
   }
-  if (!disposed) {
-    timer = setTimeout(load, REFRESH_MS)
-  }
 }
 
-onMounted(load)
+onMounted(() => {
+  stopPolling = startPolling(load, REFRESH_MS)
+})
 onUnmounted(() => {
   disposed = true
-  clearTimeout(timer)
+  stopPolling()
 })
 </script>
 

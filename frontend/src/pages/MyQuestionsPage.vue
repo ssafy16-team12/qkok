@@ -1,9 +1,10 @@
 <script setup>
-import { onMounted, ref } from 'vue'
+import { onMounted, onUnmounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 
 import { api } from '../api/http.js'
 import PageHeader from '../components/PageHeader.vue'
+import { startPolling } from '../participant/polling.js'
 
 // 내 질문(C7, QA-11): 내가 쓴 질문과 묶음의 답변 상태.
 const route = useRoute()
@@ -18,12 +19,31 @@ const STATUS = {
 }
 const GROUPING = { label: '묶는 중', tone: 'wait' }
 
-onMounted(async () => {
+// 묶기는 비동기이고 답변 상태는 호스트가 바꾸니, 열려 있는 동안 10초마다 다시 읽는다(QA-11).
+const REFRESH_MS = 10000
+let disposed = false
+let stopPolling = () => {}
+
+async function load() {
   try {
-    questions.value = await api.get(`/api/me/questions?eventId=${id}`)
+    const loaded = await api.get(`/api/me/questions?eventId=${id}`)
+    if (!disposed) {
+      questions.value = loaded
+      error.value = ''
+    }
   } catch (failure) {
-    error.value = failure.message
+    if (!disposed) {
+      error.value = failure.message
+    }
   }
+}
+
+onMounted(() => {
+  stopPolling = startPolling(load, REFRESH_MS)
+})
+onUnmounted(() => {
+  disposed = true
+  stopPolling()
 })
 
 function state(question) {
