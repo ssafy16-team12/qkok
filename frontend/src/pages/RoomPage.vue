@@ -2,7 +2,7 @@
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
-import { ApiError, api } from '../api/http.js'
+import { api } from '../api/http.js'
 import { expireSession, session } from '../auth/session.js'
 import { createChatConnection } from '../chat/connection.js'
 import BellLink from '../components/BellLink.vue'
@@ -29,6 +29,7 @@ import {
   reconcile,
   refreshesGiveaways,
 } from '../participant/giveaways.js'
+import { loadFailure } from '../participant/roomLoad.js'
 
 // 행사방(C5, C6, C13, C14). 행사 상태 복원(ROOM-06), 채팅(CHAT-01, 02, 12), 경품 배너(PRIZE-04, 05).
 // 라우트가 바뀌면 AppRoot가 화면을 새로 만들므로 id는 이 화면 동안 고정이다.
@@ -40,6 +41,8 @@ const REFRESH_SPREAD_MS = 3000
 
 const event = ref(null)
 const loadError = ref('')
+// 이미 보이는 채팅방을 다시 읽다 실패하면 화면은 두고 안내와 다시 불러오기만 보인다.
+const refreshError = ref('')
 const giveaways = ref([])
 const chat = reactive(createChatState(session.user?.id))
 const items = computed(() => timeline(chat))
@@ -88,18 +91,14 @@ async function loadEvent() {
     event.value = ended ? { ...loaded, status: 'ENDED' } : loaded
     giveaways.value = reconcile(loaded.activeGiveaways, during)
     loadError.value = ''
+    refreshError.value = ''
   } catch (failure) {
     if (disposed) {
       return
     }
-    if (failure instanceof ApiError && failure.status === 403) {
-      loadError.value =
-        '입장하지 않은 행사예요. 참여 코드로 먼저 입장해 주세요.'
-    } else if (failure instanceof ApiError && failure.status === 404) {
-      loadError.value = '행사를 찾지 못했어요.'
-    } else {
-      loadError.value = failure.message
-    }
+    const { block, notice } = loadFailure(failure, event.value !== null)
+    loadError.value = block
+    refreshError.value = notice
   } finally {
     loading.delete(during)
   }
@@ -153,6 +152,11 @@ function onStateChange(state) {
   joined.value = false
   resetBoundary(chat)
   markUnconfirmed(chat)
+}
+
+function refresh() {
+  loadEvent()
+  checkWins()
 }
 
 function reconnect() {
@@ -375,6 +379,13 @@ function bannerText(giveaway) {
           {{ other.prizeName }}, {{ other.capacity }}명
         </p>
       </section>
+
+      <p v-if="refreshError" class="room__message qk-error" role="status">
+        {{ refreshError }}
+        <button class="qk-btn qk-btn--secondary room__retry" @click="refresh">
+          다시 불러오기
+        </button>
+      </p>
 
       <template v-if="event.status === 'LIVE'">
         <p v-if="connectionError" class="room__message qk-error" role="alert">
