@@ -5,6 +5,7 @@ import { onUnauthenticated } from './api/http.js'
 import { session } from './auth/session.js'
 import { createAppRouter } from './router.js'
 import './styles/theme.css'
+import './styles/host.css'
 
 const router = createAppRouter()
 
