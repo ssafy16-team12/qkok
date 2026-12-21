@@ -1774,6 +1774,13 @@ DELETE FROM chat_messages WHERE chat_room_id = :r;
 
 ## 19. 운영
 
+**AWS 없는 로컬 시연 (OPS-17, INFRA-151)**
+
+- 촬영은 한 PC의 Caddy(`https://localhost:58443`)에서 API(58441)·Chat(58442)·화면(5173)을 같은 출처로 제공한다. 쿠키·CSRF·Origin·JWT 폐기 검사는 유지한다. [실행 및 검증 절차](../../infra/demo/README.md)
+- `show`는 로컬 PostgreSQL·Redis·비공개 MinIO와 API·Chat·Persister·Classifier·Push를 사용한다. 실제 GMS는 `local` 프로필 없이 분류기에만 켠다. Google 로그인과 GMS·기기 푸시에는 외부 통신이 필요하다.
+- `load`는 별도 DB·Redis 볼륨과 별도 시연 발급기를 사용하고 GMS·Push·쿠폰 저장소를 끈다. 이 모드의 채팅 전원 수신 시간은 AI 군집화나 당첨 확정 시간에 포함하지 않는다. 두 모드는 동시에 실행하지 않는다.
+- 아래 서버 사양은 배포 설계 가정으로 유지한다. 로컬 촬영에는 적용하지 않는다.
+
 **배치 (첫 구성, [가정])**
 | 서버 | 띄우는 것 | 사양 (가정) |
 | --- | --- | --- |

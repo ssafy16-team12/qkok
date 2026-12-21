@@ -6,6 +6,7 @@
 - [SPEC 요약](docs/requirements/SPEC_요약.md)
 - [기능명세서](docs/requirements/기능명세서.md)
 - [검증표](docs/requirements/검증표.md)
+- [AWS 없이 로컬 시연하기](infra/demo/README.md)
 - [기여 안내](CONTRIBUTING.md)
 - [AI 협업 지침](AGENTS.md)
 

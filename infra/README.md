@@ -1,5 +1,7 @@
 # 로컬 개발 환경
 
+실제 GMS·Web Push를 포함한 촬영이나 제너레이터 부하 시험은 [시연용 실행 절차](demo/README.md)를 따릅니다. 아래 개발용 프로필은 실제 GMS 스케줄러를 실행하지 않습니다.
+
 ## 준비
 
 Java 21(JDK), Node.js 24와 Docker Compose를 준비합니다. Docker Desktop을 사용하면 엔진이 실행 중인지 확인합니다.
