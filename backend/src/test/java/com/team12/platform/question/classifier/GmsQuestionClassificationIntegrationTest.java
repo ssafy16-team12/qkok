@@ -231,6 +231,28 @@ class GmsQuestionClassificationIntegrationTest {
 	}
 
 	@Test
+	void groupsOnlyMatchingSessionTimesEvenWithIdenticalEmbeddings() {
+		useLarge();
+		String original = "2부는 몇 시에 시작해요?";
+		long first = saveAndRegister(1, participant, original);
+		long same = saveAndRegister(2, participant, "2부 시작 시간이 언제인가요?");
+		long relative = saveAndRegister(3, participant, "다음 발표 시작 시간이 언제인가요?");
+		long different = saveAndRegister(4, participant, "3부 시작 시간이 언제인가요?");
+		long end = saveAndRegister(5, participant, "2부 종료 시간이 언제인가요?");
+
+		classifier.processRoom(room);
+
+		long group = questionGroupId(first);
+		assertThat(questionGroupId(same)).isEqualTo(group);
+		assertThat(List.of(group, questionGroupId(relative), questionGroupId(different), questionGroupId(end)))
+			.doesNotHaveDuplicates();
+		assertThat(jdbc.queryForMap("SELECT representative_text, asker_count FROM question_groups WHERE id = ?", group))
+			.containsEntry("representative_text", original)
+			.containsEntry("asker_count", 1);
+		assertThat(GMS.requests()).hasSize(1);
+	}
+
+	@Test
 	void reviewsMissingDayInBothOrdersInsteadOfAutomaticallyMergingEvenIdenticalVectors() {
 		String dated = "오늘 발표 슬라이드는 어디에서 내려받을 수 있나요?";
 		String undated = "방금 보던 발표 자료 다운로드 링크가 궁금해요";
