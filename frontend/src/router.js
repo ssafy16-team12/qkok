@@ -2,19 +2,52 @@ import { createRouter, createWebHistory } from 'vue-router'
 
 import { loadSession, session, takeNextPath } from './auth/session.js'
 import { hostRoutes } from './host/routes.js'
+import BoardPage from './pages/BoardPage.vue'
 import HomePage from './pages/HomePage.vue'
+import JoinCodePage from './pages/JoinCodePage.vue'
+import JoinEventPage from './pages/JoinEventPage.vue'
 import LoginPage from './pages/LoginPage.vue'
+import MyPage from './pages/MyPage.vue'
+import MyQuestionsPage from './pages/MyQuestionsPage.vue'
+import MyWinsPage from './pages/MyWinsPage.vue'
+import NotificationsPage from './pages/NotificationsPage.vue'
+import RoomPage from './pages/RoomPage.vue'
 
 // 참여자 화면은 최상위 경로, 호스트 화면은 `/host` 아래에 둔다.
 // 로그인이 필요한 화면은 meta.requiresAuth를 단다.
+const auth = { requiresAuth: true }
+
 export const routes = [
-  {
-    path: '/',
-    name: 'home',
-    component: HomePage,
-    meta: { requiresAuth: true },
-  },
+  { path: '/', name: 'home', component: HomePage, meta: auth },
   { path: '/login', name: 'login', component: LoginPage },
+  { path: '/join', name: 'join', component: JoinCodePage },
+  { path: '/join/:code', name: 'join-event', component: JoinEventPage },
+  {
+    path: '/events/:eventId(\\d+)',
+    name: 'room',
+    component: RoomPage,
+    meta: auth,
+  },
+  {
+    path: '/events/:eventId(\\d+)/board',
+    name: 'board',
+    component: BoardPage,
+    meta: auth,
+  },
+  {
+    path: '/events/:eventId(\\d+)/questions',
+    name: 'my-questions',
+    component: MyQuestionsPage,
+    meta: auth,
+  },
+  { path: '/me', name: 'me', component: MyPage, meta: auth },
+  { path: '/me/wins', name: 'my-wins', component: MyWinsPage, meta: auth },
+  {
+    path: '/notifications',
+    name: 'notifications',
+    component: NotificationsPage,
+    meta: auth,
+  },
   ...hostRoutes,
   { path: '/:pathMatch(.*)*', redirect: '/' },
 ]

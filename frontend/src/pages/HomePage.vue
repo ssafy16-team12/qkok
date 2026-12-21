@@ -1,48 +1,122 @@
 <script setup>
-import { ref } from 'vue'
-import { useRouter } from 'vue-router'
-
-import { logout, session } from '../auth/session.js'
-import QkokLogo from '../components/QkokLogo.vue'
-import ThemeToggle from '../components/ThemeToggle.vue'
-
-// 참여자 홈(C2)이 들어갈 자리. 공통 뼈대에서는 로그인 확인, 테마 선택, 로그아웃만 둔다.
-// 테마 선택은 참여자 화면에서 마이페이지(C12) 등으로 옮긴다.
-const router = useRouter()
-const error = ref('')
-
-async function onLogout() {
-  error.value = ''
-  try {
-    await logout()
-    router.replace({ name: 'login' })
-  } catch (failure) {
-    error.value = failure.message
-  }
-}
+import { session } from '../auth/session.js'
+import BellLink from '../components/BellLink.vue'
 </script>
 
 <template>
-  <main class="home">
-    <QkokLogo :size="40" />
-    <h1>{{ session.user?.nickname }}님, 안녕하세요</h1>
-    <ThemeToggle />
-    <p v-if="error" class="qk-error" role="alert">{{ error }}</p>
-    <button class="qk-btn qk-btn--secondary" @click="onLogout">로그아웃</button>
-  </main>
+  <div class="home">
+    <header class="home__header">
+      <span class="home__brand">큐콕</span>
+      <BellLink />
+      <RouterLink to="/me" class="home__me" aria-label="내 정보">
+        {{ session.user?.nickname?.slice(0, 1) }}
+      </RouterLink>
+    </header>
+    <main class="home__main">
+      <h1>
+        {{ session.user?.nickname }}님,<br />오늘은 어떤 행사에 참여할까요?
+      </h1>
+      <RouterLink to="/join" class="home__primary">
+        <strong>행사 참여하기</strong>
+        <span>방송에서 받은 참여 코드로 입장해요</span>
+      </RouterLink>
+      <RouterLink :to="{ name: 'host-create' }" class="home__host qk-card">
+        <strong>행사 열기</strong>
+        <span>호스트가 되어 채팅, 질문, 경품을 운영해요</span>
+      </RouterLink>
+      <RouterLink to="/me/wins" class="home__row qk-card">
+        <span class="qk-chip">당첨</span>
+        <span class="home__row-label">내 당첨 보기</span>
+      </RouterLink>
+    </main>
+  </div>
 </template>
 
 <style scoped>
-.home {
+.home__header {
+  height: 56px;
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 16px;
-  padding: 24px 20px;
+  align-items: center;
+  padding: 0 10px 0 20px;
 }
 
-.home h1 {
-  margin: 0;
-  font-size: 22px;
+.home__brand {
+  flex-grow: 1;
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.home__me {
+  width: 34px;
+  height: 34px;
+  margin-left: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--qk-secondary-bg);
+  color: var(--qk-text-sub);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.home__main {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 12px 20px 24px;
+}
+
+.home__main h1 {
+  margin: 0 0 10px;
+  font-size: 24px;
+  line-height: 1.35;
+}
+
+.home__primary {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 22px 20px;
+  border-radius: var(--qk-radius);
+  background: var(--qk-accent);
+  color: var(--qk-on-accent);
+}
+
+.home__primary strong {
+  font-size: 20px;
+}
+
+.home__primary span {
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.home__host {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 22px 20px;
+}
+
+.home__host strong {
+  font-size: 20px;
+}
+
+.home__host span {
+  color: var(--qk-text-sub);
+  font-size: 14px;
+}
+
+.home__row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 20px;
+}
+
+.home__row-label {
+  font-size: 15px;
+  font-weight: 600;
 }
 </style>

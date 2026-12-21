@@ -62,6 +62,13 @@ export async function logout() {
   session.user = null
 }
 
+/** 채팅 연결이 4401(로그아웃, 만료)로 끊기면 서버 세션이 이미 끝났다. 로그인 화면으로 가기 전에 지운다. */
+export function expireSession() {
+  clearCsrfToken()
+  session.user = null
+  session.checked = true
+}
+
 export function safePath(path) {
   // `//host`와 `/\host`는 브라우저가 다른 사이트 주소로 해석한다.
   return typeof path === 'string' && /^\/(?![/\\])/.test(path) ? path : '/'
