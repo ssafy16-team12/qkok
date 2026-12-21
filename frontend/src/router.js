@@ -22,15 +22,20 @@ export const routes = [
   { path: '/login', name: 'login', component: LoginPage },
   { path: '/join', name: 'join', component: JoinCodePage },
   { path: '/join/:code', name: 'join-event', component: JoinEventPage },
-  { path: '/events/:id(\\d+)', name: 'room', component: RoomPage, meta: auth },
   {
-    path: '/events/:id(\\d+)/board',
+    path: '/events/:eventId(\\d+)',
+    name: 'room',
+    component: RoomPage,
+    meta: auth,
+  },
+  {
+    path: '/events/:eventId(\\d+)/board',
     name: 'board',
     component: BoardPage,
     meta: auth,
   },
   {
-    path: '/events/:id(\\d+)/questions',
+    path: '/events/:eventId(\\d+)/questions',
     name: 'my-questions',
     component: MyQuestionsPage,
     meta: auth,

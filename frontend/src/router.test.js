@@ -66,3 +66,14 @@ test('로그인 확인이 서버 장애로 실패하면 안내하고 다음 이�
   await router.push('/')
   expect(router.currentRoute.value.name).toBe('home')
 })
+
+test('호스트 대시보드가 쓰는 행사방 경로 계약(이름 room, eventId)으로 참여자 행사방 주소를 만든다', () => {
+  const router = createAppRouter(createMemoryHistory())
+
+  expect(router.resolve({ name: 'room', params: { eventId: 7 } }).path).toBe(
+    '/events/7',
+  )
+  expect(router.resolve({ name: 'board', params: { eventId: 7 } }).path).toBe(
+    '/events/7/board',
+  )
+})

@@ -40,7 +40,7 @@ async function join() {
   error.value = ''
   try {
     const joined = await api.post(`/api/events/${event.value.id}/join`)
-    router.replace({ name: 'room', params: { id: joined.id } })
+    router.replace({ name: 'room', params: { eventId: joined.id } })
   } catch (failure) {
     error.value =
       failure instanceof ApiError && failure.code === 'INVALID_STATE'

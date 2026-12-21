@@ -31,7 +31,7 @@ import {
 // 라우트가 바뀌면 AppRoot가 화면을 새로 만들므로 id는 이 화면 동안 고정이다.
 const route = useRoute()
 const router = useRouter()
-const id = Number(route.params.id)
+const id = Number(route.params.eventId)
 const POLL_MS = 5000
 
 const event = ref(null)

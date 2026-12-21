@@ -7,7 +7,7 @@ import PageHeader from '../components/PageHeader.vue'
 
 // 내 질문(C7, QA-11): 내가 쓴 질문과 묶음의 답변 상태.
 const route = useRoute()
-const id = Number(route.params.id)
+const id = Number(route.params.eventId)
 const questions = ref(null)
 const error = ref('')
 

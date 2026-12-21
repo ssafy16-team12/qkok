@@ -7,7 +7,7 @@ import PageHeader from '../components/PageHeader.vue'
 
 // 경품 현황판(C8, RESULT): 경품별 상태와 가린 당첨자, 지급과 수령 여부.
 const route = useRoute()
-const id = Number(route.params.id)
+const id = Number(route.params.eventId)
 const board = ref(null)
 const error = ref('')
 
