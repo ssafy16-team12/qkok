@@ -1,6 +1,7 @@
 package com.team12.platform.question.classifier;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -12,6 +13,7 @@ import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.stereotype.Repository;
 
 import com.team12.platform.question.classifier.QuestionGroupMatcher.Match;
+import com.team12.platform.question.classifier.QuestionRejection.Eligibility;
 import com.team12.platform.question.classifier.SemanticReview.Decision;
 import com.team12.platform.question.classifier.SemanticReview.Question;
 
@@ -67,23 +69,45 @@ class SemanticCandidates {
 		var matches = new ArrayList<Match>();
 		var options = new LinkedHashMap<Long, Question>();
 		var guard = QuestionRejection.of(input.text());
+		var reviewOnly = new HashSet<Long>();
 		for (var members : grouped.values()) {
 			var first = members.getFirst();
 			var rep = members.stream().filter(Member::representative).findFirst().orElse(null);
 			matches.add(new Match(first.group(), first.best(), rep == null ? null : rep.score(),
 				rep == null ? null : rep.question().text()));
-			if (matches.size() <= 3 && first.best() >= 0.35 && rep != null
-				&& members.stream().noneMatch(m -> guard.blocks(QuestionRejection.of(m.question().text())))) {
+			if (matches.size() > 3 || first.best() < 0.35 || rep == null) {
+				continue;
+			}
+			// 대표가 중립적이어도 다른 구성원과 조건이 다르면 자동 편입하지 않는다.
+			var eligibility = eligibility(guard, members);
+			if (eligibility != Eligibility.BLOCK) {
 				options.put(first.group(), rep.question());
+			}
+			if (eligibility == Eligibility.REVIEW_ONLY) {
+				reviewOnly.add(first.group());
 			}
 		}
 		Match rule = QuestionGroupMatcher.choose(input.text(), matches);
-		if (rule != null && options.containsKey(rule.id())) {
+		if (rule != null && options.containsKey(rule.id()) && !reviewOnly.contains(rule.id())) {
 			return new Choice(rule, Optional.empty(), matches, options);
 		}
 		var request = options.isEmpty() ? Optional.<SemanticReview>empty()
 			: Optional.of(new SemanticReview(input, List.copyOf(options.values())));
 		return new Choice(null, request, matches, options);
+	}
+
+	private static Eligibility eligibility(QuestionRejection guard, List<Member> members) {
+		var result = Eligibility.ALLOW;
+		for (var member : members) {
+			var current = guard.compare(QuestionRejection.of(member.question().text()));
+			if (current == Eligibility.BLOCK) {
+				return current;
+			}
+			if (current == Eligibility.REVIEW_ONLY) {
+				result = current;
+			}
+		}
+		return result;
 	}
 
 	private record Member(long group, double best, Question question, boolean representative, double score) {
