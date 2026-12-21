@@ -13,6 +13,28 @@
       href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700&display=swap"
     />
     <title>큐콕 (QKok)</title>
+    <script>
+      // 첫 화면 전에 고른 테마를 적용한다. 규칙은 src/theme/theme.js와 같다.
+      ;(function () {
+        var saved = null
+        try {
+          saved = localStorage.getItem('qkok.theme')
+        } catch (error) {
+          saved = null
+        }
+        var light =
+          saved === 'light' ||
+          (saved !== 'dark' &&
+            window.matchMedia &&
+            window.matchMedia('(prefers-color-scheme: light)').matches)
+        if (saved === 'light' || saved === 'dark') {
+          document.documentElement.dataset.theme = saved
+        }
+        document
+          .querySelector('meta[name="theme-color"]')
+          .setAttribute('content', light ? '#f6f7f9' : '#0e1011')
+      })()
+    </script>
   </head>
   <body>
     <div id="app"></div>
