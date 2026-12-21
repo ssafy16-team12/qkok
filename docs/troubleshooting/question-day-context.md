@@ -1,6 +1,6 @@
 # 발표 자료를 찾는 두 질문이 나뉜 이유 (QA-153)
 
-[군집화 개선 전체 과정](question-clustering.md#발표-자료를-묻는-두-질문) · [시연 표본](https://github.com/ssafy16-team12/qkok-traffic-generator/blob/3e7c93159b84e1841dbb8a3e87a7734f4290dfb6/scenarios/demo.example.yaml#L55-L57) · [의미 재판정 설계](../design/qa-127-semantic-review.md) · [기존 시연 기록](../../infra/demo/README.md)
+[군집화 개선 전체 과정](question-clustering.md#발표-자료를-묻는-두-질문) · [시연 표본](https://github.com/ssafy16-team12/qkok-traffic-generator/blob/3e7c93159b84e1841dbb8a3e87a7734f4290dfb6/scenarios/demo.example.yaml#L55-L57) · [의미 재판정 설계](../design/qa-127-semantic-review.md) · [최초 실험 기록](https://github.com/ssafy16-team12/qkok/blob/8d0a921e7589cabf463817328e03c5c68a3b1e12/infra/demo/README.md#L154-L162)
 
 ## 증상과 원인
 

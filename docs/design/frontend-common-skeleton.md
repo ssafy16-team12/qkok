@@ -27,7 +27,7 @@
 
 ## 로컬 실행
 
-Vite 개발 서버가 `/api`, `/oauth2`, `/login/oauth2`를 API(8080)로, `/ws`를 Chat(8081)으로 프록시한다. 화면과 서버가 같은 출처(`http://localhost:5173`)가 되어 쿠키와 Chat의 Origin 검사가 운영(Nginx)과 같게 동작한다. 대상 주소는 `QKOK_API_TARGET`, `QKOK_CHAT_TARGET`으로 바꿀 수 있다. Google 로그인 콜백은 서버가 https만 허용하므로(`GoogleLoginSettings`), 실제 Google 로그인은 [시연 환경](../../infra/demo/README.md)의 HTTPS 주소(`https://localhost:58443`)에서 확인한다.
+Vite 개발 서버가 `/api`, `/oauth2`, `/login/oauth2`를 API(8080)로, `/ws`를 Chat(8081)으로 프록시한다. 화면과 서버가 같은 출처(`http://localhost:5173`)가 되어 쿠키와 Chat의 Origin 검사가 운영(Nginx)과 같게 동작한다. 대상 주소는 `QKOK_API_TARGET`, `QKOK_CHAT_TARGET`으로 바꿀 수 있다. 실제 [Google 로그인](auth-01-google-login.md)을 확인할 때는 화면과 API를 같은 HTTPS 출처로 제공하고, 해당 출처의 `/login/oauth2/code/google` 주소를 서버 설정과 Google 콘솔에 동일하게 등록한다.
 
 ## 검증
 

@@ -7,7 +7,7 @@
 - [기능명세서](docs/requirements/기능명세서.md)
 - [AI가 비슷한 질문을 놓치고 다른 질문을 합친 이유](docs/troubleshooting/question-clustering.md)
 - [검증표](docs/requirements/검증표.md)
-- [AWS 없이 로컬 시연하기](infra/demo/README.md)
+- 트래픽 제너레이터에서 [시연 촬영 안내](https://github.com/ssafy16-team12/qkok-traffic-generator/blob/main/docs/filming.md)와 [부하 시험 안내](https://github.com/ssafy16-team12/qkok-traffic-generator/blob/main/README.md#로컬-큐콕에-실제-단계별-부하-보내기)를 확인할 수 있습니다.
 - [기여 안내](CONTRIBUTING.md)
 - [AI 협업 지침](AGENTS.md)
 
