@@ -5,6 +5,9 @@
 // - 연결이 끊겨 응답을 못 받은 채팅은 NO_RESPONSE로 바꿔 같은 clientMsgId로 다시 보낼 수 있게 한다.
 
 export const MAX_MESSAGES = 300
+// 서버는 같은 clientMsgId의 처음 접수 결과를 600초 동안 기억한다(SPEC 7.2 dedup).
+// 그 뒤 같은 ID로 보내면 새 순번으로 접수되지만 저장은 건너뛰므로, 여유를 두고 그 전까지만 같은 ID로 다시 보낸다.
+export const SAME_ID_RETRY_MS = 580_000
 
 export function createChatState(myUserId) {
   return {
@@ -42,8 +45,24 @@ export function chatBatch(state, items) {
   addItems(state, items)
 }
 
-export function sending(state, clientMsgId, text) {
-  state.pending.set(clientMsgId, { clientMsgId, text, status: 'sending' })
+/** sentAt은 처음 보낸 시각이다. 같은 ID로 다시 보낼 때는 처음 값을 넘긴다. */
+export function sending(state, clientMsgId, text, sentAt = Date.now()) {
+  state.pending.set(clientMsgId, {
+    clientMsgId,
+    text,
+    sentAt,
+    status: 'sending',
+  })
+}
+
+/**
+ * 다시 보낼 때 쓸 clientMsgId. 결과를 모르는 채팅은 서버의 중복 방지 기간 안에서만 같은 ID로 보내
+ * 한 번만 접수되게 한다. 거절된 채팅이나 기간이 지난 채팅은 null(새 ID).
+ */
+export function retryId(mine, now = Date.now()) {
+  return mine.reason === 'NO_RESPONSE' && now - mine.sentAt < SAME_ID_RETRY_MS
+    ? mine.clientMsgId
+    : null
 }
 
 export function accepted(state, reply) {
@@ -104,6 +123,33 @@ export function timeline(state) {
     (mine) => mine.seenSeq === undefined,
   )
   return [...confirmed, ...waiting]
+}
+
+/**
+ * 자동 스크롤 판단용 키. 맨 끝 항목만 보면 거절된 내 채팅이 맨 아래에 남은 동안 새 채팅을 놓친다.
+ * 마지막 확정 순번과 내 대기 채팅 목록을 따로 담는다.
+ */
+export function scrollKey(items) {
+  let lastSeq = ''
+  const mine = []
+  for (const item of items) {
+    if (item.seq === undefined) {
+      mine.push(`${item.clientMsgId}:${item.status}`)
+    } else {
+      lastSeq = item.seq
+    }
+  }
+  return `${lastSeq}|${mine.join(',')}`
+}
+
+/** 키 변화가 내 전송(대기 채팅 변화)인지 새 채팅인지. 같으면 null. */
+export function scrollChange(before, after) {
+  if (before === after) {
+    return null
+  }
+  const mineBefore = before.slice(before.indexOf('|'))
+  const mineAfter = after.slice(after.indexOf('|'))
+  return mineBefore === mineAfter ? 'incoming' : 'mine'
 }
 
 function addItems(state, items) {

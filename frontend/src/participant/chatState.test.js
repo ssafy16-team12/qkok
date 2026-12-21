@@ -6,6 +6,9 @@ import {
   chatBatch,
   createChatState,
   markUnconfirmed,
+  retryId,
+  scrollChange,
+  scrollKey,
   rejected,
   roomJoined,
   sending,
@@ -61,7 +64,7 @@ test('거절된 내 채팅은 사유와 함께 남는다', () => {
   sending(state, 'c2', '한 번 더')
   rejected(state, { clientMsgId: 'c2', reason: 'RATE_LIMITED' })
 
-  expect(timeline(state)).toEqual([
+  expect(timeline(state)).toMatchObject([
     {
       clientMsgId: 'c2',
       text: '한 번 더',
@@ -157,4 +160,40 @@ test('같은 글을 두 번 보내면 묶음 하나는 보내는 중 하나만 �
   accepted(state, { clientMsgId: 'a', seq: 3, acceptedAt: 'x' })
   accepted(state, { clientMsgId: 'b', seq: 4, acceptedAt: 'x' })
   expect(timeline(state).map((m) => m.seq)).toEqual([3, 4])
+})
+
+test('거절된 내 채팅이 맨 아래에 남아 있어도 새 채팅이 오면 들어온 변화로 본다', () => {
+  const state = createChatState(1)
+  roomJoined(state, 0)
+  sending(state, 'mine', '빨리')
+  rejected(state, { clientMsgId: 'mine', reason: 'RATE_LIMITED' })
+  const before = scrollKey(timeline(state))
+
+  chatBatch(state, [item(5)])
+
+  expect(scrollChange(before, scrollKey(timeline(state)))).toBe('incoming')
+})
+
+test('내가 보내거나 내 채팅 상태가 바뀌면 내 변화로 본다', () => {
+  const state = createChatState(1)
+  roomJoined(state, 0)
+  const before = scrollKey(timeline(state))
+
+  sending(state, 'mine', '안녕')
+
+  expect(scrollChange(before, scrollKey(timeline(state)))).toBe('mine')
+})
+
+test('결과 미확인 채팅은 처음 보낸 지 서버 중복 방지 기간 안에서만 같은 ID로 다시 보낸다', () => {
+  const state = createChatState(1)
+  roomJoined(state, 0)
+  sending(state, 'lost', '응모', 1000)
+  markUnconfirmed(state)
+  const [lost] = timeline(state)
+
+  expect(retryId(lost, 1000 + 60_000)).toBe('lost')
+  // 기간이 지나면 서버가 새 채팅으로 접수하지만 저장은 건너뛰니 새 ID로 보낸다.
+  expect(retryId(lost, 1000 + 600_000)).toBeNull()
+  // 거절된 채팅은 접수되지 않았으니 언제나 새 ID다.
+  expect(retryId({ ...lost, reason: 'RATE_LIMITED' }, 1000)).toBeNull()
 })

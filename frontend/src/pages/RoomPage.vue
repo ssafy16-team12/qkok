@@ -16,6 +16,7 @@ import {
   markUnconfirmed,
   rejected,
   resetBoundary,
+  retryId,
   roomJoined,
   sending,
   timeline,
@@ -217,11 +218,11 @@ function onPersonal(message) {
   }
 }
 
-function send(text, clientMsgId = crypto.randomUUID()) {
+function send(text, clientMsgId = crypto.randomUUID(), sentAt = Date.now()) {
   if (!canSend.value) {
     return
   }
-  sending(chat, clientMsgId, text)
+  sending(chat, clientMsgId, text, sentAt)
   try {
     connection.sendChat(id, text, clientMsgId)
   } catch {
@@ -229,14 +230,18 @@ function send(text, clientMsgId = crypto.randomUUID()) {
   }
 }
 
-// 응답을 못 받은 채팅은 같은 clientMsgId로 보내 서버의 중복 방지로 한 번만 접수되게 한다.
+// 응답을 못 받은 채팅은 중복 방지 기간 안이면 같은 clientMsgId와 처음 보낸 시각으로 다시 보낸다.
 function resend(item) {
   if (!canSend.value) {
     return
   }
-  const sameId = item.reason === 'NO_RESPONSE'
+  const sameId = retryId(item)
   forget(chat, item.clientMsgId)
-  send(item.text, sameId ? item.clientMsgId : undefined)
+  if (sameId) {
+    send(item.text, sameId, item.sentAt)
+  } else {
+    send(item.text)
+  }
 }
 
 function startCooldown(seconds) {

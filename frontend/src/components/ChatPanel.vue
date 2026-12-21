@@ -1,6 +1,8 @@
 <script setup>
 import { computed, nextTick, ref, watch } from 'vue'
 
+import { scrollChange, scrollKey } from '../participant/chatState.js'
+
 // 채팅 목록과 입력창(C5, C6). 상태 관리는 화면(RoomPage)이 하고 여기는 보여 주기만 한다.
 const props = defineProps({
   items: { type: Array, required: true },
@@ -43,23 +45,17 @@ function reasonText(reason) {
   return REASONS[reason] ?? '보내지 못했어요'
 }
 
-// 마지막 항목이 바뀔 때, 사용자가 아래쪽을 보고 있거나 내가 보낸 채팅이면 맨 아래로 내린다.
-// 길이만 보면 최대 개수에 닿은 뒤 새 채팅을 놓친다.
+// 새 채팅이 오면 사용자가 아래쪽을 보고 있을 때만, 내가 보내거나 내 채팅 상태가 바뀌면 항상 맨 아래로 내린다.
 const NEAR_BOTTOM = 80
-const lastKey = computed(() => {
-  const last = props.items.at(-1)
-  return last
-    ? `${last.seq ?? ''}:${last.clientMsgId ?? ''}:${last.status ?? ''}`
-    : ''
-})
+const key = computed(() => scrollKey(props.items))
 
-watch(lastKey, async () => {
+watch(key, async (after, before) => {
   const el = list.value
-  const last = props.items.at(-1)
   const nearBottom =
     !el || el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_BOTTOM
+  const change = scrollChange(before ?? '', after)
   await nextTick()
-  if (nearBottom || last?.mine || last?.clientMsgId) {
+  if (change === 'mine' || (change === 'incoming' && nearBottom)) {
     el?.scrollTo({ top: el.scrollHeight })
   }
 })
