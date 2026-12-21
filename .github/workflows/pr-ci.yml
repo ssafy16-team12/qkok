@@ -41,7 +41,7 @@ jobs:
             esac
           }
 
-          changes_under backend backend/ compose.yml infra/minio/ infra/demo/ \
+          changes_under backend backend/ compose.yml infra/minio/ \
             .editorconfig .gitattributes .github/workflows/backend-ci.yml \
             .github/workflows/pr-ci.yml >> "$GITHUB_OUTPUT"
           changes_under frontend frontend/ \
