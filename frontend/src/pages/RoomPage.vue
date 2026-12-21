@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
+import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import { ApiError, api } from '../api/http.js'
@@ -49,6 +49,16 @@ let cooldownTimer = null
 let knownWins = new Set()
 
 const banner = computed(() => bannerGiveaways(giveaways.value))
+
+// 종료를 알게 되면(EVENT_ENDED 또는 전송 거절 뒤 다시 읽기) 채팅 연결을 닫는다.
+watch(
+  () => event.value?.status,
+  (status) => {
+    if (status === 'ENDED') {
+      connection?.disconnect()
+    }
+  },
+)
 
 async function loadEvent() {
   try {
@@ -115,7 +125,6 @@ function onRoomMessage(message) {
   }
   if (message.type === 'EVENT_ENDED') {
     event.value = { ...event.value, status: 'ENDED' }
-    connection.disconnect()
     return
   }
   const next = applyRoomEvent(giveaways.value, message)

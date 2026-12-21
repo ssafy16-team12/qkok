@@ -140,6 +140,11 @@ watch(
   gap: 10px;
 }
 
+/* 채팅이 적을 때도 입력창 쪽(아래)부터 쌓이게 한다. */
+.chat__item:first-child {
+  margin-top: auto;
+}
+
 .chat__item--mine {
   flex-direction: column;
   align-items: flex-end;
