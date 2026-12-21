@@ -44,6 +44,17 @@ test('변경 요청이 403이면 토큰을 새로 받아 한 번만 다시 보�
   expect(fetch.mock.calls[3][1].headers['X-XSRF-TOKEN']).toBe('new')
 })
 
+test('변경 요청이 연속으로 403이면 한 번만 다시 보내고 오류를 넘긴다', async () => {
+  fetch
+    .mockReturnValueOnce(reply(200, { token: 'a' }))
+    .mockReturnValueOnce(reply(403, { code: 'FORBIDDEN', message: 'x' }))
+    .mockReturnValueOnce(reply(200, { token: 'b' }))
+    .mockReturnValueOnce(reply(403, { code: 'FORBIDDEN', message: 'x' }))
+
+  await expect(api.post('/api/logout')).rejects.toMatchObject({ status: 403 })
+  expect(fetch).toHaveBeenCalledTimes(4)
+})
+
 test('오류 응답의 code와 message를 ApiError로 넘기고 401이면 로그인 처리기를 부른다', async () => {
   const unauthenticated = vi.fn()
   onUnauthenticated(unauthenticated)

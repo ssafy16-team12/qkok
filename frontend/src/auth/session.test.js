@@ -38,6 +38,15 @@ test('로그인 전에 돌아갈 화면을 저장하고 한 번만 꺼낸다', (
   expect(takeNextPath()).toBeNull()
 })
 
+test('로그인 실패 뒤 돌아갈 화면 없이 다시 시도하면 처음 저장한 화면을 지킨다', () => {
+  const location = { assign: vi.fn() }
+
+  startLogin('/host/events/7', location)
+  startLogin(undefined, location)
+
+  expect(takeNextPath()).toBe('/host/events/7')
+})
+
 test('다른 사이트로 가는 주소는 돌아갈 화면으로 받지 않는다', () => {
   expect(safePath('//evil.example')).toBe('/')
   expect(safePath('/\\evil.example')).toBe('/')
@@ -61,5 +70,20 @@ test('로그아웃이 503이면 다시 보내고 성공하면 로그인 상태�
   await logout()
 
   expect(fetch).toHaveBeenCalledTimes(3)
+  expect(session.user).toBeNull()
+})
+
+test('로그아웃 응답이 유실되면 같은 CSRF 값으로 다시 보낸다', async () => {
+  session.user = { id: 1, nickname: '민지' }
+  fetch
+    .mockReturnValueOnce(
+      Promise.resolve(new Response(JSON.stringify({ token: 't' }))),
+    )
+    .mockRejectedValueOnce(new TypeError('network'))
+    .mockReturnValueOnce(Promise.resolve(new Response(null, { status: 204 })))
+
+  await logout()
+
+  expect(fetch.mock.calls[2][1].headers['X-XSRF-TOKEN']).toBe('t')
   expect(session.user).toBeNull()
 })

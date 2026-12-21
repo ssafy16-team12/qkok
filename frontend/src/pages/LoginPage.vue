@@ -7,7 +7,9 @@ import QkokLogo from '../components/QkokLogo.vue'
 const route = useRoute()
 
 function login() {
-  startLogin(typeof route.query.next === 'string' ? route.query.next : '/')
+  startLogin(
+    typeof route.query.next === 'string' ? route.query.next : undefined,
+  )
 }
 </script>
 
@@ -28,6 +30,9 @@ function login() {
     <footer class="login__footer">
       <p v-if="route.query.failed" class="qk-error" role="alert">
         로그인하지 못했어요. 다시 시도해 주세요.
+      </p>
+      <p v-else-if="route.query.unavailable" class="qk-error" role="alert">
+        서버에 연결하지 못했어요. 잠시 뒤 다시 시도해 주세요.
       </p>
       <button class="qk-btn qk-btn--block login__google" @click="login">
         Google로 계속하기

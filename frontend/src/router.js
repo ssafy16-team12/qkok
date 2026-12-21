@@ -26,7 +26,14 @@ export function createAppRouter(history = createWebHistory()) {
       return { name: 'login', query: { failed: '1' } }
     }
     if (!session.checked) {
-      await loadSession().catch(() => null)
+      try {
+        await loadSession()
+      } catch {
+        // 서버 장애로 로그인 여부를 모르면 로그인 화면에서 안내하고, 다음 이동 때 다시 확인한다.
+        return to.name === 'login'
+          ? true
+          : { name: 'login', query: { next: to.fullPath, unavailable: '1' } }
+      }
     }
     if (session.user) {
       const next = takeNextPath()

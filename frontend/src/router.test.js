@@ -53,3 +53,16 @@ test('Google 로그인 실패로 돌아오면 실패 안내가 있는 로그인 
   expect(router.currentRoute.value.name).toBe('login')
   expect(router.currentRoute.value.query.failed).toBe('1')
 })
+
+test('로그인 확인이 서버 장애로 실패하면 안내하고 다음 이동에서 다시 확인한다', async () => {
+  meReplies(503, { code: 'UNAVAILABLE', message: 'x' })
+  const router = createAppRouter(createMemoryHistory())
+
+  await router.push('/')
+  expect(router.currentRoute.value.query.unavailable).toBe('1')
+  expect(session.checked).toBe(false)
+
+  meReplies(200, { id: 1, nickname: '민지', provider: 'GOOGLE' })
+  await router.push('/')
+  expect(router.currentRoute.value.name).toBe('home')
+})
