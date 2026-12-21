@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 
 import { loadSession, session, takeNextPath } from './auth/session.js'
+import { hostRoutes } from './host/routes.js'
 import BoardPage from './pages/BoardPage.vue'
 import HomePage from './pages/HomePage.vue'
 import JoinCodePage from './pages/JoinCodePage.vue'
@@ -42,6 +43,7 @@ export const routes = [
     component: NotificationsPage,
     meta: auth,
   },
+  ...hostRoutes,
   { path: '/:pathMatch(.*)*', redirect: '/' },
 ]
 

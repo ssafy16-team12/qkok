@@ -137,7 +137,7 @@ onUnmounted(() => {
 }
 
 .board__state--open {
-  color: var(--qk-accent);
+  color: var(--qk-accent-text);
 }
 
 .board__name strong {
@@ -166,6 +166,6 @@ onUnmounted(() => {
 }
 
 .board__delivered {
-  color: var(--qk-accent);
+  color: var(--qk-accent-text);
 }
 </style>

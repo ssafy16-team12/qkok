@@ -177,7 +177,7 @@ watch(lastKey, async () => {
   align-items: center;
   justify-content: center;
   border-radius: 50%;
-  background: #2c2d33;
+  background: var(--qk-secondary-bg);
   color: var(--qk-text-sub);
   font-size: 13px;
   font-weight: 600;
@@ -213,7 +213,7 @@ watch(lastKey, async () => {
 }
 
 .chat__bubble--failed {
-  border: 1px dashed #44464c;
+  border: 1px dashed var(--qk-line-strong);
   background: var(--qk-surface);
   color: var(--qk-text-sub);
 }
@@ -231,8 +231,8 @@ watch(lastKey, async () => {
   padding: 0 10px;
   border: 0;
   border-radius: 4px;
-  background: var(--qk-line);
-  color: #ffffff;
+  background: var(--qk-secondary-bg);
+  color: var(--qk-on-secondary);
   font: inherit;
   font-size: 12px;
 }

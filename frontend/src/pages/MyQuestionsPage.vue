@@ -132,14 +132,14 @@ function timeText(value) {
 }
 
 .questions__card--on .questions__status {
-  border-color: var(--qk-accent);
+  border-color: var(--qk-accent-text);
   background: var(--qk-accent);
   color: var(--qk-on-accent);
 }
 
 .questions__card--line .questions__status {
-  border-color: var(--qk-accent);
-  color: var(--qk-accent);
+  border-color: var(--qk-accent-text);
+  color: var(--qk-accent-text);
 }
 
 .questions__card--done,

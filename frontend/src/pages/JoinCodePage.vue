@@ -82,7 +82,7 @@ function submit() {
 .code-page__input {
   height: 60px;
   padding: 0 16px;
-  border: 1px solid var(--qk-accent);
+  border: 1px solid var(--qk-accent-text);
   border-radius: var(--qk-radius);
   background: var(--qk-surface);
   color: var(--qk-text);
@@ -94,7 +94,7 @@ function submit() {
 }
 
 .code-page__input::placeholder {
-  color: #4a4c52;
+  color: var(--qk-text-muted);
 }
 
 .code-page__spacer {

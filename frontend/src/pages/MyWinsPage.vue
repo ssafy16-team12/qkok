@@ -180,7 +180,7 @@ function dateText(value) {
 }
 
 .wins__status--on {
-  border-color: var(--qk-accent);
+  border-color: var(--qk-accent-text);
   background: var(--qk-accent);
   color: var(--qk-on-accent);
   font-weight: 600;
@@ -227,6 +227,7 @@ function dateText(value) {
   background: var(--qk-bg);
 }
 
+/* 쿠폰 카드는 쿠폰 이미지가 잘 보이도록 두 모드 모두 밝은 카드로 둔다. */
 .coupon__card {
   display: flex;
   flex-direction: column;
@@ -235,7 +236,7 @@ function dateText(value) {
   padding: 20px;
   border-radius: var(--qk-radius);
   background: #effdf2;
-  color: var(--qk-line);
+  color: #323232;
   text-align: center;
 }
 

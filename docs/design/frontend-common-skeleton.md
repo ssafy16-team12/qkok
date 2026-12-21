@@ -16,6 +16,15 @@
 | 채팅 연결 | STOMP CONNECT에 CSRF, 하트비트 10초, 4401이면 재연결 중단, ERROR면 재시도 안 함 | `@stomp/stompjs` 7. `src/chat/connection.js`가 연결 하나에 방 구독 여러 개와 개인 응답 채널 하나를 관리 | 직접 STOMP 프레임 처리: 하트비트와 재연결을 다시 만들어야 한다 |
 | 화면 모양 | 색, 글꼴, 버튼, 카드 | `src/styles/theme.css`의 CSS 변수(`--qk-*`)와 `qk-btn`, `qk-card`, `qk-chip` | UI 라이브러리: 시안과 맞추는 비용이 더 크다 |
 
+## 다크·라이트 테마
+
+두 모드를 둔다(#161). 기본은 기기 설정(`prefers-color-scheme`)을 따르고, 사용자가 고르면 `localStorage`의 `qkok.theme`에 기억한다.
+
+- 색 값은 `src/styles/theme.css`의 토큰에만 있다. `:root`가 다크, `:root[data-theme='light']`와 기기 설정이 라이트일 때의 `@media` 블록이 라이트다. 두 라이트 블록은 같은 값이어야 하며 테스트가 확인한다.
+- 화면은 고정 색(`#...`) 대신 토큰을 쓴다. 강조색을 글자나 얇은 선으로 쓸 때는 `--qk-accent-text`(라이트에서 진한 초록), 버튼 바탕은 `--qk-accent`를 쓴다. 보조 버튼은 `--qk-secondary-bg`·`--qk-on-secondary`, 비활성은 `--qk-disabled-*`, 위험 동작의 테두리는 `--qk-danger-line`이다.
+- `src/theme/theme.js`가 `<html data-theme>`과 `theme-color`를 바꾸고, `ThemeToggle.vue`가 시스템·라이트·다크를 고른다. 지금은 홈에 있고 참여자 화면에서 마이페이지(C12) 등으로 옮긴다.
+- `index.html`의 인라인 스크립트가 첫 화면 전에 같은 규칙을 적용해 깜빡임을 막는다.
+
 ## 로컬 실행
 
 Vite 개발 서버가 `/api`, `/oauth2`, `/login/oauth2`를 API(8080)로, `/ws`를 Chat(8081)으로 프록시한다. 화면과 서버가 같은 출처(`http://localhost:5173`)가 되어 쿠키와 Chat의 Origin 검사가 운영(Nginx)과 같게 동작한다. 대상 주소는 `QKOK_API_TARGET`, `QKOK_CHAT_TARGET`으로 바꿀 수 있다. Google 로그인 콜백은 서버가 https만 허용하므로(`GoogleLoginSettings`), 실제 Google 로그인은 [시연 환경](../../infra/demo/README.md)의 HTTPS 주소(`https://localhost:58443`)에서 확인한다.

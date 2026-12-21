@@ -161,7 +161,7 @@ function timeText(value) {
   display: flex;
   gap: 12px;
   padding: 16px;
-  border-bottom: 1px solid #1b1c1f;
+  border-bottom: 1px solid var(--qk-divider);
 }
 
 .notices__icon {
@@ -178,7 +178,7 @@ function timeText(value) {
 
 .notices__icon--on {
   background: var(--qk-accent-tint);
-  color: var(--qk-accent);
+  color: var(--qk-accent-text);
 }
 
 .notices__body {

@@ -1,18 +1,85 @@
 /* 화면 시안 C안(연두 #43E660) 공통 색과 기본 부품. 참여자와 호스트 화면이 함께 쓴다. */
+
+/* 다크가 기본이다. 라이트는 기기 설정(prefers-color-scheme)이나 사용자가 고른 값(data-theme)으로 켠다.
+   화면은 고정 색 대신 아래 토큰만 쓴다. 테마 전환은 src/theme/theme.js. */
 :root {
   --qk-bg: #0e1011;
   --qk-surface: #222327;
   --qk-surface-low: #17181a;
   --qk-line: #323232;
+  --qk-line-strong: #44464c;
+  --qk-divider: #1b1c1f;
   --qk-text: #eff0f4;
   --qk-text-sub: #c9cad0;
   --qk-text-muted: #999999;
   --qk-accent: #43e660;
   --qk-on-accent: #0e1011;
+  /* 강조색을 글자나 얇은 선으로 쓸 때. 라이트에서는 밝은 연두가 읽히지 않아 진하게 바꾼다. */
+  --qk-accent-text: #43e660;
   --qk-accent-tint: #143320;
   --qk-danger: #ff8a80;
+  --qk-danger-line: #5c2b2e;
+  --qk-secondary-bg: #323232;
+  --qk-on-secondary: #ffffff;
+  --qk-disabled-bg: #323232;
+  --qk-disabled-text: #777777;
+  --qk-ring-a: #2fd04f;
+  --qk-ring-b: #b6ffc4;
   --qk-radius: 8px;
   color-scheme: dark;
+}
+
+:root[data-theme='light'] {
+  --qk-bg: #f6f7f9;
+  --qk-surface: #ffffff;
+  --qk-surface-low: #eef0f3;
+  --qk-line: #dcdfe4;
+  --qk-line-strong: #b8bcc4;
+  --qk-divider: #e8eaee;
+  --qk-text: #15171a;
+  --qk-text-sub: #464a52;
+  --qk-text-muted: #6f737b;
+  --qk-accent: #43e660;
+  --qk-on-accent: #0e1011;
+  --qk-accent-text: #12802b;
+  --qk-accent-tint: #e4f9e8;
+  --qk-danger: #c62828;
+  --qk-danger-line: #f1b8b3;
+  --qk-secondary-bg: #e9ebef;
+  --qk-on-secondary: #15171a;
+  --qk-disabled-bg: #e6e8eb;
+  --qk-disabled-text: #9a9ea6;
+  --qk-ring-a: #2fd04f;
+  --qk-ring-b: #b6ffc4;
+  color-scheme: light;
+}
+
+/* 사용자가 고르지 않았으면 기기 설정을 따른다. 위 라이트 값과 같게 유지한다. */
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme='dark']) {
+    --qk-bg: #f6f7f9;
+    --qk-surface: #ffffff;
+    --qk-surface-low: #eef0f3;
+    --qk-line: #dcdfe4;
+    --qk-line-strong: #b8bcc4;
+    --qk-divider: #e8eaee;
+    --qk-text: #15171a;
+    --qk-text-sub: #464a52;
+    --qk-text-muted: #6f737b;
+    --qk-accent: #43e660;
+    --qk-on-accent: #0e1011;
+    --qk-accent-text: #12802b;
+    --qk-accent-tint: #e4f9e8;
+    --qk-danger: #c62828;
+    --qk-danger-line: #f1b8b3;
+    --qk-secondary-bg: #e9ebef;
+    --qk-on-secondary: #15171a;
+    --qk-disabled-bg: #e6e8eb;
+    --qk-disabled-text: #9a9ea6;
+    --qk-ring-a: #2fd04f;
+    --qk-ring-b: #b6ffc4;
+    color-scheme: light;
+  }
 }
 
 * {
@@ -61,14 +128,14 @@ a {
 }
 
 .qk-btn:disabled {
-  background: var(--qk-line);
-  color: #777777;
+  background: var(--qk-disabled-bg);
+  color: var(--qk-disabled-text);
   cursor: not-allowed;
 }
 
 .qk-btn--secondary {
-  background: var(--qk-line);
-  color: #ffffff;
+  background: var(--qk-secondary-bg);
+  color: var(--qk-on-secondary);
   font-weight: 500;
 }
 
@@ -84,10 +151,10 @@ a {
 
 .qk-chip {
   display: inline-block;
-  border: 1px solid var(--qk-accent);
+  border: 1px solid var(--qk-accent-text);
   border-radius: 24px;
   padding: 1px 8px;
-  color: var(--qk-accent);
+  color: var(--qk-accent-text);
   font-size: 12px;
   font-weight: 600;
 }

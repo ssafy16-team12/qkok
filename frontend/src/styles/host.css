@@ -1,0 +1,210 @@
+/* 호스트 화면(시안 C15~C21) 공통 배치와 부품. 색은 theme.css의 --qk-* 를 쓴다. */
+.host-page {
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+
+.host-main {
+  flex-grow: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+}
+
+.host-spacer {
+  flex-grow: 1;
+}
+
+.host-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.host-field > label {
+  font-size: 13px;
+  color: var(--qk-text-sub);
+}
+
+.host-field__count {
+  align-self: flex-end;
+  font-size: 12px;
+  color: var(--qk-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.host-input {
+  height: 52px;
+  width: 100%;
+  background: var(--qk-surface);
+  border: 1px solid var(--qk-line);
+  border-radius: var(--qk-radius);
+  padding: 0 14px;
+  color: var(--qk-text);
+  font: inherit;
+  font-size: 16px;
+}
+
+.host-input:focus,
+.host-input--focus {
+  outline: none;
+  border-color: var(--qk-accent-text, var(--qk-accent));
+}
+
+.host-input:disabled {
+  color: var(--qk-disabled-text, #777777);
+}
+
+.host-note {
+  background: var(--qk-surface-low);
+  border-radius: var(--qk-radius);
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--qk-text-sub);
+  line-height: 1.6;
+}
+
+.host-note strong {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--qk-text);
+}
+
+.host-badge {
+  flex-shrink: 0;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--qk-text-sub);
+  border: 1px solid var(--qk-line-strong, #44464c);
+  border-radius: 4px;
+  padding: 1px 6px;
+}
+
+.host-badge--live {
+  color: var(--qk-on-accent);
+  background: var(--qk-accent);
+  border-color: var(--qk-accent);
+  letter-spacing: 0.4px;
+}
+
+.host-tag {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--qk-accent-text, var(--qk-accent));
+  border: 1px solid var(--qk-accent);
+  border-radius: 24px;
+  padding: 1px 10px;
+}
+
+.host-tag--solid {
+  color: var(--qk-on-accent);
+  background: var(--qk-accent);
+}
+
+.host-tag--muted {
+  font-weight: 500;
+  color: var(--qk-text-sub);
+  border-color: var(--qk-line-strong, #44464c);
+}
+
+.host-pill {
+  flex-shrink: 0;
+  height: 34px;
+  padding: 0 14px;
+  background: var(--qk-surface);
+  color: var(--qk-text-sub);
+  border: 0;
+  border-radius: 24px;
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.host-pill--on {
+  background: var(--qk-accent);
+  color: var(--qk-on-accent);
+  font-weight: 600;
+}
+
+.host-link-card {
+  background: var(--qk-surface);
+  border: 1px solid transparent;
+  border-radius: var(--qk-radius);
+  padding: 16px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.host-link-card--tint {
+  border-color: var(--qk-accent-tint);
+}
+
+.host-chevron {
+  width: 8px;
+  height: 8px;
+  flex-shrink: 0;
+  margin-right: 4px;
+  border-top: 2px solid var(--qk-text-muted);
+  border-right: 2px solid var(--qk-text-muted);
+  transform: rotate(45deg);
+}
+
+.host-accent {
+  color: var(--qk-accent-text, var(--qk-accent));
+}
+
+.host-btn-ghost {
+  height: 42px;
+  background: var(--qk-surface-low);
+  color: var(--qk-disabled-text, #777777);
+  border: 1px solid var(--qk-line);
+  border-radius: var(--qk-radius);
+  font: inherit;
+  font-size: 14px;
+}
+
+.host-btn-outline {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--qk-surface-low);
+  border: 1px solid var(--qk-accent);
+  color: var(--qk-accent-text, var(--qk-accent));
+  border-radius: var(--qk-radius);
+  font-weight: 600;
+}
+
+.host-btn-danger {
+  height: 50px;
+  flex-shrink: 0;
+  background: var(--qk-surface-low);
+  color: var(--qk-danger);
+  border: 1px solid var(--qk-danger-line, #5c2b2e);
+  border-radius: var(--qk-radius);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.host-btn-danger:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}

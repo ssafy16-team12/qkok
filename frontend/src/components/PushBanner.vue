@@ -50,6 +50,7 @@ async function turnOn() {
 </template>
 
 <style scoped>
+/* 알림 안내는 시안대로 두 모드 모두 보라 카드로 둔다. */
 .push {
   margin: 12px 16px 4px;
   padding: 10px 12px 10px 14px;

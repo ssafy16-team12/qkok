@@ -414,7 +414,7 @@ function bannerText(giveaway) {
 
 .room__state {
   padding: 1px 6px;
-  border: 1px solid #44464c;
+  border: 1px solid var(--qk-line-strong);
   border-radius: 4px;
   color: var(--qk-text-sub);
   font-size: 11px;
@@ -486,7 +486,7 @@ function bannerText(giveaway) {
 }
 
 .room__giveaway-state {
-  color: var(--qk-accent);
+  color: var(--qk-accent-text);
   font-size: 13px;
   font-weight: 600;
 }
@@ -520,7 +520,7 @@ function bannerText(giveaway) {
 }
 
 .room__link {
-  color: var(--qk-accent);
+  color: var(--qk-accent-text);
   font-weight: 600;
 }
 

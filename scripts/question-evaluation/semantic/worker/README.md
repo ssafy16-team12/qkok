@@ -1,6 +1,6 @@
 # QA-125 실제 워커 지연 측정
 
-[실측 결과와 해석](../../../../docs/design/qa-125-semantic-evaluation.md#실제-워커에서-묶음-커밋까지-측정)
+[QA-125 시험용 워커](../../../../docs/troubleshooting/question-clustering.md#qa-125-모델-비교와-병렬-재판정) · [QA-127 운영 코드 실측](../../../../docs/troubleshooting/question-clustering.md#qa-127-운영-코드-검증)
 
 이 디렉터리는 합성 부하 시험 전용이다. 두 PR의 코드를 임시 디렉터리에 조립하고, 별도 Docker 컨테이너에 빈 PostgreSQL과 Redis를 띄운다. 기존 애플리케이션이나 배포 설정에 적용하지 않는다. 시험에 쓰는 프로세스에는 GMS_KEY가 필요하고 실제 GMS 크레딧이 차감된다. 생성한 DB에는 운영 데이터를 넣지 않는다.
 

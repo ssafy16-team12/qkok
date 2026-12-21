@@ -5,8 +5,9 @@ import { useRouter } from 'vue-router'
 import { logout, session } from '../auth/session.js'
 import PageHeader from '../components/PageHeader.vue'
 import PushBanner from '../components/PushBanner.vue'
+import ThemeToggle from '../components/ThemeToggle.vue'
 
-// 마이페이지(C12): 내 정보, 기기 알림 켜기(NOTI-01), 로그아웃(AUTH-03).
+// 마이페이지(C12): 내 정보, 기기 알림 켜기(NOTI-01), 화면 테마, 로그아웃(AUTH-03).
 const router = useRouter()
 const error = ref('')
 const busy = ref(false)
@@ -39,6 +40,10 @@ async function onLogout() {
         </div>
       </div>
       <PushBanner class="me__push" />
+      <div class="me__row">
+        <span>화면 테마</span>
+        <ThemeToggle />
+      </div>
       <div class="me__spacer" />
       <p v-if="error" class="qk-error" role="alert">{{ error }}</p>
       <button
@@ -91,7 +96,7 @@ async function onLogout() {
   align-items: center;
   justify-content: center;
   border-radius: 50%;
-  background: #2c2d33;
+  background: var(--qk-secondary-bg);
   color: var(--qk-text-sub);
   font-size: 20px;
   font-weight: 700;
@@ -99,6 +104,18 @@ async function onLogout() {
 
 .me__push {
   margin: 0;
+}
+
+.me__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  border-radius: var(--qk-radius);
+  background: var(--qk-surface);
+  font-size: 15px;
+  font-weight: 600;
 }
 
 .me__spacer {

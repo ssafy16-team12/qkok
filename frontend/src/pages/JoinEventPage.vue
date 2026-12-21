@@ -58,7 +58,7 @@ async function join() {
     <main class="join__main">
       <span class="join__ring">
         <span class="join__mark"
-          ><QkokLogo :size="62" background="#323232"
+          ><QkokLogo :size="62" background="var(--qk-line)"
         /></span>
       </span>
       <template v-if="event">
@@ -130,7 +130,11 @@ async function join() {
   height: 112px;
   padding: 4px;
   border-radius: 50%;
-  background: conic-gradient(#2fd04f, #b6ffc4, #2fd04f);
+  background: conic-gradient(
+    var(--qk-ring-a),
+    var(--qk-ring-b),
+    var(--qk-ring-a)
+  );
 }
 
 .join__mark {
@@ -156,7 +160,7 @@ async function join() {
 .join__ended {
   padding: 3px 8px;
   border-radius: 4px;
-  background: var(--qk-line);
+  background: var(--qk-secondary-bg);
   color: var(--qk-text-muted);
   font-size: 12px;
   font-weight: 700;
@@ -169,9 +173,11 @@ async function join() {
   padding: 0 20px 24px;
 }
 
+/* Google 로그인 버튼은 두 모드 모두 흰 바탕에 짙은 글자로 둔다(LoginPage와 같다). */
 .join__google {
   background: #ffffff;
-  color: var(--qk-line);
+  color: #1f1f1f;
+  border: 1px solid var(--qk-line);
 }
 
 .join__hint {

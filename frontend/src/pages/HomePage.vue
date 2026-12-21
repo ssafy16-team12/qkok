@@ -20,6 +20,10 @@ import BellLink from '../components/BellLink.vue'
         <strong>행사 참여하기</strong>
         <span>방송에서 받은 참여 코드로 입장해요</span>
       </RouterLink>
+      <RouterLink :to="{ name: 'host-create' }" class="home__host qk-card">
+        <strong>행사 열기</strong>
+        <span>호스트가 되어 채팅, 질문, 경품을 운영해요</span>
+      </RouterLink>
       <RouterLink to="/me/wins" class="home__row qk-card">
         <span class="qk-chip">당첨</span>
         <span class="home__row-label">내 당첨 보기</span>
@@ -50,7 +54,7 @@ import BellLink from '../components/BellLink.vue'
   align-items: center;
   justify-content: center;
   border-radius: 50%;
-  background: #2c2d33;
+  background: var(--qk-secondary-bg);
   color: var(--qk-text-sub);
   font-size: 14px;
   font-weight: 700;
@@ -86,6 +90,22 @@ import BellLink from '../components/BellLink.vue'
 .home__primary span {
   font-size: 14px;
   font-weight: 500;
+}
+
+.home__host {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 22px 20px;
+}
+
+.home__host strong {
+  font-size: 20px;
+}
+
+.home__host span {
+  color: var(--qk-text-sub);
+  font-size: 14px;
 }
 
 .home__row {
