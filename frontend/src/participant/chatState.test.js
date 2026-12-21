@@ -6,6 +6,7 @@ import {
   chatBatch,
   createChatState,
   markUnconfirmed,
+  joinRetryDelay,
   retryId,
   scrollChange,
   scrollKey,
@@ -196,4 +197,22 @@ test('결과 미확인 채팅은 처음 보낸 지 서버 중복 방지 기간 �
   expect(retryId(lost, 1000 + 600_000)).toBeNull()
   // 거절된 채팅은 접수되지 않았으니 언제나 새 ID다.
   expect(retryId({ ...lost, reason: 'RATE_LIMITED' }, 1000)).toBeNull()
+})
+
+test('서버 일시 오류로 거절된 채팅도 접수됐을 수 있어 같은 ID로 다시 보낸다', () => {
+  const state = createChatState(1)
+  roomJoined(state, 0)
+  sending(state, 'maybe', '응모', 1000)
+  rejected(state, { clientMsgId: 'maybe', reason: 'TEMPORARILY_UNAVAILABLE' })
+  const [maybe] = timeline(state)
+
+  expect(retryId(maybe, 2000)).toBe('maybe')
+  expect(retryId(maybe, 1000 + 600_000)).toBeNull()
+})
+
+test('방 구독 재시도는 점점 늘어나는 간격에 흔들림을 섞고 상한을 둔다', () => {
+  expect(joinRetryDelay(0, () => 1)).toBe(1000)
+  expect(joinRetryDelay(0, () => 0)).toBe(500)
+  expect(joinRetryDelay(3, () => 1)).toBe(8000)
+  expect(joinRetryDelay(20, () => 1)).toBe(30000)
 })

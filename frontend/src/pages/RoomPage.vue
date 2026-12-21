@@ -13,6 +13,7 @@ import {
   chatBatch,
   createChatState,
   forget,
+  joinRetryDelay,
   markUnconfirmed,
   rejected,
   resetBoundary,
@@ -57,6 +58,8 @@ let connection = null
 let stopRoom = null
 let pollTimer = null
 let cooldownTimer = null
+let joinRetryTimer = null
+let joinFailures = 0
 // 행사를 다시 읽는 동안 도착한 방 이벤트. 응답에 덧씌운다.
 const loading = new Set()
 let knownWins = new Set()
@@ -191,6 +194,7 @@ function onPersonal(message) {
       if (message.roomId === id) {
         roomJoined(chat, message.fromSeq)
         joined.value = true
+        joinFailures = 0
         // 처음 읽은 뒤부터 구독 승인 전까지(재연결이면 끊긴 동안) 놓친 종료와 경품 변화는
         // 다시 보내 주지 않으니, 구독이 승인될 때마다 다시 읽는다.
         loadEvent()
@@ -199,10 +203,16 @@ function onPersonal(message) {
       break
     case 'ROOM_JOIN_FAILED':
       // 경계를 정하지 못했으니 구독을 끝내고 다시 구독한다(SPEC 8.3).
+      // Redis 장애 중이면 계속 실패하니 간격을 늘려 가며 다시 시도한다.
       joined.value = false
       stopRoom()
       resetBoundary(chat)
-      stopRoom = connection.subscribeRoom(id, onRoomMessage)
+      clearTimeout(joinRetryTimer)
+      joinRetryTimer = setTimeout(() => {
+        if (!disposed) {
+          stopRoom = connection.subscribeRoom(id, onRoomMessage)
+        }
+      }, joinRetryDelay(joinFailures++))
       break
     case 'CHAT_ACCEPTED':
       accepted(chat, message)
@@ -289,6 +299,7 @@ onMounted(async () => {
 
 onUnmounted(() => {
   disposed = true
+  clearTimeout(joinRetryTimer)
   clearTimeout(pollTimer)
   clearInterval(cooldownTimer)
   connection?.disconnect()

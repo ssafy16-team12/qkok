@@ -55,14 +55,29 @@ export function sending(state, clientMsgId, text, sentAt = Date.now()) {
   })
 }
 
+// 접수됐는지 알 수 없는 결과. 응답을 못 받았거나, 서버가 Redis 응답 시간 초과로 일시 오류를 돌려준 경우다.
+const UNCERTAIN = new Set(['NO_RESPONSE', 'TEMPORARILY_UNAVAILABLE'])
+
 /**
  * 다시 보낼 때 쓸 clientMsgId. 결과를 모르는 채팅은 서버의 중복 방지 기간 안에서만 같은 ID로 보내
- * 한 번만 접수되게 한다. 거절된 채팅이나 기간이 지난 채팅은 null(새 ID).
+ * 한 번만 접수되게 한다. 접수되지 않은 것이 확실한 거절이나 기간이 지난 채팅은 null(새 ID).
  */
 export function retryId(mine, now = Date.now()) {
-  return mine.reason === 'NO_RESPONSE' && now - mine.sentAt < SAME_ID_RETRY_MS
+  return UNCERTAIN.has(mine.reason) && now - mine.sentAt < SAME_ID_RETRY_MS
     ? mine.clientMsgId
     : null
+}
+
+const JOIN_RETRY_BASE_MS = 1000
+const JOIN_RETRY_MAX_MS = 30_000
+
+/**
+ * 방 구독 실패(ROOM_JOIN_FAILED) 뒤 다시 구독할 때까지 기다릴 시간. 1초부터 두 배씩 30초까지 늘리고,
+ * 참여자가 한꺼번에 다시 오지 않게 절반에서 전부 사이로 흔든다. attempt는 0부터 센다.
+ */
+export function joinRetryDelay(attempt, random = Math.random) {
+  const ceiling = Math.min(JOIN_RETRY_MAX_MS, JOIN_RETRY_BASE_MS * 2 ** attempt)
+  return Math.round(ceiling * (0.5 + random() * 0.5))
 }
 
 export function accepted(state, reply) {
