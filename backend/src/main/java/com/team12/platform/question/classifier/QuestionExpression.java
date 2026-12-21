@@ -25,7 +25,9 @@ record QuestionExpression(Intent intent, String subject, List<String> conditions
 		"알려주세요|알려주실|부탁드립니다|부탁해요|궁금합니다|궁금해요|안내|어디|언제|어떻게|"
 			+ "몇시|몇분|얼마|시각|시간|장소|위치|방법|절차|요금|가격|비용|가능|인가요|하나요|되나요|있나요|주세요|"
 			+ "시작|마감|종료|부터|까지|일정|길이|하는|하려면|되죠|[가-힣]나요$|해요$|어요$|아요$|합니다$");
-	private static final Pattern SESSION = Pattern.compile("([0-9]+)(?:번째)?(?:세션|부(?=언제|시작|종료|몇시|$))");
+	// ‘2부는 몇 시’도 ‘2세션’으로 비교한다. ‘2부스’와 ‘2부문’은 회차로 해석하지 않는다.
+	private static final Pattern SESSION = Pattern.compile(
+		"([0-9]+)(?:번째)?(?:세션|부(?=(?:는|가|의|도|만|에서?)?(?:언제|시작|종료|몇시)|$))");
 	private static final Pattern ENTRY = Pattern.compile("진입로?|들어가(?:는|나요|죠|요|면|려)|들어갈");
 	private static final Pattern EXIT = Pattern.compile("나가(?:는|나요|죠|요|면|려)|나갈");
 	private static final Pattern STORAGE = Pattern.compile("(?:가방|짐|물품)(?:을|를)?(어디(?:에|서)?)?(?:맡기|맡길|맡겨|보관)");

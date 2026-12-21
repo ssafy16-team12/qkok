@@ -10,7 +10,7 @@
 
 1. 같은 행사의 열린 묶음과 답변 중인 묶음만 읽는다. 제외한 질문과 오래된 벡터는 후보 점수에 쓰지 않는다. 행사별 임베딩 프로필을 지킨다.
 2. 가장 가까운 구성원의 코사인 유사도로 묶음의 순위를 정한다. 대표 질문과의 유사도도 함께 검사해 묶음의 답변 범위를 지킨다. 상위 세 묶음까지 선택할 수 있고 네 번째는 격차 확인에만 쓴다.
-3. [QuestionExpression](../../backend/src/main/java/com/team12/platform/question/classifier/QuestionExpression.java)은 비교할 때에만 세션 순번과 동의 표현을 통일한다. 개인정보를 가린 자리에 공백을 남기고, 회차·층·출발지처럼 답변을 바꾸는 조건의 값과 순서를 보존한다.
+3. [QuestionExpression](../../backend/src/main/java/com/team12/platform/question/classifier/QuestionExpression.java)은 비교할 때에만 세션 순번과 동의 표현을 통일한다. ‘2부는 몇 시’와 ‘2부 시작’은 모두 2세션으로 읽되 ‘다음 발표’의 순번은 추정하지 않는다. [회차 표현과 조사 처리](../troubleshooting/question-session-particles.md) 개인정보를 가린 자리에 공백을 남기고, 회차·층·출발지처럼 답변을 바꾸는 조건의 값과 순서를 보존한다.
 4. [QuestionGroupMatcher](../../backend/src/main/java/com/team12/platform/question/classifier/QuestionGroupMatcher.java)는 대표와 조건·대상·의도가 충돌하는 후보를 건너뛴다. 첫 비충돌 후보가 아래 기준을 모두 놓치면 하위 후보로 바꾸지 않는다. 차순위와 비교할 때는 0.03 이상 앞서야 한다.
 
 | 적용 가능한 기준 | 가장 가까운 구성원 | 대표 질문 |

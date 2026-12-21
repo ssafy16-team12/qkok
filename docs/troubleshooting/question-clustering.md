@@ -101,6 +101,10 @@
 
 [QA-153 문장별 결과와 재현 방법](question-day-context.md) · [현재 규칙](../design/qa-122-question-clustering.md) · [재판정 흐름](../design/qa-127-semantic-review.md) · [채점 방법](../design/qa-125-semantic-evaluation.md)
 
+## 회차 뒤 조사로 갈린 시작 시간 질문
+
+“2부는 몇 시에 시작해요?”와 “2부 시작 시간이 언제인가요?”는 유사도가 0.9256인데도 회차 조건이 달라 따로 표시됐다. 조사 뒤 시간 표현까지 확인하도록 변경하자 실제 GMS에서 같은 회차 네 쌍이 모두 합쳐졌고 “다음 발표” 등 네 쌍은 계속 분리됐다. [QA-165 원인과 전후 묶음 ID](question-session-particles.md)
+
 ## 실험 기록
 
 아래는 당시 사용한 조건과 판단을 보존한 기록이다. 각 제목 아래에서 해당 실험을 펼쳐 볼 수 있다. QA-122의 small 유지와 QA-125의 시험용 구성은 당시 선택이다. [현재 운영 설계](../design/qa-127-semantic-review.md)는 새 행사에 large를 적용하고 기존 행사의 모델을 유지한다.
