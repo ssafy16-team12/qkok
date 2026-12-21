@@ -1,6 +1,7 @@
 package com.team12.platform.room.service;
 
 import java.time.OffsetDateTime;
+import java.util.Map;
 
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpStatus;
@@ -9,6 +10,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.team12.platform.chat.lua.ChatClosureService;
 import com.team12.platform.common.exception.ApiException;
+import com.team12.platform.common.realtime.RoomEventPublisher;
 import com.team12.platform.giveaway.service.GiveawayClosureService;
 import com.team12.platform.room.repository.RoomRepository;
 
@@ -22,6 +24,7 @@ public class RoomEndService {
 	private final RoomRepository rooms;
 	private final ChatClosureService chat;
 	private final GiveawayClosureService giveaways;
+	private final RoomEventPublisher events;
 
 	@Transactional
 	public EndedRoom end(long roomId, long userId) {
@@ -41,6 +44,8 @@ public class RoomEndService {
 		String boundary = chat.close(roomId);
 		var endedAt = rooms.markEnded(roomId, boundary);
 		giveaways.cancelActive(roomId, endedAt);
+		// 진행 중 경품의 취소도 이 이벤트로 갈음한다(SPEC 7.3). 이미 종료한 행사의 재요청은 보내지 않는다.
+		events.publishAfterCommit(roomId, "EVENT_ENDED", Map.of());
 		return new EndedRoom(roomId, "ENDED", endedAt);
 	}
 

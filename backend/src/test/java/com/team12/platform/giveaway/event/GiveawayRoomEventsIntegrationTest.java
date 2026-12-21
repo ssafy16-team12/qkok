@@ -29,6 +29,7 @@ import com.team12.platform.chat.lua.ChatKeys;
 import com.team12.platform.common.exception.ApiException;
 import com.team12.platform.common.realtime.RoomEventPublisher;
 import com.team12.platform.giveaway.service.GiveawayService;
+import com.team12.platform.room.service.RoomEndService;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -44,6 +45,9 @@ import tools.jackson.databind.json.JsonMapper;
 class GiveawayRoomEventsIntegrationTest {
 	@Autowired
 	private GiveawayService service;
+
+	@Autowired
+	private RoomEndService rooms;
 
 	@Autowired
 	private JdbcTemplate database;
@@ -89,7 +93,7 @@ class GiveawayRoomEventsIntegrationTest {
 	void cleanUp() throws Exception {
 		subscriber.stop();
 		subscriber.destroy();
-		redis.delete(List.of(ChatKeys.chat(roomId), ChatKeys.seq(roomId)));
+		redis.delete(List.of(ChatKeys.chat(roomId), ChatKeys.seq(roomId), ChatKeys.ended(roomId)));
 		database.update("DELETE FROM coupons WHERE giveaway_id IN (SELECT id FROM giveaways WHERE chat_room_id = ?)",
 			roomId);
 		database.update("DELETE FROM giveaways WHERE chat_room_id = ?", roomId);
@@ -135,6 +139,21 @@ class GiveawayRoomEventsIntegrationTest {
 		// 재고가 없으면 시작이 거절되고 트랜잭션이 롤백된다.
 		assertThatThrownBy(() -> service.start(hostId, firstCome)).isInstanceOf(ApiException.class);
 
+		assertThat(received.poll(500, TimeUnit.MILLISECONDS)).isNull();
+	}
+
+	@Test
+	void announcesTheEventEndOnceAfterCommit() throws InterruptedException {
+		service.prepare(hostId, roomId, "RANDOM", "케이크", 1);
+		next();
+
+		// 진행 중 경품의 취소는 따로 보내지 않고 EVENT_ENDED로 갈음한다.
+		rooms.end(roomId, hostId);
+		assertThat(next().toString()).isEqualTo("{\"type\":\"EVENT_ENDED\"}");
+		assertThat(received.poll(300, TimeUnit.MILLISECONDS)).isNull();
+
+		// 이미 종료한 행사를 다시 종료해도 상태가 바뀌지 않으므로 보내지 않는다.
+		rooms.end(roomId, hostId);
 		assertThat(received.poll(500, TimeUnit.MILLISECONDS)).isNull();
 	}
 
