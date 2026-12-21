@@ -32,7 +32,7 @@ Java 21과 vector 확장이 설치된 평가용 PostgreSQL을 준비한다. `DB_
 
 - `pairs`는 올바르게 합친 쌍 / 잘못 합친 쌍 / 놓친 쌍이다. 서로 다른 행사에 있는 문장은 제외한다.
 - `joins`는 정답만 들어 있는 묶음에 편입한 건 / 모든 편입 건 / 같은 답의 앞선 질문이 존재하는 건이다. 이미 오염된 묶음에 합치면 정답으로 인정하지 않는다.
-- 분모가 없으면 N/A다. 고정 후보 방식인 `GroupingReplay`는 과거 실험을 설명하는 보조 도구로만 사용한다. [측정 조건과 결과](../../docs/design/qa-122-question-clustering.md)
+- 분모가 없으면 N/A다. 고정 후보 방식인 `GroupingReplay`는 과거 실험을 설명하는 보조 도구로만 사용한다. [채점 기준](../../docs/design/qa-125-semantic-evaluation.md) · [측정 조건과 결과](../../docs/troubleshooting/question-clustering.md#qa-122-규칙과-평가-절차)
 
 ## 오프라인 점수 계산 실행
 
