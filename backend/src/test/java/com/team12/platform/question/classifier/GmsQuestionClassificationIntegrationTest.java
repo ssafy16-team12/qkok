@@ -231,6 +231,72 @@ class GmsQuestionClassificationIntegrationTest {
 	}
 
 	@Test
+	void reviewsMissingDayInBothOrdersInsteadOfAutomaticallyMergingEvenIdenticalVectors() {
+		String dated = "오늘 발표 슬라이드는 어디에서 내려받을 수 있나요?";
+		String undated = "방금 보던 발표 자료 다운로드 링크가 궁금해요";
+		for (var pair : List.of(List.of(dated, undated), List.of(undated, dated))) {
+			GMS.reset();
+			room = insertRoom();
+			useLarge();
+			long first = saveAndRegister(1, participant, pair.getFirst());
+			long second = saveAndRegister(2, otherParticipant, pair.getLast());
+
+			classifier.processRoom(room);
+
+			assertThat(questionGroupId(second)).isEqualTo(questionGroupId(first));
+			assertThat(GMS.requests().stream().map(request -> request.body().path("messages").toString())
+				.filter(messages -> messages.contains(dated) && messages.contains(undated))).hasSize(1);
+		}
+	}
+
+	@Test
+	void refusesAutomaticMatchWhenOnlyANonRepresentativeHasADay() {
+		useLarge();
+		long neutral = saveAndRegister(1, participant, "발표 자료 다운로드 링크가 있나요?");
+		long dated = saveAndRegister(2, otherParticipant, "오늘 발표 자료 다운로드 링크가 있나요?");
+		classifier.processRoom(room);
+		assertThat(questionGroupId(dated)).isEqualTo(questionGroupId(neutral));
+
+		GMS.reset();
+		GMS.respondToReview(body -> "{\"q1\":0}");
+		long again = saveAndRegister(3, participant, "발표 자료는 어디서 다운로드 받나요?");
+		classifier.processRoom(room);
+
+		assertThat(GMS.requests()).hasSize(2);
+		assertThat(questionGroupId(again)).isNotEqualTo(questionGroupId(neutral));
+	}
+
+	@Test
+	void conflictingMemberDayBlocksEvenWhenTheRepresentativeOmitsIt() {
+		useLarge();
+		long neutral = saveAndRegister(1, participant, "발표 자료 다운로드 링크가 있나요?");
+		long dated = saveAndRegister(2, otherParticipant, "오늘 발표 자료 다운로드 링크가 있나요?");
+		classifier.processRoom(room);
+		assertThat(questionGroupId(dated)).isEqualTo(questionGroupId(neutral));
+
+		GMS.reset();
+		GMS.respondToReview(body -> "{\"q1\":1}");
+		long tomorrow = saveAndRegister(3, participant, "내일 발표 자료 다운로드 링크가 있나요?");
+		classifier.processRoom(room);
+
+		assertThat(GMS.requests()).hasSize(1);
+		assertThat(questionGroupId(tomorrow)).isNotEqualTo(questionGroupId(neutral));
+	}
+
+	@Test
+	void keepsMissingDaySeparateIfTheReviewFails() {
+		useLarge();
+		long first = saveAndRegister(1, participant, "오늘 발표 자료 다운로드 링크가 있나요?");
+		long second = saveAndRegister(2, otherParticipant, "발표 자료 다운로드 링크가 있나요?");
+		GMS.setChatStatus(429);
+
+		classifier.processRoom(room);
+
+		assertThat(GMS.requests()).hasSize(2);
+		assertThat(questionGroupId(first)).isNotEqualTo(questionGroupId(second));
+	}
+
+	@Test
 	void considersEarlierQuestionsInSameWindowWithoutPublishingTemporaryGroups() {
 		useLarge();
 		long first = saveAndRegister(1, participant, "자료 배포 일정은 언제인가요?");

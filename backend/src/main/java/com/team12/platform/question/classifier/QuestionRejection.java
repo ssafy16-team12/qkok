@@ -7,6 +7,12 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 record QuestionRejection(QuestionExpression expression, Set<Pattern> topics, String compact) {
+	enum Eligibility {
+		ALLOW, REVIEW_ONLY, BLOCK
+	}
+
+	private static final Set<String> DAYS = Set.of("오늘", "어제", "내일");
+
 	// 서로 다른 대상을 명시한 경우에만 차단한다. 단어가 없다는 이유로 대상을 추측하지 않는다.
 	private static final Pattern[] TOPICS = patterns(
 		"교재", "안내책자|안내서|팸플릿", "휴식|쉬는시간|쉬어|쉬는지", "간식|다과", "출석", "현장등록|현장접수|현장신청",
@@ -48,10 +54,24 @@ record QuestionRejection(QuestionExpression expression, Set<Pattern> topics, Str
 		return new QuestionRejection(QuestionExpression.of(normalized), tags(TOPICS, normalized), compact);
 	}
 
-	boolean blocks(QuestionRejection other) {
-		return expression.conflicts(other.expression)
+	Eligibility compare(QuestionRejection other) {
+		if (expression.conflictsOnTopicOrIntent(other.expression)
 			|| different(topics, other.topics)
-			|| Stream.of(OPPOSITES).anyMatch(pair -> opposite(pair, other) || other.opposite(pair, this));
+			|| Stream.of(OPPOSITES).anyMatch(pair -> opposite(pair, other) || other.opposite(pair, this))) {
+			return Eligibility.BLOCK;
+		}
+		if (expression.conditions().equals(other.expression.conditions())) {
+			return Eligibility.ALLOW;
+		}
+		// 날짜가 한쪽에서만 생략된 경우에도 숫자·방향·부정 등 나머지 조건의 순서와 값은 같아야 한다.
+		return omitsDay(other) || other.omitsDay(this) ? Eligibility.REVIEW_ONLY : Eligibility.BLOCK;
+	}
+
+	private boolean omitsDay(QuestionRejection other) {
+		var here = expression.conditions();
+		var there = other.expression.conditions();
+		return here.size() + 1 == there.size() && here.stream().noneMatch(DAYS::contains)
+			&& there.stream().filter(token -> !DAYS.contains(token)).toList().equals(here);
 	}
 
 	private boolean opposite(Pattern[] pair, QuestionRejection other) {

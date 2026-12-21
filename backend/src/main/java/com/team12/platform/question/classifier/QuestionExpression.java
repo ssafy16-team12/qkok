@@ -75,9 +75,10 @@ record QuestionExpression(Intent intent, String subject, List<String> conditions
 	}
 
 	boolean conflicts(QuestionExpression other) {
-		if (!conditions.equals(other.conditions)) {
-			return true;
-		}
+		return !conditions.equals(other.conditions) || conflictsOnTopicOrIntent(other);
+	}
+
+	boolean conflictsOnTopicOrIntent(QuestionExpression other) {
 		if (!topics.isEmpty() && !other.topics.isEmpty() && !topics.equals(other.topics)) {
 			return true;
 		}
