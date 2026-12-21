@@ -46,6 +46,10 @@ qkok:
 server:
   address: ${SERVER_ADDRESS:127.0.0.1}
   port: ${SERVER_PORT:8080}
+  # 프록시(Nginx, 시연용 Caddy) 뒤에서 X-Forwarded-Proto와 X-Forwarded-Host로 원래 주소를 복원한다.
+  # 없으면 로그인 뒤 리디렉션이 http://로 나가 HTTPS 프록시에서 400이 난다. native는 포트를 443으로 가정해 58443 같은 포트를 잃는다.
+  # 프록시가 이 헤더를 덮어써야 한다(클라이언트가 보낸 값을 그대로 넘기지 않는다).
+  forward-headers-strategy: ${SERVER_FORWARD_HEADERS_STRATEGY:framework}
 management:
   endpoints:
     web:
