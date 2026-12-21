@@ -22,9 +22,17 @@ export async function pushState(env = globalThis) {
   }
   const registration = await nav.serviceWorker.getRegistration()
   const subscription = await registration?.pushManager.getSubscription()
-  return subscription && env.Notification.permission === 'granted'
-    ? PUSH_STATE.ON
-    : PUSH_STATE.OFF
+  if (!subscription || env.Notification.permission !== 'granted') {
+    return PUSH_STATE.OFF
+  }
+  // 브라우저 구독만 남고 서버 저장이 실패했거나 다른 계정으로 바뀌었을 수 있다.
+  // 서버 저장은 endpoint 기준 upsert라 다시 보내도 안전하다. 실패하면 켜기 버튼을 다시 보인다.
+  try {
+    await register(subscription)
+    return PUSH_STATE.ON
+  } catch {
+    return PUSH_STATE.OFF
+  }
 }
 
 /** 사용자가 버튼을 눌렀을 때만 부른다(브라우저가 권한 요청을 사용자 동작에서만 허용). */
@@ -45,9 +53,13 @@ export async function enablePush(env = globalThis) {
       userVisibleOnly: true,
       applicationServerKey: base64UrlToBytes(publicKey),
     }))
+  await register(subscription)
+  return PUSH_STATE.ON
+}
+
+async function register(subscription) {
   const { endpoint, keys } = subscription.toJSON()
   await api.post('/api/push/subscriptions', { endpoint, keys })
-  return PUSH_STATE.ON
 }
 
 export function base64UrlToBytes(value) {

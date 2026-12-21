@@ -74,6 +74,8 @@ export function accepted(state, reply) {
 export function rejected(state, { clientMsgId, reason }) {
   const mine = state.pending.get(clientMsgId)
   if (mine) {
+    // 같은 글의 묶음은 다른 탭에서 보낸 것이었다. 이 채팅의 거절을 다시 보인다.
+    delete mine.seenSeq
     mine.status = 'failed'
     mine.reason = reason
   }
@@ -86,7 +88,10 @@ export function forget(state, clientMsgId) {
 /** 연결이 끊기면 응답을 기다리던 채팅은 결과를 알 수 없다. 다시 보내기를 열어 둔다. */
 export function markUnconfirmed(state) {
   for (const mine of state.pending.values()) {
-    if (mine.status === 'sending') {
+    if (mine.seenSeq !== undefined) {
+      // 같은 글이 묶음으로 왔으니 접수된 것으로 본다.
+      state.pending.delete(mine.clientMsgId)
+    } else if (mine.status === 'sending') {
       mine.status = 'failed'
       mine.reason = 'NO_RESPONSE'
     }
@@ -95,7 +100,10 @@ export function markUnconfirmed(state) {
 
 export function timeline(state) {
   const confirmed = [...state.bySeq.values()].sort((a, b) => a.seq - b.seq)
-  return [...confirmed, ...state.pending.values()]
+  const waiting = [...state.pending.values()].filter(
+    (mine) => mine.seenSeq === undefined,
+  )
+  return [...confirmed, ...waiting]
 }
 
 function addItems(state, items) {
@@ -106,12 +114,16 @@ function addItems(state, items) {
     const known = state.bySeq.get(item.seq)
     const mine = item.userId === state.myUserId
     if (mine && !known) {
-      // 접수 응답보다 묶음이 먼저 오면, 같은 글의 보내는 중 항목을 확정 항목으로 바꾼다.
+      // 접수 응답보다 묶음이 먼저 오면 같은 글의 보내는 중 항목을 가린다.
+      // 묶음에는 clientMsgId가 없어 같은 계정의 다른 탭 글일 수 있으니, 자기 응답이 올 때까지 지우지 않는다.
       const waiting = [...state.pending.values()].find(
-        (p) => p.status === 'sending' && p.text === item.text,
+        (p) =>
+          p.status === 'sending' &&
+          p.seenSeq === undefined &&
+          p.text === item.text,
       )
       if (waiting) {
-        state.pending.delete(waiting.clientMsgId)
+        waiting.seenSeq = item.seq
       }
     }
     state.bySeq.set(item.seq, {

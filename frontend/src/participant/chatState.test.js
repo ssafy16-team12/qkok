@@ -123,3 +123,38 @@ test('연결이 끊기면 응답을 기다리던 채팅을 결과 미확인으�
     reason: 'NO_RESPONSE',
   })
 })
+
+test('같은 계정 다른 탭의 같은 글이 먼저 와도 내 채팅이 거절되면 사유가 남는다', () => {
+  const state = createChatState(1)
+  roomJoined(state, 0)
+  sending(state, 'mine', '저요')
+
+  // 다른 탭에서 같은 글이 먼저 접수되어 묶음으로 온다.
+  chatBatch(state, [item(7, 1, '저요')])
+  expect(timeline(state)).toHaveLength(1)
+
+  rejected(state, { clientMsgId: 'mine', reason: 'RATE_LIMITED' })
+
+  expect(timeline(state).map((m) => m.seq ?? m.clientMsgId)).toEqual([
+    7,
+    'mine',
+  ])
+  expect(timeline(state)[1]).toMatchObject({
+    status: 'failed',
+    reason: 'RATE_LIMITED',
+  })
+})
+
+test('같은 글을 두 번 보내면 묶음 하나는 보내는 중 하나만 대신한다', () => {
+  const state = createChatState(1)
+  roomJoined(state, 0)
+  sending(state, 'a', '네')
+  sending(state, 'b', '네')
+
+  chatBatch(state, [item(3, 1, '네')])
+
+  expect(timeline(state)).toHaveLength(2)
+  accepted(state, { clientMsgId: 'a', seq: 3, acceptedAt: 'x' })
+  accepted(state, { clientMsgId: 'b', seq: 4, acceptedAt: 'x' })
+  expect(timeline(state).map((m) => m.seq)).toEqual([3, 4])
+})
