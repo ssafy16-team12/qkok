@@ -36,6 +36,19 @@ class QuestionModelEvaluationTest {
 	}
 
 	@Test
+	void stripsOnlyClosingThanksFromClassificationInput() {
+		try (var server = new GmsTestServer()) {
+			var data = new Dataset(List.of(new Chat("1", "마이크 켜져 있어요? 감사합니다", true),
+				new Chat("2", "마이크 켜져 있나요? 감사합니다. 소리도 키워 주세요", true)), List.of());
+			var models = QuestionModelEvaluation.models(server.baseUrl(), "test");
+			QuestionModelEvaluation.evaluate(data, models, "simulation");
+			assertThat(GmsTestServer.chatInputs(server.requests().getFirst().body()))
+				.extracting(item -> item.path("text").stringValue())
+				.containsExactly("마이크 켜져 있어요?", "마이크 켜져 있나요? 감사합니다. 소리도 키워 주세요");
+		}
+	}
+
+	@Test
 	void comparesTheBestMemberAndRepresentativeSeparately() {
 		var sample = new GroupCase("case", "query", List.of("anchor"), List.of("anchor"), null, "",
 			Map.of("anchor", List.of("near")));
