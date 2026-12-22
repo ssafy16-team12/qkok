@@ -23,6 +23,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
+import com.team12.platform.common.exception.ApiException;
 import com.team12.platform.room.repository.RoomRepository.RoomSummary;
 
 @ActiveProfiles("api")
@@ -55,7 +56,8 @@ class RoomCreationDatabaseTest {
 		@Autowired
 		DataSource dataSource) {
 		database.execute("CREATE SCHEMA " + SCHEMA);
-		new ResourceDatabasePopulator(new ClassPathResource("db/migration/V2__create_core_schema.sql"))
+		new ResourceDatabasePopulator(new ClassPathResource("db/migration/V2__create_core_schema.sql"),
+			new ClassPathResource("db/migration/V17__add_user_withdrawal.sql"))
 			.execute(dataSource);
 	}
 
@@ -112,6 +114,18 @@ class RoomCreationDatabaseTest {
 		assertThat(created.id()).isNotEqualTo(existing.id());
 		assertThat(database.queryForObject("SELECT id FROM chat_rooms WHERE join_code = 'CLASH234'", Long.class))
 			.isEqualTo(existing.id());
+	}
+
+	@Test
+	void rejectsAWithdrawnHostWithoutCreatingARoom() {
+		long hostId = insertUser("withdrawn-host");
+		database.update("UPDATE users SET deleted_at = now() WHERE id = ?", hostId);
+		when(joinCodes.generate()).thenReturn("GONE2345");
+
+		assertThatThrownBy(() -> rooms.create(hostId, "탈퇴 후 행사")).isInstanceOfSatisfying(ApiException.class,
+			error -> assertThat(error.code()).isEqualTo("UNAUTHENTICATED"));
+		assertThat(database.queryForObject("SELECT count(*) FROM chat_rooms WHERE host_id = ?", Integer.class, hostId))
+			.isZero();
 	}
 
 	@Test

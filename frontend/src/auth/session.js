@@ -1,4 +1,4 @@
-// 로그인 상태(AUTH-02)와 로그인, 로그아웃(AUTH-03). 참여자와 호스트 화면이 함께 쓴다.
+// 로그인 상태(AUTH-02), 로그인, 로그아웃(AUTH-03), 닉네임 수정(AUTH-09), 회원 탈퇴. 참여자와 호스트 화면이 함께 쓴다.
 import { reactive } from 'vue'
 
 import { ApiError, api, clearCsrfToken } from '../api/http.js'
@@ -7,6 +7,8 @@ export const session = reactive({ user: null, checked: false })
 
 const NEXT_PATH_KEY = 'qkok.nextPath'
 const LOGOUT_RETRIES = 3
+export const NICKNAME_MIN = 2
+export const NICKNAME_MAX = 20
 
 /** 성공이나 401일 때만 확인을 끝낸다. 서버 장애면 checked를 그대로 두어 다음 이동에서 다시 확인한다. */
 export async function loadSession() {
@@ -43,13 +45,44 @@ export function takeNextPath() {
 
 /** 503이나 응답 유실이면 같은 CSRF 값으로 다시 보낸다(SPEC 8.2 로그아웃 4). 401이면 이미 끝난 것이다. */
 export async function logout() {
+  await endSession(() => api.post('/api/logout'), { retryOnly401: false })
+}
+
+/**
+ * 회원 탈퇴. 서버는 계정을 익명화한 뒤 로그아웃과 같은 방식으로 연결 종료를 확인한다.
+ * 종료 확인이 503이면 같은 요청을 다시 보내 정리만 마저 하고, 401이면 이미 끝난 것이다.
+ */
+export async function withdraw() {
+  // 첫 요청의 401은 탈퇴 전에 로그인이 풀린 것이므로 탈퇴로 보지 않는다.
+  await endSession(() => api.delete('/api/me'), { retryOnly401: true })
+}
+
+/** 앞뒤 공백을 뺀 2~20자(이모지 등은 한 글자)만 받는다. 서버도 같은 기준으로 검사한다. */
+export function validNickname(value) {
+  const length = [...value.trim()].length
+  return length >= NICKNAME_MIN && length <= NICKNAME_MAX
+}
+
+export async function updateNickname(nickname) {
+  const updated = await api.patch('/api/me', { nickname: nickname.trim() })
+  if (session.user) {
+    session.user = { ...session.user, nickname: updated.nickname }
+  }
+  return updated
+}
+
+async function endSession(send, { retryOnly401 }) {
   for (let attempt = 1; ; attempt++) {
     try {
-      await api.post('/api/logout')
+      await send()
       break
     } catch (error) {
-      if (error instanceof ApiError && error.status === 401) {
+      const unauthorized = error instanceof ApiError && error.status === 401
+      if (unauthorized && (!retryOnly401 || attempt > 1)) {
         break
+      }
+      if (unauthorized) {
+        throw error
       }
       const lost = !(error instanceof ApiError)
       const retry = lost || error.status === 503

@@ -85,7 +85,8 @@ class RoomParticipationDatabaseTest {
 		@Autowired
 		DataSource source) {
 		jdbc.execute("CREATE SCHEMA " + SCHEMA);
-		new ResourceDatabasePopulator(new ClassPathResource("db/migration/V2__create_core_schema.sql")).execute(source);
+		new ResourceDatabasePopulator(new ClassPathResource("db/migration/V2__create_core_schema.sql"),
+			new ClassPathResource("db/migration/V17__add_user_withdrawal.sql")).execute(source);
 	}
 
 	@AfterAll

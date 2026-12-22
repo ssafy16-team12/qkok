@@ -72,6 +72,18 @@ public class RoomRepository {
 			""").param("roomId", roomId).param("boundary", boundary).query(OffsetDateTime.class).single();
 	}
 
+	/**
+	 * 호스트 행을 공유 잠금으로 확인한다. 탈퇴는 같은 행을 배타 잠금한 뒤 진행 중 행사를 확인하므로, 행사 생성과 탈퇴가 겹쳐도
+	 * 탈퇴한 호스트의 행사가 남지 않는다.
+	 */
+	public boolean lockActiveHost(long hostId) {
+		return jdbc.sql("SELECT id FROM users WHERE id = :hostId AND deleted_at IS NULL FOR SHARE")
+			.param("hostId", hostId)
+			.query(Long.class)
+			.optional()
+			.isPresent();
+	}
+
 	public Optional<Long> insertRoom(long hostId, String title, String joinCode) {
 		return jdbc.sql("""
 			INSERT INTO chat_rooms (host_id, title, join_code)

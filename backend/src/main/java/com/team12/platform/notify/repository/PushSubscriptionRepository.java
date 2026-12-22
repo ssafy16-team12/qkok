@@ -56,6 +56,11 @@ public class PushSubscriptionRepository {
 			.update();
 	}
 
+	/** 회원 탈퇴 시 그 사용자의 모든 브라우저 구독을 지운다. */
+	public void deleteByUser(long userId) {
+		jdbc.sql("DELETE FROM push_subscriptions WHERE user_id = :userId").param("userId", userId).update();
+	}
+
 	public void markSuccess(long id) {
 		jdbc.sql("UPDATE push_subscriptions SET last_success_at = now() WHERE id = :id").param("id", id).update();
 	}
