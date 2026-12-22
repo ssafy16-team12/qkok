@@ -2,7 +2,11 @@ import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 
 import { ApiError, clearCsrfToken } from '../api/http.js'
+import { useHostEventStore } from '../stores/hostEvent.js'
+import { useNotificationsStore } from '../stores/notifications.js'
 import { useSessionStore } from '../stores/session.js'
+import { useThemeStore } from '../stores/theme.js'
+import { useWinsStore } from '../stores/wins.js'
 import {
   safePath,
   startLogin,
@@ -217,4 +221,40 @@ test('탈퇴를 확인하지 못했으면 로그인 화면에 안내를 넘기�
   expect(
     unconfirmedWithdrawalRoute(new ApiError(409, 'ACTIVE_HOSTED_EVENT', 'x')),
   ).toBeNull()
+})
+
+test('로그아웃하면 이전 계정의 당첨·알림·호스트 데이터를 비운다', async () => {
+  const wins = useWinsStore()
+  const notifications = useNotificationsStore()
+  const hostEvents = useHostEventStore()
+  const theme = useThemeStore()
+  session.user = { id: 1, nickname: '민지' }
+  wins.all = [{ winnerId: 5 }]
+  notifications.items = [{ id: 3 }]
+  hostEvents.events = { 7: { event: { id: 7 }, problem: '' } }
+  theme.preference = 'light'
+  fetch
+    .mockReturnValueOnce(reply(200, { token: 't' }))
+    .mockReturnValueOnce(reply(204))
+
+  await session.logout()
+
+  expect(session.user).toBeNull()
+  expect(wins.all).toBeNull()
+  expect(notifications.items).toEqual([])
+  expect(hostEvents.events).toEqual({})
+  expect(theme.preference).toBe('light')
+})
+
+test('다른 요청의 401이나 채팅 세션 만료로 로그인이 풀려도 계정 데이터를 비운다', () => {
+  const wins = useWinsStore()
+  for (const end of [() => session.signedOut(), () => session.expire()]) {
+    session.user = { id: 1, nickname: '민지' }
+    wins.byEvent = { 7: [{ winnerId: 5 }] }
+
+    end()
+
+    expect(session.user).toBeNull()
+    expect(wins.byEvent).toEqual({})
+  }
 })

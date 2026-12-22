@@ -59,7 +59,14 @@ export const useHostQuestionsStore = defineStore('hostQuestions', () => {
     return hostApi.endAnswer(groupId)
   }
 
+  function $reset() {
+    groups.value = {}
+    unassigned.value = {}
+    active.value = {}
+  }
+
   return {
+    $reset,
     groups,
     unassigned,
     active,

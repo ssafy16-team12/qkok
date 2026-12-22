@@ -4,7 +4,6 @@ import { useRouter } from 'vue-router'
 
 import HostHeader from '../../components/host/HostHeader.vue'
 import { errorMessage } from '../../host/event.js'
-import { rememberJoinCode } from '../../host/joinCodes.js'
 import { useHostEventStore } from '../../stores/hostEvent.js'
 
 // C15 행사 개설(ROOM-01)
@@ -27,7 +26,6 @@ async function create() {
   error.value = ''
   try {
     const created = await hostEvents.create(title.value.trim())
-    rememberJoinCode(created.id, created.joinCode)
     router.replace({ name: 'host-event', params: { eventId: created.id } })
   } catch (failure) {
     error.value = errorMessage(failure)

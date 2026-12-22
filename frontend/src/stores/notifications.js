@@ -16,5 +16,10 @@ export const useNotificationsStore = defineStore('notifications', () => {
     nextBefore.value = page.nextBefore ?? null
   }
 
-  return { items, nextBefore, load }
+  function $reset() {
+    items.value = []
+    nextBefore.value = null
+  }
+
+  return { items, nextBefore, load, $reset }
 })

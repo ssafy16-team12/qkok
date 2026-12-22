@@ -4,7 +4,6 @@ import { useRouter } from 'vue-router'
 
 import HostHeader from '../../components/host/HostHeader.vue'
 import { errorMessage, useHostEvent } from '../../host/event.js'
-import { recallJoinCode } from '../../host/joinCodes.js'
 import { useLiveRefresh } from '../../host/live.js'
 import { availableCouponTotal, giveawaySummary } from '../../host/model.js'
 import { useHostEventStore } from '../../stores/hostEvent.js'
@@ -25,7 +24,7 @@ const {
 const hostEvents = useHostEventStore()
 const hostGiveaways = useHostGiveawaysStore()
 const hostQuestions = useHostQuestionsStore()
-const joinCode = recallJoinCode(props.eventId)
+const joinCode = hostEvents.joinCode(props.eventId)
 const giveaways = computed(() => hostGiveaways.list(props.eventId))
 const questionGroups = computed(() => hostQuestions.activeOf(props.eventId))
 const error = ref('')

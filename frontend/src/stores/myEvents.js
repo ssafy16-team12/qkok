@@ -25,5 +25,9 @@ export const useMyEventsStore = defineStore('myEvents', () => {
     return joined
   }
 
-  return { events, load, findByCode, join }
+  function $reset() {
+    events.value = null
+  }
+
+  return { events, load, findByCode, join, $reset }
 })

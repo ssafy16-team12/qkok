@@ -40,5 +40,9 @@ export const useHostGiveawaysStore = defineStore('hostGiveaways', () => {
     return hostApi.closeGiveaway(giveawayId)
   }
 
-  return { byEvent, list, loaded, find, load, create, start, close }
+  function $reset() {
+    byEvent.value = {}
+  }
+
+  return { byEvent, list, loaded, find, load, create, start, close, $reset }
 })

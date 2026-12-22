@@ -59,5 +59,10 @@ export const useRoomStore = defineStore('room', () => {
     }
   }
 
-  return { rooms, room, reset, load, applyMessage }
+  /** 계정이 바뀌면 다 버린다. */
+  function $reset() {
+    rooms.value = {}
+  }
+
+  return { rooms, room, reset, load, applyMessage, $reset }
 })

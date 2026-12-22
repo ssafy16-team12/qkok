@@ -28,5 +28,9 @@ export const useCouponsStore = defineStore('coupons', () => {
     return hostApi.deleteCoupon(couponId)
   }
 
-  return { stocks, stock, load, register, remove }
+  function $reset() {
+    stocks.value = {}
+  }
+
+  return { stocks, stock, load, register, remove, $reset }
 })

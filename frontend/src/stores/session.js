@@ -4,6 +4,7 @@ import { ref } from 'vue'
 
 import { ApiError, api, clearCsrfToken } from '../api/http.js'
 import { WITHDRAWAL_UNCONFIRMED } from '../auth/session.js'
+import { clearAccountData } from './account.js'
 
 const LOGOUT_RETRIES = 3
 
@@ -64,13 +65,19 @@ export const useSessionStore = defineStore('session', () => {
   /** 채팅 연결이 4401(로그아웃, 만료)로 끊기면 서버 세션이 이미 끝났다. 로그인 화면으로 가기 전에 지운다. */
   function expire() {
     clearCsrfToken()
-    user.value = null
+    clear()
     checked.value = true
   }
 
   /** 다른 요청이 401을 받아 로그인이 풀린 것을 알았을 때. */
   function signedOut() {
+    clear()
+  }
+
+  /** 로그인 사용자와 그 계정의 도메인 데이터를 함께 지운다. */
+  function clear() {
     user.value = null
+    clearAccountData()
   }
 
   /**
@@ -103,7 +110,7 @@ export const useSessionStore = defineStore('session', () => {
       }
     }
     clearCsrfToken()
-    user.value = null
+    clear()
   }
 
   return {

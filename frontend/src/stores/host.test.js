@@ -114,3 +114,22 @@ test('쿠폰 재고는 경품별로 보관하고 읽기 전에는 빈 재고다'
   await coupons.load('3')
   expect(coupons.stock(3).availableCount).toBe(1)
 })
+
+test('행사를 만들면 참여 코드를 기억하고, 새로 연 앱은 브라우저 보관분에서 꺼낸다', async () => {
+  const saved = new Map()
+  vi.stubGlobal('localStorage', {
+    getItem: (key) => saved.get(key) ?? null,
+    setItem: (key, value) => saved.set(key, value),
+  })
+  const store = useHostEventStore()
+  fetch
+    .mockReturnValueOnce(reply(200, { token: 't' }))
+    .mockReturnValueOnce(reply(201, { id: 12, joinCode: 'KJ7Q29XA' }))
+
+  await store.create('행사')
+  expect(store.joinCode('12')).toBe('KJ7Q29XA')
+
+  setActivePinia(createPinia())
+  expect(useHostEventStore().joinCode(12)).toBe('KJ7Q29XA')
+  expect(useHostEventStore().joinCode(13)).toBeNull()
+})

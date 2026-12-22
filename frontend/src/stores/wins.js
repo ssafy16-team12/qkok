@@ -37,5 +37,10 @@ export const useWinsStore = defineStore('wins', () => {
     return claimed
   }
 
-  return { all, byEvent, load, loadForEvent, openCoupon, claim }
+  function $reset() {
+    all.value = null
+    byEvent.value = {}
+  }
+
+  return { all, byEvent, load, loadForEvent, openCoupon, claim, $reset }
 })

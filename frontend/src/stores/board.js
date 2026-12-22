@@ -13,5 +13,9 @@ export const useBoardStore = defineStore('board', () => {
     return boards.value[eventId]
   }
 
-  return { boards, load }
+  function $reset() {
+    boards.value = {}
+  }
+
+  return { boards, load, $reset }
 })

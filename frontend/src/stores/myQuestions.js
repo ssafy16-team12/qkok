@@ -15,5 +15,9 @@ export const useMyQuestionsStore = defineStore('myQuestions', () => {
     return byEvent.value[eventId]
   }
 
-  return { byEvent, load }
+  function $reset() {
+    byEvent.value = {}
+  }
+
+  return { byEvent, load, $reset }
 })

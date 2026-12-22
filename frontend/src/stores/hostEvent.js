@@ -5,12 +5,15 @@ import { ref } from 'vue'
 
 import { hostApi } from '../host/api.js'
 import { eventProblem } from '../host/errors.js'
+import { recallJoinCode, rememberJoinCode } from '../host/joinCodes.js'
 
 const NOT_HOST = '행사 호스트만 볼 수 있는 화면이에요'
 
 export const useHostEventStore = defineStore('hostEvent', () => {
   // 행사 ID(문자열) → { event, problem }. event는 호스트로 확인된 행사, problem은 화면 문구.
   const events = ref({})
+  // 행사 ID(문자열) → 참여 코드. 코드는 개설 응답에만 있어 브라우저에도 보관한다(joinCodes).
+  const joinCodes = ref({})
 
   function entry(eventId) {
     return events.value[String(eventId)] ?? { event: null, problem: '' }
@@ -34,9 +37,21 @@ export const useHostEventStore = defineStore('hostEvent', () => {
     return events.value[key]
   }
 
-  /** 행사를 만들면 호스트가 된다. 참여 코드는 화면이 기억한다(joinCodes). */
-  function create(title) {
-    return hostApi.createEvent(title)
+  /** 행사를 만들면 호스트가 된다. 개설 응답의 참여 코드를 기억한다. */
+  async function create(title) {
+    const created = await hostApi.createEvent(title)
+    joinCodes.value[String(created.id)] = created.joinCode
+    rememberJoinCode(created.id, created.joinCode)
+    return created
+  }
+
+  /** 이 브라우저에서 만든 행사면 참여 코드를, 아니면 null을 돌려준다. */
+  function joinCode(eventId) {
+    const key = String(eventId)
+    if (!(key in joinCodes.value)) {
+      joinCodes.value[key] = recallJoinCode(key)
+    }
+    return joinCodes.value[key]
   }
 
   function start(eventId) {
@@ -47,5 +62,21 @@ export const useHostEventStore = defineStore('hostEvent', () => {
     return hostApi.endEvent(eventId)
   }
 
-  return { events, entry, load, create, start, end }
+  /** 브라우저에 보관한 참여 코드(joinCodes)는 이 브라우저에서 만든 행사의 것이라 남긴다. */
+  function $reset() {
+    events.value = {}
+    joinCodes.value = {}
+  }
+
+  return {
+    events,
+    joinCodes,
+    entry,
+    load,
+    create,
+    joinCode,
+    start,
+    end,
+    $reset,
+  }
 })
