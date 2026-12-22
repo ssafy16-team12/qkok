@@ -1,5 +1,6 @@
+<!-- 표지와 GIF를 교체할 때 해당 파일이 포함된 커밋으로 아래 원본 주소도 갱신합니다. -->
 <p align="center">
-  <img src="docs/images/readme/cover.png" width="100%" alt="큐콕 QKok — 방송은 보던 곳에서, 참여는 큐콕에서">
+  <img src="https://raw.githubusercontent.com/ssafy16-team12/qkok/e1a9f296d75b49ca20d7bc4d23f1015b96ee161a/docs/images/readme/cover.png" width="100%" alt="큐콕 QKok — 방송은 보던 곳에서, 참여는 큐콕에서">
 </p>
 
 <h1 align="center">큐콕 · QKok</h1>
@@ -25,12 +26,19 @@
 
 ## 🎬 주요 기능
 
+<details>
+<summary>🖼️ 이미지가 보이지 않으면 개별 파일 열기</summary>
+
+[표지](docs/images/readme/cover.png) · [행사 입장](docs/images/readme/entry.gif) · [실시간 채팅](docs/images/readme/chat.gif) · [질문 묶기](docs/images/readme/grouping.gif) · [AI 답변 초안](docs/images/readme/draft.gif) · [답변 알림](docs/images/readme/answers.gif) · [선착순 경품](docs/images/readme/first-come.gif) · [랜덤 추첨](docs/images/readme/draw.gif) · [행사 이력](docs/images/readme/history.gif)
+
+</details>
+
 ### 🎟️ 행사 개설과 입장
 
 호스트가 행사를 열고 코드를 공유하면 참여자는 Google 로그인 후 코드로 입장합니다.
 
 <p align="center">
-  <img src="docs/images/readme/entry.gif" width="620" alt="호스트가 Qkok Talk를 시작하고 참여자가 코드를 입력해 행사에 입장합니다.">
+  <img src="https://raw.githubusercontent.com/ssafy16-team12/qkok/e1a9f296d75b49ca20d7bc4d23f1015b96ee161a/docs/images/readme/entry.gif" width="620" alt="호스트가 Qkok Talk를 시작하고 참여자가 코드를 입력해 행사에 입장합니다.">
 </p>
 
 > **[행사별 역할](docs/design/room-01-event-creation.md)** · 행사를 만들 때 개설자의 입장 기록도 저장합니다. 같은 계정으로 다른 행사에 들어가면 그 행사에서는 참여자로 활동할 수 있습니다.
@@ -40,7 +48,7 @@
 **내 질문 · 경품 · 알림**을 확인하고 돌아와도 대화와 읽던 위치가 유지됩니다.
 
 <p align="center">
-  <img src="docs/images/readme/chat.gif" width="620" alt="행사에 참여한 사람들의 인사와 질문이 두 화면에 같은 순서로 도착합니다.">
+  <img src="https://raw.githubusercontent.com/ssafy16-team12/qkok/e1a9f296d75b49ca20d7bc4d23f1015b96ee161a/docs/images/readme/chat.gif" width="620" alt="행사에 참여한 사람들의 인사와 질문이 두 화면에 같은 순서로 도착합니다.">
 </p>
 
 > **[실시간 전파](backend/src/main/java/com/team12/platform/chat/ws/ChatBroadcaster.java) · [화면 전환](frontend/src/pages/RoomPage.vue)** · 서버는 Redis에 접수한 채팅을 순번대로 묶어 WebSocket으로 보냅니다. 참여자가 같은 행사 안에서 탭을 옮겨도 웹앱은 채팅 구독을 유지합니다.
@@ -50,7 +58,7 @@
 소스 코드 공개를 물은 **4명**의 질문이 한곳에 모입니다. 개발 언어를 묻는 질문은 따로 남습니다.
 
 <p align="center">
-  <img src="docs/images/readme/grouping.gif" width="620" alt="오른쪽의 여러 질문이 왼쪽에서 소스 코드 공개와 개발 언어 두 묶음으로 정리됩니다.">
+  <img src="https://raw.githubusercontent.com/ssafy16-team12/qkok/e1a9f296d75b49ca20d7bc4d23f1015b96ee161a/docs/images/readme/grouping.gif" width="620" alt="오른쪽의 여러 질문이 왼쪽에서 소스 코드 공개와 개발 언어 두 묶음으로 정리됩니다.">
 </p>
 
 > **[판별 기준](docs/troubleshooting/question-intent.md) · [의미 비교](docs/design/qa-127-semantic-review.md)** · 물음표만으로 질문을 확정하지 않습니다. 호스트에게 묻는 내용이 있는지 먼저 살핀 뒤 임베딩으로 후보를 찾고, 애매한 조합은 AI가 같은 답변으로 해결할 수 있는지 다시 확인합니다.
@@ -60,7 +68,7 @@
 호스트는 말투나 강조할 내용을 입력하고, AI가 작성한 초안을 검토한 뒤 직접 답변합니다.
 
 <p align="center">
-  <img src="docs/images/readme/draft.gif" width="620" alt="호스트가 개발 언어에 관한 답변 초안을 만드는 동안 참여자의 내 질문은 답변 대기 상태입니다.">
+  <img src="https://raw.githubusercontent.com/ssafy16-team12/qkok/e1a9f296d75b49ca20d7bc4d23f1015b96ee161a/docs/images/readme/draft.gif" width="620" alt="호스트가 개발 언어에 관한 답변 초안을 만드는 동안 참여자의 내 질문은 답변 대기 상태입니다.">
 </p>
 
 > **[초안 생성](backend/src/main/java/com/team12/platform/question/draft/AnswerDraftService.java)** · 행사 제목, 대표 질문, 요청 내용에서 개인정보를 가린 뒤 GMS에 보냅니다. 초안은 호스트만 보며 생성만으로 답변 상태가 바뀌지 않습니다.
@@ -70,7 +78,7 @@
 **답변 시작**을 누르면 해당 질문을 한 참여자에게 알림이 갑니다. **내 질문**에서 답변 중과 완료 상태를 확인합니다.
 
 <p align="center">
-  <img src="docs/images/readme/answers.gif" width="620" alt="참여자가 앱 내 알림을 열고 내 질문에서 답변 상태를 확인합니다.">
+  <img src="https://raw.githubusercontent.com/ssafy16-team12/qkok/e1a9f296d75b49ca20d7bc4d23f1015b96ee161a/docs/images/readme/answers.gif" width="620" alt="참여자가 앱 내 알림을 열고 내 질문에서 답변 상태를 확인합니다.">
 </p>
 
 > **[질문자별 알림](docs/design/qa-99-answers.md)** · 같은 묶음에 여러 번 질문해도 계정마다 알림 한 건을 저장합니다. 푸시를 구독한 기기에는 발송 워커가 Web Push를 보냅니다.
@@ -80,7 +88,7 @@
 경품이 열리면 채팅 한 번으로 응모합니다. 당첨 화면에서 쿠폰을 받고 **당첨함**에서 다시 열 수 있습니다.
 
 <p align="center">
-  <img src="docs/images/readme/first-come.gif" width="620" alt="참여자가 아이스 아메리카노 경품에 응모하고 당첨 화면에서 쿠폰 열기 버튼을 확인합니다.">
+  <img src="https://raw.githubusercontent.com/ssafy16-team12/qkok/e1a9f296d75b49ca20d7bc4d23f1015b96ee161a/docs/images/readme/first-come.gif" width="620" alt="참여자가 아이스 아메리카노 경품에 응모하고 당첨 화면에서 쿠폰 열기 버튼을 확인합니다.">
 </p>
 
 > **[당첨과 쿠폰 지급](backend/src/main/java/com/team12/platform/giveaway/selection/FirstComeJudge.java)** · 접수 순번대로 계정당 한 번만 응모를 인정합니다. 당첨과 쿠폰 배정을 함께 저장하고, 참여자가 수령하면 경품 현황에 반영합니다.
@@ -90,7 +98,7 @@
 호스트가 응모를 마감하고 추첨하면 참여자는 **경품 현황**에서 결과를 확인합니다.
 
 <p align="center">
-  <img src="docs/images/readme/draw.gif" width="620" alt="호스트가 치킨 교환권 응모를 마감하고 추첨한 뒤 참여자 화면에 당첨 결과가 표시됩니다.">
+  <img src="https://raw.githubusercontent.com/ssafy16-team12/qkok/e1a9f296d75b49ca20d7bc4d23f1015b96ee161a/docs/images/readme/draw.gif" width="620" alt="호스트가 치킨 교환권 응모를 마감하고 추첨한 뒤 참여자 화면에 당첨 결과가 표시됩니다.">
 </p>
 
 > **[응모자 확정과 추첨](backend/src/main/java/com/team12/platform/giveaway/selection/RandomDrawService.java)** · 마감 순번까지 채팅이 저장되면 호스트와 중복 계정을 제외합니다. 서버는 `SecureRandom`으로 명단을 섞어 당첨자를 뽑습니다.
@@ -100,7 +108,7 @@
 진행 중인 행사에는 코드 없이 돌아갑니다. 종료된 행사도 **참여한 행사**에서 경품 결과를 다시 볼 수 있습니다.
 
 <p align="center">
-  <img src="docs/images/readme/history.gif" width="620" alt="참여한 행사 목록에서 지난 경품 현황을 확인한 후 진행 중인 Qkok Talk에 돌아갑니다.">
+  <img src="https://raw.githubusercontent.com/ssafy16-team12/qkok/e1a9f296d75b49ca20d7bc4d23f1015b96ee161a/docs/images/readme/history.gif" width="620" alt="참여한 행사 목록에서 지난 경품 현황을 확인한 후 진행 중인 Qkok Talk에 돌아갑니다.">
 </p>
 
 > **[행사 목록과 이동](frontend/src/participant/myEvents.js)** · 서버가 로그인한 사용자의 입장 기록을 최근 순으로 최대 50건 돌려줍니다. 웹앱은 행사별 역할에 따라 운영 화면이나 참여자 화면을 엽니다.
@@ -196,7 +204,7 @@ GIF는 6분 46초 분량의 녹화본에서 두 화면을 함께 발췌하고 �
 
 **SSAFY 16기 12팀 · 콕콕콕**
 
-| <a href="https://github.com/chooh1010"><img src="https://avatars.githubusercontent.com/u/118969326?v=4&amp;s=200" width="96" alt="chooh1010"></a> | <a href="https://github.com/ChoiSeungeon"><img src="https://avatars.githubusercontent.com/u/149062712?v=4&amp;s=200" width="96" alt="ChoiSeungeon"></a> | <a href="https://github.com/chominju02"><img src="https://avatars.githubusercontent.com/u/120126604?v=4&amp;s=200" width="96" alt="chominju02"></a> |
+| <a href="https://github.com/ChoiSeungeon"><img src="https://avatars.githubusercontent.com/u/149062712?v=4&amp;s=200" width="96" alt="ChoiSeungeon"></a> | <a href="https://github.com/chooh1010"><img src="https://avatars.githubusercontent.com/u/118969326?v=4&amp;s=200" width="96" alt="chooh1010"></a> | <a href="https://github.com/chominju02"><img src="https://avatars.githubusercontent.com/u/120126604?v=4&amp;s=200" width="96" alt="chominju02"></a> |
 | :---: | :---: | :---: |
-| <sub>[chooh1010](https://github.com/chooh1010)</sub> | <sub>[ChoiSeungeon](https://github.com/ChoiSeungeon)</sub> | <sub>[chominju02](https://github.com/chominju02)</sub> |
-| 실시간 채팅<br>Web Push<br>참여자 화면 | 인증 · 행사<br>질문 분류<br>답변 관리 | 채팅 저장<br>추첨 · 쿠폰<br>호스트 화면 |
+| **최승언 · 팀장**<br><sub>[ChoiSeungeon](https://github.com/ChoiSeungeon)</sub> | 조용현<br><sub>[chooh1010](https://github.com/chooh1010)</sub> | 조민주<br><sub>[chominju02](https://github.com/chominju02)</sub> |
+| 인증 · 행사<br>질문 분류<br>답변 관리 | 실시간 채팅<br>Web Push<br>참여자 화면 | 채팅 저장<br>추첨 · 쿠폰<br>호스트 화면 |
