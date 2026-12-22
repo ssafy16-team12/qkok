@@ -97,7 +97,7 @@
 
 | 영역 | 사용 기술 |
 | --- | --- |
-| 웹 | Vue 3 · Vite · WebSocket · STOMP · Web Push |
+| 웹 | Vue 3 · Vue Router · Pinia · Vite · WebSocket · STOMP · Web Push |
 | 서버와 인증 | Java 21 · Spring Boot 4 · Google OAuth 2.0 · JWT |
 | 저장과 처리 | PostgreSQL 16 · pgvector · Redis 7 (Streams) · Flyway · MinIO |
 | 질문 분석 | SSAFY GMS · GPT-4o mini · text-embedding-3-large |

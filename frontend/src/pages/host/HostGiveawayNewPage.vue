@@ -3,8 +3,8 @@ import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 
 import HostHeader from '../../components/host/HostHeader.vue'
-import { hostApi } from '../../host/api.js'
 import { errorMessage } from '../../host/event.js'
+import { useHostGiveawaysStore } from '../../stores/hostGiveaways.js'
 
 // C20 경품 만들기(PRIZE-01·03)
 const props = defineProps({ eventId: { type: String, required: true } })
@@ -13,6 +13,7 @@ const MAX_NAME = 100
 const MAX_CAPACITY = 10000
 
 const router = useRouter()
+const hostGiveaways = useHostGiveawaysStore()
 const type = ref('FIRST_COME')
 const prizeName = ref('')
 const capacity = ref(10)
@@ -40,7 +41,7 @@ async function create() {
   submitting.value = true
   error.value = ''
   try {
-    const created = await hostApi.createGiveaway(props.eventId, {
+    const created = await hostGiveaways.create(props.eventId, {
       type: type.value,
       prizeName: prizeName.value.trim(),
       capacity: capacity.value,

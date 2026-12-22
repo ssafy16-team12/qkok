@@ -1,15 +1,17 @@
 import { readFileSync } from 'node:fs'
 
-import { expect, test } from 'vitest'
+import { createPinia, setActivePinia } from 'pinia'
+import { beforeEach, expect, test } from 'vitest'
 
-import {
-  THEME_COLORS,
-  THEME_KEY,
-  initTheme,
-  resolveMode,
-  setThemePreference,
-  theme,
-} from './theme.js'
+import { useThemeStore } from '../stores/theme.js'
+import { THEME_COLORS, THEME_KEY, resolveMode } from './theme.js'
+
+let theme
+
+beforeEach(() => {
+  setActivePinia(createPinia())
+  theme = useThemeStore()
+})
 
 function memoryStore(initial = {}) {
   const values = new Map(Object.entries(initial))
@@ -50,7 +52,7 @@ test('고른 값이 없으면 기기 설정을 따르고 data-theme을 두지 �
   const root = fakeRoot()
   const media = fakeMedia(true)
 
-  initTheme({ store: memoryStore(), root, matchMedia: () => media })
+  theme.init({ store: memoryStore(), root, matchMedia: () => media })
 
   expect(theme.preference).toBe('system')
   expect(theme.mode).toBe('light')
@@ -65,7 +67,7 @@ test('고른 값이 없으면 기기 설정을 따르고 data-theme을 두지 �
 test('저장한 선택이 기기 설정보다 우선한다', () => {
   const root = fakeRoot()
 
-  initTheme({
+  theme.init({
     store: memoryStore({ [THEME_KEY]: 'dark' }),
     root,
     matchMedia: () => fakeMedia(true),
@@ -78,14 +80,14 @@ test('저장한 선택이 기기 설정보다 우선한다', () => {
 test('고르면 기억하고, 시스템을 고르면 기억을 지운다', () => {
   const root = fakeRoot()
   const store = memoryStore()
-  initTheme({ store, root, matchMedia: () => fakeMedia(false) })
+  theme.init({ store, root, matchMedia: () => fakeMedia(false) })
 
-  setThemePreference('light', { store, root })
+  theme.choose('light', { store, root })
   expect(store.values.get(THEME_KEY)).toBe('light')
   expect(root.dataset.theme).toBe('light')
   expect(theme.mode).toBe('light')
 
-  setThemePreference('system', { store, root })
+  theme.choose('system', { store, root })
   expect(store.values.has(THEME_KEY)).toBe(false)
   expect(root.dataset.theme).toBeUndefined()
   expect(theme.mode).toBe('dark')
@@ -103,21 +105,19 @@ test('저장소가 막혀 있거나 값이 잘못돼도 기기 설정으로 동�
     removeItem: () => {},
   }
 
-  initTheme({ store: blocked, root, matchMedia: () => fakeMedia(false) })
+  theme.init({ store: blocked, root, matchMedia: () => fakeMedia(false) })
   expect(theme.preference).toBe('system')
 
-  expect(() =>
-    setThemePreference('light', { store: blocked, root }),
-  ).not.toThrow()
+  expect(() => theme.choose('light', { store: blocked, root })).not.toThrow()
   expect(theme.mode).toBe('light')
 
-  initTheme({
+  theme.init({
     store: memoryStore({ [THEME_KEY]: 'blue' }),
     root,
     matchMedia: () => fakeMedia(false),
   })
   expect(theme.preference).toBe('system')
-  setThemePreference('blue', { store: memoryStore(), root })
+  theme.choose('blue', { store: memoryStore(), root })
   expect(theme.preference).toBe('system')
 })
 

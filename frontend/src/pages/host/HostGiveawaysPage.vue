@@ -2,17 +2,19 @@
 import { computed, ref } from 'vue'
 
 import HostHeader from '../../components/host/HostHeader.vue'
-import { hostApi } from '../../host/api.js'
 import { errorMessage, useHostEvent } from '../../host/event.js'
 import { useLiveRefresh } from '../../host/live.js'
 import { giveawayCard, sortGiveaways } from '../../host/model.js'
+import { useHostGiveawaysStore } from '../../stores/hostGiveaways.js'
 
 // C19 경품 운영(PRIZE-02·04·08)
 const props = defineProps({ eventId: { type: String, required: true } })
 
 const { problem, load: loadEvent, live } = useHostEvent(props.eventId)
-const cards = ref([])
-const loaded = ref(false)
+const hostGiveaways = useHostGiveawaysStore()
+const cards = computed(() => hostGiveaways.list(props.eventId))
+// 대시보드에서 이미 읽었으면 그 목록을 먼저 보인다.
+const loaded = ref(hostGiveaways.loaded(props.eventId))
 const error = ref('')
 const busy = ref(null)
 
@@ -28,7 +30,7 @@ async function load() {
     return
   }
   try {
-    cards.value = await hostApi.findGiveaways(props.eventId)
+    await hostGiveaways.load(props.eventId)
     loaded.value = true
   } catch (failure) {
     error.value = errorMessage(failure)
@@ -53,9 +55,9 @@ async function act(view) {
   error.value = ''
   try {
     if (view.action.kind === 'start') {
-      await hostApi.startGiveaway(view.id)
+      await hostGiveaways.start(view.id)
     } else {
-      await hostApi.closeGiveaway(view.id)
+      await hostGiveaways.close(view.id)
     }
     await refresh()
   } catch (failure) {

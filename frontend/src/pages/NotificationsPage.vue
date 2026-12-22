@@ -1,17 +1,18 @@
 <script setup>
+import { storeToRefs } from 'pinia'
 import { onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 
-import { api } from '../api/http.js'
 import PageHeader from '../components/PageHeader.vue'
 import PushBanner from '../components/PushBanner.vue'
 import { notificationsBack } from '../participant/backLinks.js'
+import { useNotificationsStore } from '../stores/notifications.js'
 
 // 알림 목록(C11, NOTI-03): 본인 알림을 최신순으로, 다음 쪽은 nextBefore로.
 // 뒤로가기는 종 아이콘을 누른 화면(from)으로 돌아간다.
 const route = useRoute()
-const items = ref([])
-const nextBefore = ref(null)
+const notifications = useNotificationsStore()
+const { items, nextBefore } = storeToRefs(notifications)
 const loaded = ref(false)
 const busy = ref(false)
 const error = ref('')
@@ -28,10 +29,7 @@ async function load(before = null) {
   busy.value = true
   error.value = ''
   try {
-    const query = before === null ? '' : `?before=${encodeURIComponent(before)}`
-    const page = await api.get(`/api/me/notifications${query}`)
-    items.value = before === null ? page.items : [...items.value, ...page.items]
-    nextBefore.value = page.nextBefore ?? null
+    await notifications.load(before)
   } catch (failure) {
     error.value = failure.message
   } finally {

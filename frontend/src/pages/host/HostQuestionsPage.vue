@@ -2,7 +2,6 @@
 import { computed, ref } from 'vue'
 
 import HostHeader from '../../components/host/HostHeader.vue'
-import { hostApi } from '../../host/api.js'
 import { errorMessage, useHostEvent } from '../../host/event.js'
 import { useLiveRefresh } from '../../host/live.js'
 import {
@@ -10,17 +9,19 @@ import {
   formatTime,
   questionCounts,
   sortQuestionGroups,
-  unassignedGroups,
 } from '../../host/model.js'
+import { useHostQuestionsStore } from '../../stores/hostQuestions.js'
 
 // C18 질문 목록(QA-05·07·08·09·10)
 const props = defineProps({ eventId: { type: String, required: true } })
 
 const { problem, load: loadEvent, live } = useHostEvent(props.eventId)
+const hostQuestions = useHostQuestionsStore()
 const filter = ref('ALL')
-const groups = ref([])
-const unassigned = ref([])
-const loaded = ref(false)
+const groups = computed(() => hostQuestions.groupsOf(props.eventId))
+const unassigned = computed(() => hostQuestions.unassignedOf(props.eventId))
+// 다른 탭에서 이미 읽었으면 그 목록을 먼저 보인다.
+const loaded = ref(hostQuestions.loaded(props.eventId))
 const error = ref('')
 const busyGroup = ref(null)
 // 묶이지 않은 채팅 중 원문을 펼쳐 볼 단계(QA-07·08, 읽기 전용)
@@ -45,13 +46,7 @@ async function load() {
     return
   }
   try {
-    const [all, unverified, ungrouped] = await Promise.all([
-      hostApi.findQuestionGroups(props.eventId, QUESTION_FILTERS[0].statuses),
-      hostApi.findUnverifiedQuestions(props.eventId),
-      hostApi.findUngroupedQuestions(props.eventId),
-    ])
-    groups.value = all
-    unassigned.value = unassignedGroups([...unverified, ...ungrouped])
+    await hostQuestions.load(props.eventId)
     loaded.value = true
   } catch (failure) {
     error.value = errorMessage(failure)
@@ -74,9 +69,9 @@ async function answer(group) {
   error.value = ''
   try {
     if (group.status === 'ANSWERING') {
-      await hostApi.endAnswer(group.groupId)
+      await hostQuestions.endAnswer(group.groupId)
     } else {
-      await hostApi.startAnswer(group.groupId)
+      await hostQuestions.startAnswer(group.groupId)
     }
     await refresh()
   } catch (failure) {

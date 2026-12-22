@@ -1,11 +1,14 @@
 <script setup>
+import { storeToRefs } from 'pinia'
 import { onMounted, ref } from 'vue'
 
-import { ApiError, api } from '../api/http.js'
+import { ApiError } from '../api/http.js'
 import PageHeader from '../components/PageHeader.vue'
+import { useWinsStore } from '../stores/wins.js'
 
 // 내 당첨(GIFT-08), 쿠폰 이미지 열기(GIFT-09), 수령 확인(GIFT-10).
-const wins = ref(null)
+const winsStore = useWinsStore()
+const { all: wins } = storeToRefs(winsStore)
 const error = ref('')
 const coupon = ref(null)
 const busy = ref(null)
@@ -20,7 +23,7 @@ onMounted(load)
 
 async function load() {
   try {
-    wins.value = await api.get('/api/me/wins')
+    await winsStore.load()
   } catch (failure) {
     error.value = failure.message
   }
@@ -30,7 +33,7 @@ async function openCoupon(win) {
   busy.value = win.winnerId
   error.value = ''
   try {
-    const opened = await api.get(`/api/me/wins/${win.winnerId}/coupon`)
+    const opened = await winsStore.openCoupon(win.winnerId)
     coupon.value = { ...opened, win }
   } catch (failure) {
     error.value =
@@ -46,8 +49,7 @@ async function claim(win) {
   busy.value = win.winnerId
   error.value = ''
   try {
-    const claimed = await api.post(`/api/me/wins/${win.winnerId}/claim`)
-    win.status = claimed.status
+    await winsStore.claim(win.winnerId)
   } catch (failure) {
     error.value = failure.message
   } finally {
