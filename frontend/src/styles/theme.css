@@ -1,83 +1,88 @@
-/* 화면 시안 C안(연두 #43E660) 공통 색과 기본 부품. 참여자와 호스트 화면이 함께 쓴다. */
+@font-face {
+  font-family: Pretendard;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('/fonts/Pretendard.woff2') format('woff2');
+}
 
 /* 다크가 기본이다. 라이트는 기기 설정(prefers-color-scheme)이나 사용자가 고른 값(data-theme)으로 켠다.
    화면은 고정 색 대신 아래 토큰만 쓴다. 테마 전환은 src/theme/theme.js. */
 :root {
-  --qk-bg: #0e1011;
-  --qk-surface: #222327;
-  --qk-surface-low: #17181a;
+  --qk-bg: #101612;
+  --qk-surface: #202b24;
+  --qk-surface-low: #172019;
   --qk-line: #323232;
   --qk-line-strong: #44464c;
-  --qk-divider: #1b1c1f;
+  --qk-divider: #36463c;
   --qk-text: #eff0f4;
   --qk-text-sub: #c9cad0;
-  --qk-text-muted: #999999;
+  --qk-text-muted: #abb8af;
   --qk-accent: #43e660;
-  --qk-on-accent: #0e1011;
+  --qk-on-accent: #101612;
   /* 강조색을 글자나 얇은 선으로 쓸 때. 라이트에서는 밝은 연두가 읽히지 않아 진하게 바꾼다. */
   --qk-accent-text: #43e660;
   --qk-accent-tint: #143320;
   --qk-danger: #ff8a80;
   --qk-danger-line: #5c2b2e;
-  --qk-secondary-bg: #323232;
+  --qk-secondary-bg: #334239;
   --qk-on-secondary: #ffffff;
   --qk-disabled-bg: #323232;
   --qk-disabled-text: #777777;
-  --qk-ring-a: #2fd04f;
-  --qk-ring-b: #b6ffc4;
-  --qk-radius: 8px;
+  --qk-radius: 16px;
+  --qk-ink: #111412;
+  --qk-yellow: #ffd93d;
+  --qk-green: #43e660;
+  --qk-forest: #0e3b25;
+  --qk-live: #c8322d;
+  --qk-mint: #e3f8e6;
   color-scheme: dark;
 }
 
 :root[data-theme='light'] {
-  --qk-bg: #f6f7f9;
+  --qk-bg: #f3f6f2;
   --qk-surface: #ffffff;
   --qk-surface-low: #eef0f3;
   --qk-line: #dcdfe4;
   --qk-line-strong: #b8bcc4;
-  --qk-divider: #e8eaee;
-  --qk-text: #15171a;
+  --qk-divider: #e6e6e1;
+  --qk-text: #111412;
   --qk-text-sub: #464a52;
-  --qk-text-muted: #6f737b;
+  --qk-text-muted: #62665f;
   --qk-accent: #43e660;
-  --qk-on-accent: #0e1011;
-  --qk-accent-text: #12802b;
-  --qk-accent-tint: #e4f9e8;
-  --qk-danger: #c62828;
+  --qk-on-accent: #101612;
+  --qk-accent-text: #116532;
+  --qk-accent-tint: #e3f8e6;
+  --qk-danger: #c8322d;
   --qk-danger-line: #f1b8b3;
-  --qk-secondary-bg: #e9ebef;
-  --qk-on-secondary: #15171a;
+  --qk-secondary-bg: #eef2ed;
+  --qk-on-secondary: #111412;
   --qk-disabled-bg: #e6e8eb;
   --qk-disabled-text: #9a9ea6;
-  --qk-ring-a: #2fd04f;
-  --qk-ring-b: #b6ffc4;
   color-scheme: light;
 }
 
 /* 사용자가 고르지 않았으면 기기 설정을 따른다. 위 라이트 값과 같게 유지한다. */
 @media (prefers-color-scheme: light) {
   :root:not([data-theme='dark']) {
-    --qk-bg: #f6f7f9;
+    --qk-bg: #f3f6f2;
     --qk-surface: #ffffff;
     --qk-surface-low: #eef0f3;
     --qk-line: #dcdfe4;
     --qk-line-strong: #b8bcc4;
-    --qk-divider: #e8eaee;
-    --qk-text: #15171a;
+    --qk-divider: #e6e6e1;
+    --qk-text: #111412;
     --qk-text-sub: #464a52;
-    --qk-text-muted: #6f737b;
+    --qk-text-muted: #62665f;
     --qk-accent: #43e660;
-    --qk-on-accent: #0e1011;
-    --qk-accent-text: #12802b;
-    --qk-accent-tint: #e4f9e8;
-    --qk-danger: #c62828;
+    --qk-on-accent: #101612;
+    --qk-accent-text: #116532;
+    --qk-accent-tint: #e3f8e6;
+    --qk-danger: #c8322d;
     --qk-danger-line: #f1b8b3;
-    --qk-secondary-bg: #e9ebef;
-    --qk-on-secondary: #15171a;
+    --qk-secondary-bg: #eef2ed;
+    --qk-on-secondary: #111412;
     --qk-disabled-bg: #e6e8eb;
     --qk-disabled-text: #9a9ea6;
-    --qk-ring-a: #2fd04f;
-    --qk-ring-b: #b6ffc4;
     color-scheme: light;
   }
 }
@@ -92,7 +97,7 @@ body {
   background: var(--qk-bg);
   color: var(--qk-text);
   font-family: Pretendard, 'Noto Sans KR', sans-serif;
-  letter-spacing: -0.2px;
+  letter-spacing: -0.3px;
   -webkit-text-size-adjust: 100%;
 }
 
@@ -103,6 +108,8 @@ a {
 
 /* 모바일 웹 전용: 넓은 화면에서도 휴대폰 폭으로 가운데 표시한다. */
 .qk-app {
+  background: var(--qk-bg);
+  isolation: isolate;
   max-width: 480px;
   min-height: 100dvh;
   margin: 0 auto;
@@ -111,7 +118,7 @@ a {
 }
 
 .qk-btn {
-  height: 50px;
+  min-height: 54px;
   padding: 0 20px;
   display: inline-flex;
   align-items: center;
@@ -123,7 +130,9 @@ a {
   color: var(--qk-on-accent);
   font: inherit;
   font-size: 16px;
-  font-weight: 600;
+  font-weight: 700;
+  text-align: center;
+  line-height: 1.3;
   cursor: pointer;
 }
 
@@ -144,19 +153,10 @@ a {
 }
 
 .qk-card {
+  min-width: 0;
   background: var(--qk-surface);
-  border-radius: var(--qk-radius);
-  padding: 14px 16px;
-}
-
-.qk-chip {
-  display: inline-block;
-  border: 1px solid var(--qk-accent-text);
   border-radius: 24px;
-  padding: 1px 8px;
-  color: var(--qk-accent-text);
-  font-size: 12px;
-  font-weight: 600;
+  padding: 18px;
 }
 
 .qk-muted {
@@ -165,4 +165,228 @@ a {
 
 .qk-error {
   color: var(--qk-danger);
+}
+
+body {
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+button,
+input,
+textarea {
+  font: inherit;
+  letter-spacing: inherit;
+  color: inherit;
+}
+button:not(:disabled) {
+  cursor: pointer;
+}
+button,
+a {
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+button:active:not(:disabled),
+a:active {
+  filter: brightness(0.93);
+}
+:focus-visible {
+  outline: 3px solid #5378ff;
+  outline-offset: -3px;
+}
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+h1,
+h2,
+h3 {
+  letter-spacing: -0.045em;
+  line-height: 1.16;
+}
+h1 {
+  font-size: 32px;
+  font-weight: 800;
+}
+.qk-app > div,
+.qk-app > main {
+  min-width: 0;
+}
+.qk-btn--ink {
+  background: var(--qk-ink);
+  color: white;
+}
+.qk-btn--yellow {
+  background: var(--qk-yellow);
+  color: var(--qk-ink);
+}
+.qk-muted,
+.qk-error {
+  font-size: 14px;
+  line-height: 1.5;
+}
+.qk-error {
+  font-weight: 600;
+}
+
+.qk-chip,
+.qk-live {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  line-height: 1.35;
+  border: none;
+  font-size: 14px;
+  font-weight: 700;
+  border-radius: 10px;
+  background: var(--qk-secondary-bg);
+  color: var(--qk-on-secondary);
+  padding: 5px 10px;
+}
+.qk-live {
+  background: var(--qk-live);
+  color: white;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  border-radius: 6px;
+  padding: 4px 9px;
+}
+.qk-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 8px 16px 20px;
+}
+.qk-screen {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+.qk-sheet {
+  position: relative;
+  margin-top: -26px;
+  background: var(--qk-surface);
+  border-radius: 28px 28px 0 0;
+  padding: 20px 20px max(20px, env(safe-area-inset-bottom));
+  z-index: 1;
+}
+.qk-sheet > .qk-btn--block {
+  margin-top: 12px;
+}
+.qk-stage {
+  isolation: isolate;
+  position: relative;
+  overflow: hidden;
+  background: var(--qk-mint);
+  color: var(--qk-ink);
+  --floor: #c6edcd;
+}
+.qk-stage--green {
+  background: var(--qk-green);
+  --floor: #35cf56;
+}
+.qk-stage--night {
+  background: var(--qk-forest);
+  color: white;
+  --floor: #174c32;
+}
+.qk-stage:before {
+  content: '';
+  position: absolute;
+  inset: auto -18% 0;
+  height: var(--ground, 28%);
+  border-radius: 50% 50% 0 0/100% 100% 0 0;
+  background: var(--floor);
+  z-index: -1;
+}
+.qk-stage > .page-header,
+.qk-stage > .host-header {
+  border: 0;
+}
+.qk-stage__title {
+  padding: 8px 24px 0;
+  font-size: clamp(36px, 11.7vw, 48px);
+  line-height: 1.08;
+  font-weight: 820;
+}
+.qk-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 70px;
+  padding: 6px 0;
+  font-size: 17px;
+  font-weight: 700;
+}
+.qk-row > :not(.kok) {
+  min-width: 0;
+}
+.qk-row small,
+.qk-caption {
+  display: block;
+  margin-top: 4px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--qk-text-muted);
+  line-height: 1.4;
+}
+.qk-row + .qk-row {
+  border-top: 1px solid var(--qk-divider);
+}
+.qk-row:is(a, button):after {
+  content: '';
+  margin-left: auto;
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border: solid currentColor;
+  border-width: 2px 2px 0 0;
+  transform: rotate(45deg);
+  margin-right: 6px;
+}
+.qk-subtitle {
+  font-size: 18px;
+  font-weight: 750;
+}
+.qk-dialog {
+  border: none;
+  color: var(--qk-text);
+  background: var(--qk-surface);
+  padding: 24px 20px max(24px, env(safe-area-inset-bottom));
+  width: min(100%, 480px);
+  max-width: 100%;
+  max-height: 94dvh;
+  margin: auto auto 0;
+  border-radius: 28px 28px 0 0;
+}
+.qk-dialog::backdrop {
+  background: #091a1373;
+}
+.qk-dialog[open] {
+  animation: sheet-in 0.22s ease-out;
+}
+@keyframes sheet-in {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+}
+@media (min-width: 540px) {
+  body {
+    background: var(--qk-surface-low);
+  }
+  .qk-app {
+    box-shadow: 0 0 80px #0e3b2514;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
 }

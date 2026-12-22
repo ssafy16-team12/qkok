@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 
 import { hostApi } from '../../host/api.js'
 import { errorMessage } from '../../host/event.js'
+import KokScene from '../KokScene.vue'
 
 // F1310 AI 답변 초안. 호스트가 지시문을 적고 요청하면 서버가 AI로 초안을 만들어 돌려준다.
 const MAX_INSTRUCTION = 300
@@ -37,9 +38,12 @@ async function create() {
   }
 }
 </script>
-
 <template>
   <form class="draft" @submit.prevent="create">
+    <header class="qk-stage">
+      <h2>AI 답변 초안</h2>
+      <KokScene scene="draft" />
+    </header>
     <div class="host-field">
       <label :for="inputId">AI에게 요청할 내용 (선택)</label>
       <textarea
@@ -55,7 +59,7 @@ async function create() {
       >
     </div>
     <button
-      class="qk-btn qk-btn--secondary qk-btn--block"
+      class="qk-btn qk-btn--ink qk-btn--block"
       :disabled="loading || disabled"
     >
       {{ loading ? '초안을 만드는 중…' : 'AI 답변 초안 만들기' }}
@@ -82,10 +86,16 @@ async function create() {
   flex-direction: column;
   gap: 10px;
   margin-top: 4px;
+  background: var(--qk-surface);
+  color: var(--qk-text);
+  border-radius: 20px;
+  padding: 14px;
 }
 
 .draft__input {
   resize: vertical;
+  min-height: 86px;
+  padding: 12px;
   font: inherit;
   line-height: 1.45;
 }
@@ -116,12 +126,26 @@ async function create() {
 
 .draft__text {
   margin: 0;
-  font-size: 15px;
+  font-size: 17px;
   line-height: 1.55;
   white-space: pre-wrap;
 }
 
 .draft__warn {
   font-size: 12px;
+}
+
+header {
+  border-radius: 18px;
+}
+.scene {
+  aspect-ratio: 390/154;
+}
+h2 {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  width: 47%;
+  font-size: 21px;
 }
 </style>

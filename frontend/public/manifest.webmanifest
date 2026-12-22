@@ -1,12 +1,12 @@
 {
   "name": "큐콕",
   "short_name": "큐콕",
-  "description": "방송은 보던 곳에서, 참여는 큐콕에서",
+  "description": "방송은 보던 곳에서, 질문과 경품은 여기서.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#0e1011",
-  "theme_color": "#0e1011",
+  "background_color": "#101612",
+  "theme_color": "#101612",
   "lang": "ko",
   "icons": [
     { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },

@@ -6,16 +6,18 @@
       name="viewport"
       content="width=device-width, initial-scale=1.0, viewport-fit=cover"
     />
-    <meta name="theme-color" content="#0e1011" />
+    <meta name="theme-color" content="#101612" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="icon" type="image/png" href="/icon-192.png" />
     <link rel="apple-touch-icon" href="/icon-192.png" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="큐콕" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link
-      rel="stylesheet"
-      href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700&display=swap"
+      rel="preload"
+      href="/fonts/Pretendard.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
     />
     <title>큐콕 (QKok)</title>
     <script>
@@ -37,7 +39,7 @@
         }
         document
           .querySelector('meta[name="theme-color"]')
-          .setAttribute('content', light ? '#f6f7f9' : '#0e1011')
+          .setAttribute('content', light ? '#f3f6f2' : '#101612')
       })()
     </script>
   </head>

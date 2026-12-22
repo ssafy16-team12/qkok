@@ -8,6 +8,9 @@ import {
   unconfirmedWithdrawalRoute,
   validNickname,
 } from '../auth/session.js'
+import ActionSheet from '../components/ActionSheet.vue'
+import BottomNav from '../components/BottomNav.vue'
+import KokArt from '../components/KokArt.vue'
 import PageHeader from '../components/PageHeader.vue'
 import PushBanner from '../components/PushBanner.vue'
 import ThemeToggle from '../components/ThemeToggle.vue'
@@ -70,6 +73,11 @@ function onLogout() {
   })
 }
 
+function askWithdrawal() {
+  error.value = ''
+  confirmingWithdrawal.value = true
+}
+
 async function onWithdraw() {
   busy.value = true
   error.value = ''
@@ -88,33 +96,41 @@ async function onWithdraw() {
   }
 }
 </script>
-
 <template>
-  <div class="me">
-    <PageHeader title="내 정보" back="/" />
-    <main class="me__main">
-      <div class="me__profile">
-        <span class="me__avatar">{{
-          session.user?.nickname?.slice(0, 1)
-        }}</span>
-        <div v-if="!editing" class="me__identity">
-          <strong>{{ session.user?.nickname }}</strong>
-          <p class="qk-muted">{{ provider }} 계정으로 로그인</p>
-        </div>
-        <button
-          v-if="!editing"
-          class="me__edit"
-          type="button"
-          :disabled="busy"
-          @click="startEdit"
-        >
+  <div class="qk-screen">
+    <div class="qk-stage">
+      <PageHeader title="내 정보" back="/" />
+      <KokArt name="kok" motion="float" size="46%" />
+      <div class="profile">
+        <h1>{{ session.user?.nickname }}</h1>
+        <p>{{ provider }} 계정으로 로그인</p>
+        <button class="qk-btn qk-btn--ink" :disabled="busy" @click="startEdit">
           닉네임 수정
         </button>
-        <form v-else class="me__form" @submit.prevent="saveNickname">
+      </div>
+    </div>
+    <main class="qk-sheet">
+      <RouterLink to="/me/events" class="qk-row"
+        ><KokArt name="ticket" />참여한 행사</RouterLink
+      >
+      <RouterLink to="/me/wins" class="qk-row"><KokArt />당첨함</RouterLink>
+      <RouterLink to="/notifications" class="qk-row"
+        ><KokArt name="bell" />알림</RouterLink
+      >
+      <ActionSheet
+        v-if="editing"
+        :busy="busy"
+        aria-label="닉네임 수정"
+        @dismiss="cancelEdit"
+      >
+        <KokArt name="neutral" :size="84" />
+        <form class="me__form" @submit.prevent="saveNickname">
+          <p v-if="error" class="qk-error" role="alert">{{ error }}</p>
           <label for="nickname" class="me__label">닉네임</label>
           <input
             id="nickname"
             v-model="draft"
+            autofocus
             class="me__input"
             autocomplete="nickname"
             :maxlength="NICKNAME_MAX * 2"
@@ -133,20 +149,30 @@ async function onWithdraw() {
             </button>
             <button class="qk-btn" :disabled="busy || !draftValid">저장</button>
           </div>
-        </form>
-      </div>
+        </form></ActionSheet
+      >
       <PushBanner class="me__push" />
       <div class="me__row">
         <span>화면 테마</span>
         <ThemeToggle />
       </div>
       <div class="me__spacer" />
-      <p v-if="error" class="qk-error" role="alert">{{ error }}</p>
-      <section
-        v-if="confirmingWithdrawal"
-        class="qk-card me__withdraw"
-        aria-labelledby="withdraw-title"
+      <p
+        v-if="error && !editing && !confirmingWithdrawal"
+        class="qk-error"
+        role="alert"
       >
+        {{ error }}
+      </p>
+      <ActionSheet
+        v-if="confirmingWithdrawal"
+        :busy="busy"
+        class="me__withdraw"
+        aria-labelledby="withdraw-title"
+        @dismiss="confirmingWithdrawal = false"
+      >
+        <KokArt name="goodbye" :size="96" />
+        <p v-if="error" class="qk-error" role="alert">{{ error }}</p>
         <strong id="withdraw-title">정말 탈퇴할까요?</strong>
         <p class="qk-muted">
           닉네임과 로그인 정보가 지워지고 이 계정으로 다시 들어올 수 없어요.
@@ -171,7 +197,7 @@ async function onWithdraw() {
             탈퇴하기
           </button>
         </div>
-      </section>
+      </ActionSheet>
       <button
         class="qk-btn qk-btn--secondary qk-btn--block"
         :disabled="busy"
@@ -185,157 +211,92 @@ async function onWithdraw() {
         class="me__link"
         type="button"
         :disabled="busy"
-        @click="confirmingWithdrawal = true"
+        @click="askWithdrawal"
       >
         회원 탈퇴
       </button>
     </main>
+    <BottomNav />
   </div>
 </template>
-
 <style scoped>
-.me {
-  flex-grow: 1;
-  display: flex;
-  flex-direction: column;
+.qk-stage {
+  min-height: 276px;
+  padding-bottom: 44px;
 }
-
-.me__main {
-  flex-grow: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 20px 16px 24px;
+.qk-stage .kok {
+  position: absolute;
+  right: -2%;
+  bottom: 10px;
 }
-
-.me__profile {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 14px;
-  padding: 4px 4px 12px;
+.profile {
+  position: relative;
+  padding: 12px 0 0 22px;
+  width: 60%;
 }
-
-.me__identity {
-  flex: 1 1 0;
-  min-width: 0;
+h1 {
+  font-size: 44px;
 }
-
-.me__profile strong {
-  font-size: 19px;
-  overflow-wrap: anywhere;
-}
-
-.me__profile p {
-  margin: 3px 0 0;
-  font-size: 13px;
-}
-
-.me__avatar {
-  width: 56px;
-  height: 56px;
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 50%;
-  background: var(--qk-secondary-bg);
-  color: var(--qk-text-sub);
-  font-size: 20px;
-  font-weight: 700;
-}
-
-.me__edit,
-.me__link {
-  padding: 6px 4px;
-  border: 0;
-  background: none;
-  color: var(--qk-text-muted);
-  font: inherit;
+.profile p {
   font-size: 14px;
-  text-decoration: underline;
-  cursor: pointer;
+  margin: 8px 0 18px;
 }
-
-.me__form {
-  flex: 1 1 100%;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.me__label {
+.profile button {
+  min-height: 42px;
   font-size: 14px;
-  font-weight: 600;
 }
-
-.me__input {
-  height: 48px;
-  padding: 0 14px;
-  border: 1px solid var(--qk-accent-text);
-  border-radius: var(--qk-radius);
-  background: var(--qk-surface);
-  color: var(--qk-text);
-  font: inherit;
-  font-size: 16px;
+main {
+  flex: 1;
+  padding-top: 8px;
 }
-
-.me__hint {
-  margin: 0;
-  font-size: 13px;
-}
-
+.me__row,
 .me__actions {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-}
-
-.me__push {
-  margin: 0;
-}
-
-.me__row {
   display: flex;
+  gap: 10px;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 12px 16px;
-  border-radius: var(--qk-radius);
-  background: var(--qk-surface);
-  font-size: 15px;
-  font-weight: 600;
+  margin: 18px 0;
+  font-weight: 700;
+  flex-wrap: wrap;
 }
-
-.me__spacer {
-  flex-grow: 1;
+.me__actions {
+  margin-bottom: 0;
 }
-
-.me__note {
-  margin: 0;
-  font-size: 13px;
-  text-align: center;
+.me__actions button {
+  flex: 1;
 }
-
-.me__link {
-  align-self: center;
-}
-
-.me__withdraw {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.me__withdraw p {
-  margin: 0;
-  font-size: 14px;
-  line-height: 1.5;
-}
-
 .me__danger {
-  border: 1px solid var(--qk-danger-line);
-  background: var(--qk-surface);
-  color: var(--qk-danger);
+  background: var(--qk-danger);
+  color: var(--qk-surface);
+}
+.me__note {
+  text-align: center;
+  margin: 10px 0 0;
+  font-size: 13px;
+}
+.me__link {
+  background: none;
+  border: none;
+  font-size: 14px;
+  color: var(--qk-text-muted);
+  margin: auto;
+  display: block;
+  min-height: 44px;
+}
+.me__label,
+.me__withdraw strong {
+  display: block;
+  font-weight: 750;
+  font-size: 24px;
+  margin: 12px 0;
+}
+.me__input {
+  padding: 16px;
+  width: 100%;
+  border: none;
+  background: var(--qk-secondary-bg);
+  border-radius: 16px;
+  font-size: 18px;
+  margin-bottom: 8px;
 }
 </style>
