@@ -3,7 +3,7 @@
 // index.html의 인라인 스크립트가 첫 화면 전에 같은 규칙으로 data-theme을 적용한다(깜빡임 방지).
 export const THEME_KEY = 'qkok.theme'
 export const PREFERENCES = ['system', 'light', 'dark']
-export const THEME_COLORS = { dark: '#0e1011', light: '#f6f7f9' }
+export const THEME_COLORS = { dark: '#101612', light: '#f3f6f2' }
 export const LIGHT_QUERY = '(prefers-color-scheme: light)'
 
 export function resolveMode(preference, systemPrefersLight) {

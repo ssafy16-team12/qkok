@@ -220,3 +220,12 @@ test('당첨 데이터를 비운 뒤 도착한 목록 응답은 반영하지 않
 
   expect(wins.all).toBeNull()
 })
+
+test('홈의 행사 목록을 읽는 중 계정이 바뀌면 이전 응답으로 다시 채우지 않는다', async () => {
+  const events = useMyEventsStore()
+  fetch.mockReturnValueOnce(reply(200, [roomResponse()]))
+  const pending = events.load()
+  events.$reset()
+  await pending
+  expect(events.events).toBeNull()
+})

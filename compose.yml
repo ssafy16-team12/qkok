@@ -46,7 +46,27 @@ services:
       timeout: 3s
       retries: 12
 
+  mysql:
+    # AI 답변 초안(F1310) 전용. 기본 기동에서는 빠지고 `docker compose --profile ai up -d mysql` 또는 서비스 이름을 지정할 때만 뜬다.
+    image: mysql:8.4
+    profiles: ['ai']
+    environment:
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-qkok_ai}
+      MYSQL_USER: ${MYSQL_USERNAME:-qkok}
+      # 다른 서비스의 기동을 막지 않도록 필수 보간 대신 빈 값을 둔다. 비어 있으면 MySQL 컨테이너만 시작에 실패한다.
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-}
+      MYSQL_RANDOM_ROOT_PASSWORD: 'yes'
+    ports:
+      - '127.0.0.1:${MYSQL_HOST_PORT:-3306}:3306'
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ['CMD-SHELL', 'MYSQL_PWD="$$MYSQL_PASSWORD" mysqladmin ping -h 127.0.0.1 -u "$$MYSQL_USER" --silent']
+      interval: 5s
+      timeout: 3s
+      retries: 24
 volumes:
   postgres-data:
   redis-data:
   minio-data:
+  mysql-data:

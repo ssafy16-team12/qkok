@@ -19,3 +19,10 @@ export function eventEntry(event) {
     board: { name: 'board', params },
   }
 }
+
+export function currentEvent(events) {
+  return (
+    events?.find((event) => event.live) ??
+    events?.find((event) => event.status === 'SCHEDULED')
+  )
+}

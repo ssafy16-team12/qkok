@@ -29,9 +29,10 @@ jobs:
           export REDIS_PASSWORD="$(openssl rand -hex 16)"
           export MINIO_ROOT_USER="ci-compose"
           export MINIO_ROOT_PASSWORD="$(openssl rand -hex 16)"
+          export MYSQL_PASSWORD="$(openssl rand -hex 16)"
           export TEAM12_RUN_INFRA_TESTS=true
           trap 'docker compose -f "$GITHUB_WORKSPACE/compose.yml" down -v' EXIT
-          docker compose up --build -d --wait --wait-timeout 90 postgres redis minio
+          docker compose up --build -d --wait --wait-timeout 120 postgres redis minio mysql
           cd backend
           ./gradlew --no-daemon build
 

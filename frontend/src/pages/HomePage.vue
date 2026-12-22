@@ -1,128 +1,103 @@
 <script setup>
+import { computed, onMounted, ref } from 'vue'
+
 import BellLink from '../components/BellLink.vue'
-import { useSessionStore } from '../stores/session.js'
+import BottomNav from '../components/BottomNav.vue'
+import EventCard from '../components/EventCard.vue'
+import JoinCodeForm from '../components/JoinCodeForm.vue'
+import KokArt from '../components/KokArt.vue'
+import { currentEvent } from '../participant/myEvents.js'
+import { useMyEventsStore } from '../stores/myEvents.js'
+import { useWinsStore } from '../stores/wins.js'
 
-const session = useSessionStore()
+const wins = useWinsStore()
+const history = useMyEventsStore()
+const unclaimed = computed(() =>
+  wins.all?.filter((win) => win.status === 'ASSIGNED'),
+)
+const error = ref('')
+onMounted(async () => {
+  try {
+    await Promise.all([history.load(), wins.load()])
+  } catch {
+    error.value = '최근 기록을 새로 불러오지 못했어요.'
+  }
+})
 </script>
-
 <template>
-  <div class="home">
-    <header class="home__header">
-      <span class="home__brand">큐콕</span>
+  <div class="qk-screen">
+    <header>
+      <h1>큐콕</h1>
       <BellLink />
-      <RouterLink to="/me" class="home__me" aria-label="내 정보">
-        {{ session.user?.nickname?.slice(0, 1) }}
-      </RouterLink>
     </header>
-    <main class="home__main">
-      <h1>
-        {{ session.user?.nickname }}님,<br />오늘은 어떤 행사에 참여할까요?
-      </h1>
-      <RouterLink to="/join" class="home__primary">
-        <strong>행사 참여하기</strong>
-        <span>방송에서 받은 참여 코드로 입장해요</span>
-      </RouterLink>
-      <RouterLink :to="{ name: 'host-create' }" class="home__host qk-card">
-        <strong>행사 열기</strong>
-        <span>호스트가 되어 채팅, 질문, 경품을 운영해요</span>
-      </RouterLink>
-      <RouterLink to="/me/wins" class="home__row qk-card">
-        <span class="qk-chip">당첨</span>
-        <span class="home__row-label">내 당첨 보기</span>
-      </RouterLink>
-      <RouterLink :to="{ name: 'my-events' }" class="home__row qk-card">
-        <span class="qk-chip">이력</span>
-        <span class="home__row-label">참여한 행사</span>
-      </RouterLink>
+    <main class="qk-stack">
+      <JoinCodeForm />
+      <p v-if="error" class="qk-error" role="status">{{ error }}</p>
+      <EventCard :event="currentEvent(history.events)" />
+      <div class="stats">
+        <RouterLink class="qk-card" to="/me/wins"
+          >안 받은 쿠폰<strong>{{ unclaimed?.length ?? '–' }}</strong
+          ><KokArt :prize="unclaimed?.[0]?.prizeName" :size="82"
+        /></RouterLink>
+        <RouterLink class="qk-card" to="/me/events"
+          >참여한 행사<strong>{{
+            history.events?.length === 50
+              ? '50+'
+              : (history.events?.length ?? '–')
+          }}</strong
+          ><KokArt name="ticket" :size="82"
+        /></RouterLink>
+      </div>
+      <RouterLink class="qk-row qk-card" :to="{ name: 'host-create' }"
+        ><KokArt name="host" :size="62" />
+        <div>
+          내가 행사 열기<small>질문과 경품을 직접 관리해요</small>
+        </div></RouterLink
+      >
     </main>
+    <BottomNav />
   </div>
 </template>
-
 <style scoped>
-.home__header {
+header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
   height: 56px;
-  display: flex;
-  align-items: center;
-  padding: 0 10px 0 20px;
+  padding: 0 12px 0 20px;
 }
-
-.home__brand {
-  flex-grow: 1;
-  font-size: 18px;
-  font-weight: 700;
+h1 {
+  font-weight: 900;
+  letter-spacing: -0.08em;
+  font-size: 26px;
 }
-
-.home__me {
-  width: 34px;
-  height: 34px;
-  margin-left: 4px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 50%;
-  background: var(--qk-secondary-bg);
-  color: var(--qk-text-sub);
-  font-size: 14px;
-  font-weight: 700;
-}
-
-.home__main {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  padding: 12px 20px 24px;
-}
-
-.home__main h1 {
-  margin: 0 0 10px;
-  font-size: 24px;
-  line-height: 1.35;
-}
-
-.home__primary {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 22px 20px;
-  border-radius: var(--qk-radius);
-  background: var(--qk-accent);
-  color: var(--qk-on-accent);
-}
-
-.home__primary strong {
-  font-size: 20px;
-}
-
-.home__primary span {
-  font-size: 14px;
-  font-weight: 500;
-}
-
-.home__host {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 22px 20px;
-}
-
-.home__host strong {
-  font-size: 20px;
-}
-
-.home__host span {
-  color: var(--qk-text-sub);
-  font-size: 14px;
-}
-
-.home__row {
-  display: flex;
-  align-items: center;
+.stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
-  padding: 16px 20px;
 }
-
-.home__row-label {
-  font-size: 15px;
-  font-weight: 600;
+.stats a {
+  position: relative;
+  overflow: hidden;
+  font-size: 16px;
+  font-weight: 700;
+  height: 124px;
+}
+.stats strong {
+  display: block;
+  font-size: 36px;
+  letter-spacing: -0.06em;
+  margin-top: 4px;
+  position: relative;
+  z-index: 1;
+}
+.stats .kok {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  max-width: 50%;
+}
+.qk-row {
+  padding: 8px 14px;
 }
 </style>

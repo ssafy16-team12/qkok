@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 
-import { eventEntry } from './myEvents.js'
+import { currentEvent, eventEntry } from './myEvents.js'
 
 const joinedAt = '2026-12-22T01:00:00Z'
 
@@ -54,4 +54,17 @@ test('직접 연 행사는 호스트 대시보드로 연다', () => {
     open: { name: 'host-event', params: { eventId: 5 } },
     board: { name: 'board', params: { eventId: 5 } },
   })
+})
+
+test('홈은 최근 참여 순서대로 진행 중인 행사를 우선하고, 없으면 시작 전 행사를 연다', () => {
+  const [ended, soon, host, other] = [
+    { status: 'ENDED' },
+    { status: 'SCHEDULED' },
+    { id: 2, status: 'LIVE', myRole: 'HOST' },
+    { id: 3, status: 'LIVE' },
+  ].map(eventEntry)
+  expect(currentEvent([ended, soon, host, other])).toBe(host)
+  expect(currentEvent([ended, soon])).toBe(soon)
+  expect(currentEvent([ended])).toBeUndefined()
+  expect(currentEvent(null)).toBeUndefined()
 })

@@ -2,6 +2,9 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 
+import BottomNav from '../components/BottomNav.vue'
+import KokArt from '../components/KokArt.vue'
+import KokScene from '../components/KokScene.vue'
 import PageHeader from '../components/PageHeader.vue'
 import { startPolling } from '../participant/polling.js'
 import { useBoardStore } from '../stores/board.js'
@@ -46,12 +49,28 @@ onUnmounted(() => {
   disposed = true
   stopPolling()
 })
-</script>
 
+const featured = computed(
+  () =>
+    board.value?.giveaways.find((g) => g.status === 'OPEN') ??
+    board.value?.giveaways[0],
+)
+</script>
 <template>
-  <div>
-    <PageHeader title="경품 현황" :back="`/events/${id}`" />
-    <main class="board">
+  <div class="qk-screen">
+    <div class="qk-stage qk-stage--night">
+      <PageHeader title="경품 현황" :back="`/events/${id}`" />
+      <section v-if="featured">
+        <span
+          >{{ featured.type === 'FIRST_COME' ? '선착순' : '랜덤' }} ·
+          {{ STATUS[featured.status] }}</span
+        >
+        <h1>{{ featured.prizeName }}</h1>
+        <strong>{{ featured.winners.length }}명 당첨</strong>
+      </section>
+      <KokScene scene="board" :prize="featured?.prizeName" />
+    </div>
+    <main class="qk-sheet">
       <p v-if="error" class="qk-error" role="alert">{{ error }}</p>
       <p
         v-if="board && board.giveaways.length === 0"
@@ -66,6 +85,7 @@ onUnmounted(() => {
         :class="{ 'board__card--open': giveaway.status === 'OPEN' }"
       >
         <div class="board__top">
+          <KokArt :prize="giveaway.prizeName" :size="52" />
           <span class="qk-chip">
             {{ giveaway.type === 'FIRST_COME' ? '선착순' : '랜덤' }}
           </span>
@@ -96,76 +116,76 @@ onUnmounted(() => {
         </ul>
       </article>
     </main>
+    <BottomNav group="room" />
   </div>
 </template>
-
 <style scoped>
-.board {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 16px;
+section {
+  padding: 16px 24px 0;
+  font-weight: 700;
+  color: var(--qk-green);
 }
-
-.board__empty {
-  padding: 40px 0;
-  text-align: center;
+h1 {
+  color: white;
+  margin: 6px 0;
 }
-
+section strong {
+  font-size: 40px;
+  letter-spacing: -0.05em;
+  color: var(--qk-yellow);
+}
+.scene {
+  aspect-ratio: 390/232;
+  margin-top: -32px;
+}
+section {
+  position: relative;
+  z-index: 1;
+}
+main {
+  flex: 1;
+}
 .board__card {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 16px;
+  padding: 8px 0 18px;
+  border-radius: 0;
 }
-
-.board__card--open {
-  border: 1px solid var(--qk-accent-tint);
+article + article,
+li {
+  border-top: 1px solid var(--qk-divider);
 }
-
 .board__top,
-.board__name {
+.board__name,
+li {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-}
-
-.board__state {
-  color: var(--qk-text-sub);
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.board__state--open {
-  color: var(--qk-accent-text);
-}
-
-.board__name strong {
-  font-size: 18px;
-}
-
-.board__name span {
-  font-size: 14px;
-  font-weight: 700;
-}
-
-.board__winners {
-  margin: 0;
-  padding: 12px 0 0;
-  border-top: 1px solid var(--qk-line);
-  list-style: none;
-  display: flex;
-  flex-direction: column;
   gap: 8px;
-  font-size: 14px;
 }
-
-.board__winners li {
-  display: flex;
-  justify-content: space-between;
+.board__state {
+  font-size: 15px;
+  font-weight: 650;
 }
-
+.board__state--open,
 .board__delivered {
   color: var(--qk-accent-text);
+}
+.board__name,
+li {
+  justify-content: space-between;
+}
+.board__name {
+  font-size: 19px;
+  margin-top: 6px;
+}
+.board__name span {
+  flex: none;
+  font-size: 15px;
+}
+ul {
+  list-style: none;
+  padding: 0;
+  margin: 12px 0 0;
+}
+li {
+  padding: 12px 0;
 }
 </style>
