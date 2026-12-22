@@ -162,7 +162,7 @@ test('첫 탈퇴 요청이 401이면 탈퇴로 보지 않는다', async () => {
   expect(fetch).toHaveBeenCalledTimes(2)
 })
 
-test('탈퇴 재시도가 401이면 앞선 요청에서 이미 끝난 것이다', async () => {
+test('탈퇴가 커밋된 뒤(LOGOUT_UNAVAILABLE) 재시도가 401이면 이미 끝난 것이다', async () => {
   session.user = { id: 1, nickname: '민지' }
   fetch
     .mockReturnValueOnce(reply(200, { token: 't' }))
@@ -174,4 +174,26 @@ test('탈퇴 재시도가 401이면 앞선 요청에서 이미 끝난 것이다'
   await withdraw()
 
   expect(session.user).toBeNull()
+})
+
+test('탈퇴 전 실패(인증 확인 503, 응답 유실) 뒤 재시도의 401은 완료로 보지 않는다', async () => {
+  for (const firstFailure of [
+    () => reply(503, { code: 'AUTH_UNAVAILABLE', message: 'x' }),
+    () => Promise.reject(new TypeError('Failed to fetch')),
+  ]) {
+    clearCsrfToken()
+    fetch.mockReset()
+    session.user = { id: 1, nickname: '민지' }
+    fetch
+      .mockReturnValueOnce(reply(200, { token: 't' }))
+      .mockReturnValueOnce(firstFailure())
+      .mockReturnValueOnce(
+        reply(401, { code: 'UNAUTHENTICATED', message: 'x' }),
+      )
+
+    await expect(withdraw()).rejects.toMatchObject({
+      code: 'WITHDRAWAL_UNCONFIRMED',
+    })
+    expect(fetch).toHaveBeenCalledTimes(3)
+  }
 })
