@@ -365,7 +365,8 @@ class QuestionChatStreamIntegrationTest {
 			"기억이 나요", "와 신나요", "저요?", "응모합니다?", "뭐지?", "ㅁㄴㅇ치ㅏㅢㅏ므치ㅏ므치마느ㅏ밍ㅁㄴ?",
 			"다들 점심 드셨나요?", "저도 응모할 수 있나요?", "발표 자료 받고 싶어요",
 			"행사 끝났나요", "당첨자가 정해졌나요", "다들 화면이 안 보이는데 화면 공유 켜져 있나요?",
-			"마이크 켜져 있어요? 감사합니다", "마이크 켜져 있나요? ㅠㅠ", "주차 가능?", "발표 자료 공유 가능?");
+			"마이크 켜져 있어요? 감사합니다", "마이크 켜져 있나요? ㅠㅠ", "주차 가능?", "발표 자료 공유 가능?",
+			"화면을 크게 해주시면 좋겠습니다", "음량 좀 올려주시면 감사하겠습니다", "발표 자료 공유해 주시기 바랍니다");
 		for (int index = 0; index < texts.size(); index++) {
 			saveChat(index + 1, participant, texts.get(index));
 			publish(Integer.toString(index + 1));
@@ -375,7 +376,7 @@ class QuestionChatStreamIntegrationTest {
 
 		assertThat(pendingCount()).isZero();
 		var registered = stages();
-		assertThat(registered).startsWith("PENDING_EMBED").hasSize(9);
+		assertThat(registered).startsWith("PENDING_EMBED").hasSize(12);
 		assertThat(registered.subList(1, registered.size())).containsOnly("CANDIDATE");
 		var page = storedChat.recoverPage(room.id(), 1, texts.size());
 		assertThat(page.scanned()).isEqualTo(texts.size());

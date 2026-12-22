@@ -45,8 +45,10 @@ public final class QuestionRuleClassifier {
 			+ "|무엇(?:을|이|이야|이에요|이죠|요)?|뭐(?:가|를|야|지|죠|요)?|왜(?:요)?|어떻게"
 			+ "|얼마(?:나|에|씩|쯤|야|예요|요)?|몇(?:\\h*[시명개번](?:에(?:요)?|예요|부터|까지|쯤|야|요)?)?"
 			+ "|어느|어떤|무슨)(?![\\p{L}\\p{N}])");
+	// 희망을 나타내는 “좋겠습니다” 자체보다 상대에게 행동을 청하는 보조 용언을 본다.
 	private static final Pattern REQUEST_PHRASE = Pattern.compile(
-		"주세요|주실|해줘|알려줘|보여줘|부탁|궁금|알고싶|받고싶|하는지|확인요|확인해|방법|조건|문의|가능한지");
+		"주(?:세요|실|시면|시기|시길|시겠|십시오|셨으면|셨음|길바|기를바)|해줘|알려줘|보여줘|부탁|요청|궁금|알고싶|받고싶"
+			+ "|하는지|확인요|확인해|방법|조건|문의|가능한지");
 	private static final Pattern ENGLISH = Pattern.compile(
 		"(?i)^(?:how|where|when|why|what|who|can|could|is|are|do|does|will|please)\\s+");
 
