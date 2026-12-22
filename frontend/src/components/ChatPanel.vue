@@ -1,5 +1,14 @@
 <script setup>
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import {
+  computed,
+  nextTick,
+  onActivated,
+  onMounted,
+  onUnmounted,
+  ref,
+  watch,
+} from 'vue'
+import { onBeforeRouteLeave } from 'vue-router'
 
 import { atBottom, scrollsTo } from '../participant/chatScroll.js'
 import { scrollChange, scrollKey } from '../participant/chatState.js'
@@ -59,8 +68,40 @@ function toBottom() {
 }
 
 function onScroll() {
+  if (!list.value?.isConnected) return
   following = atBottom(list.value)
 }
+
+// KeepAlive가 목록을 DOM에서 떼면 스크롤 위치가 초기화된다.
+// 앞쪽 채팅이 300건 한도로 밀려나도 같은 줄을 찾도록, 떠날 때만 보이는 첫 행을 기억한다.
+let reading = null
+onBeforeRouteLeave(() => {
+  if (following) return
+  const top = list.value.getBoundingClientRect().top
+  for (const row of list.value.children) {
+    const rect = row.getBoundingClientRect()
+    if (rect.bottom > top) {
+      reading = { row, offset: rect.top - top }
+      break
+    }
+  }
+})
+
+onActivated(() => {
+  if (reading) {
+    const { row, offset } = reading
+    const el = list.value
+    el.scrollTop = el.contains(row)
+      ? el.scrollTop +
+        row.getBoundingClientRect().top -
+        el.getBoundingClientRect().top -
+        offset
+      : 0
+    reading = null
+  } else if (following) {
+    toBottom()
+  }
+})
 
 watch(key, async (after, before) => {
   const change = scrollChange(before ?? '', after)

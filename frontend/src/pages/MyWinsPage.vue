@@ -1,6 +1,6 @@
 <script setup>
 import { storeToRefs } from 'pinia'
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, inject, onMounted, onUnmounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 
 import { ApiError } from '../api/http.js'
@@ -9,6 +9,7 @@ import BottomNav from '../components/BottomNav.vue'
 import KokArt from '../components/KokArt.vue'
 import KokScene from '../components/KokScene.vue'
 import PageHeader from '../components/PageHeader.vue'
+import { roomVisitKey } from '../participant/backLinks.js'
 import { useWinsStore } from '../stores/wins.js'
 
 // 내 당첨(GIFT-08), 쿠폰 이미지 열기(GIFT-09), 수령 확인(GIFT-10).
@@ -25,6 +26,7 @@ const STATUS = {
 }
 
 const route = useRoute()
+const visit = inject(roomVisitKey, null)
 const highlight = computed(() =>
   wins.value?.find((win) => win.status === 'ASSIGNED'),
 )
@@ -99,7 +101,10 @@ const ordered = computed(() =>
 </script>
 <template>
   <div class="qk-screen">
-    <PageHeader title="당첨함" back="/" />
+    <PageHeader
+      title="당첨함"
+      :back="visit ? `/events/${visit.eventId}` : '/'"
+    />
     <main class="qk-stack">
       <p v-if="error" class="qk-error" role="alert">{{ error }}</p>
       <section v-if="wins?.length === 0" class="qk-stage empty">
