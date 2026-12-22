@@ -29,6 +29,10 @@ public final class QuestionRuleClassifier {
 		"(?:(?:어디|얼마|언제)(?:예요|에요|인가요|죠)|(?:어디서|언제|어떻게)(?:확인|조회|수령|신청)해요|몇명(?:을|이나)?뽑아요)\\z");
 	private static final Pattern DIRECT_ENDING = Pattern.compile(
 		"(?:요|죠|까|언제|어디|몇[시분명개번일]|얼마(?!나)|어떻게|무엇)\\z");
+	private static final Pattern PEER_EXPERIENCE = Pattern.compile(
+		"(?:너|친구야|형|누나|오빠|언니|[가-힣]{2,3}[아야])[,!]?[^.!?❓❔]*[했았었됐]어");
+	private static final Pattern SHORT_INQUIRY = Pattern.compile(
+		"(?:가능|불가|제공|허용|예정|필요|유료|무료|되나|돼|있음|없음|있어|없어)\\z");
 	private static final Pattern TRAILING = Pattern.compile("[ᄏ후ᅲ\\p{P}\\p{S}\\p{M}\\s]+\\z");
 	private static final Pattern QUESTION_MARK = Pattern.compile("[?❓❔]");
 	private static final Pattern CONTEXT_FREE = Pattern.compile(
@@ -90,8 +94,7 @@ public final class QuestionRuleClassifier {
 		// “끝났나요”, “정해졌나요” 등 다양한 활용형은 자동 확정하지 않고 모델이 검토한다.
 		boolean reviewEnding = directEnding || body.endsWith("나요");
 		if (fact || reviewEnding || QUESTION_WORD.matcher(message).find() || request
-			|| ENGLISH.matcher(message).find() || marked && DIRECT_ENDING.matcher(body).find()
-			|| hasEmbeddedQuestion(body)) {
+			|| ENGLISH.matcher(message).find() || hasMarkedQuestion(compact)) {
 			return Decision.AMBIGUOUS;
 		}
 		return Decision.DROP;
@@ -103,14 +106,16 @@ public final class QuestionRuleClassifier {
 			|| CONTEXT_FREE.matcher(text).matches() || AUDIENCE_SMALL_TALK.matcher(text).matches();
 	}
 
-	private static boolean hasEmbeddedQuestion(String body) {
-		// 감사 인사나 이모티콘이 뒤따라도 물음표 앞 문장의 문의 단서를 확인한다.
+	private static boolean hasMarkedQuestion(String body) {
+		// 물음표가 문장 끝에 있든 인사말 앞에 있든 같은 기준으로 모델 검토 여부를 정한다.
 		Matcher marks = QUESTION_MARK.matcher(body);
 		int start = 0;
 		while (marks.find()) {
 			String clause = TRAILING.matcher(body.substring(start, marks.start())).replaceFirst("");
+			// 특정 참여자의 경험을 묻는 구어체는 행사 단어만으로 후보에 추가하지 않는다.
+			boolean topicHint = EVENT_TOPIC.matcher(clause).find() && !PEER_EXPERIENCE.matcher(clause).matches();
 			if (!isStandaloneNonQuestion(clause)
-				&& (DIRECT_ENDING.matcher(clause).find() || EVENT_TOPIC.matcher(clause).find())) {
+				&& (topicHint || DIRECT_ENDING.matcher(clause).find() || SHORT_INQUIRY.matcher(clause).find())) {
 				return true;
 			}
 			start = marks.end();
