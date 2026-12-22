@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="568" viewBox="0 0 1120 568" role="img" aria-labelledby="title desc" font-family="Pretendard, Noto Sans CJK KR, Malgun Gothic, sans-serif">
+<title id="title">하나의 채팅을 세 경로에서 읽는 이유</title>
+<desc id="desc">Chat은 방에 전파하고 저장 워커는 채팅과 추첨을 저장하며 분류 워커는 원문을 확인해 후보를 등록한다.</desc>
+<defs><marker id="tip" refX="10" refY="6" markerWidth="12" markerHeight="12" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0 L11 6 L0 12 Z" fill="#496960"/></marker></defs>
+<rect x="1" y="1" width="1118" height="566" rx="22" fill="#f7faf9" stroke="#d4e4df" stroke-width="1.6"/>
+<rect x="30" y="24" width="58" height="36" rx="10" fill="#09664f" stroke="none" stroke-width="1.6"/>
+<text x="59" y="50" font-size="21" font-weight="700" fill="white" text-anchor="middle">05</text>
+<text x="105" y="51" font-size="26" font-weight="750" fill="#102f2c" text-anchor="start">하나의 채팅을 세 경로에서 읽는 이유</text>
+<rect x="320" y="89" width="480" height="60" rx="14" fill="#e1f5eb" stroke="#88cbb0" stroke-width="1.6"/>
+<text x="560" y="127" font-size="22" font-weight="700" fill="#09664f" text-anchor="middle">Redis Streams · 행사별 접수 순번</text>
+<path d="M560 149 L560 169 L193 169 L193 198" fill="none" stroke="#496960" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#tip)"/>
+<rect x="37" y="200" width="313" height="84" rx="14" fill="#e1f5eb" stroke="#88cbb0" stroke-width="1.6"/>
+<text x="193" y="237" font-size="22" font-weight="700" fill="#09664f" text-anchor="middle">Chat · 전파</text>
+<text x="193" y="267" font-size="18" font-weight="500" fill="#425e61" text-anchor="middle">서버별로 읽은 위치 유지</text>
+<path d="M193 284 L193 336" fill="none" stroke="#496960" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#tip)"/>
+<rect x="37" y="338" width="313" height="84" rx="14" fill="#fff" stroke="#b7ceca" stroke-width="1.6"/>
+<text x="193" y="375" font-size="22" font-weight="700" fill="#102f2c" text-anchor="middle">채팅을 묶어 전송</text>
+<text x="193" y="405" font-size="18" font-weight="500" fill="#425e61" text-anchor="middle">해당 방의 구독자에게 전달</text>
+<path d="M193 422 L193 464" fill="none" stroke="#496960" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#tip)"/>
+<rect x="37" y="466" width="313" height="60" rx="14" fill="#e1f5eb" stroke="#88cbb0" stroke-width="1.6"/>
+<text x="193" y="504" font-size="22" font-weight="700" fill="#09664f" text-anchor="middle">채팅 화면</text>
+<path d="M560 149 L560 169 L560 169 L560 198" fill="none" stroke="#496960" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#tip)"/>
+<rect x="404" y="200" width="313" height="84" rx="14" fill="#e7f0fe" stroke="#9ebee6" stroke-width="1.6"/>
+<text x="560" y="237" font-size="22" font-weight="700" fill="#2c5488" text-anchor="middle">Persister · 저장</text>
+<text x="560" y="267" font-size="18" font-weight="500" fill="#425e61" text-anchor="middle">DB의 마지막 처리 위치 사용</text>
+<path d="M560 284 L560 336" fill="none" stroke="#496960" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#tip)"/>
+<rect x="404" y="338" width="313" height="84" rx="14" fill="#fff" stroke="#b7ceca" stroke-width="1.6"/>
+<text x="560" y="375" font-size="22" font-weight="700" fill="#102f2c" text-anchor="middle">순번대로 저장</text>
+<text x="560" y="405" font-size="18" font-weight="500" fill="#425e61" text-anchor="middle">채팅 · 선착순 판정 · 처리 위치</text>
+<path d="M560 422 L560 464" fill="none" stroke="#496960" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#tip)"/>
+<rect x="404" y="466" width="313" height="60" rx="14" fill="#e7f0fe" stroke="#9ebee6" stroke-width="1.6"/>
+<text x="560" y="504" font-size="22" font-weight="700" fill="#2c5488" text-anchor="middle">원문과 지급 기록</text>
+<path d="M560 149 L560 169 L927 169 L927 198" fill="none" stroke="#496960" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#tip)"/>
+<rect x="771" y="200" width="313" height="84" rx="14" fill="#f2edfb" stroke="#b9abdc" stroke-width="1.6"/>
+<text x="927" y="237" font-size="22" font-weight="700" fill="#5e4290" text-anchor="middle">Classifier · 분류</text>
+<text x="927" y="267" font-size="18" font-weight="500" fill="#425e61" text-anchor="middle">미처리 순번은 다시 확인</text>
+<path d="M927 284 L927 336" fill="none" stroke="#496960" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#tip)"/>
+<rect x="771" y="338" width="313" height="84" rx="14" fill="#fff" stroke="#b7ceca" stroke-width="1.6"/>
+<text x="927" y="375" font-size="22" font-weight="700" fill="#102f2c" text-anchor="middle">저장된 원문 대조</text>
+<text x="927" y="405" font-size="18" font-weight="500" fill="#425e61" text-anchor="middle">규칙 검사 · 질문 후보 중복 방지</text>
+<path d="M927 422 L927 464" fill="none" stroke="#496960" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#tip)"/>
+<rect x="771" y="466" width="313" height="60" rx="14" fill="#f2edfb" stroke="#b9abdc" stroke-width="1.6"/>
+<text x="927" y="504" font-size="22" font-weight="700" fill="#5e4290" text-anchor="middle">호스트 질문 목록</text>
+</svg>

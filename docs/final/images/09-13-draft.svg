@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="808" viewBox="0 0 1120 808" role="img" aria-labelledby="title desc" font-family="Pretendard, Noto Sans CJK KR, Malgun Gothic, sans-serif">
+<title id="title">호스트가 요청한 AI 답변 초안</title>
+<desc id="desc">호스트용 문안을 생성하고 별도 MySQL에 기록한다. 질문 상태는 답변 시작 시 변경한다.</desc>
+<defs><marker id="tip" refX="10" refY="6" markerWidth="12" markerHeight="12" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0 L11 6 L0 12 Z" fill="#496960"/></marker></defs>
+<rect x="1" y="1" width="1118" height="806" rx="22" fill="#f7faf9" stroke="#d4e4df" stroke-width="1.6"/>
+<rect x="30" y="24" width="58" height="36" rx="10" fill="#09664f" stroke="none" stroke-width="1.6"/>
+<text x="59" y="50" font-size="21" font-weight="700" fill="white" text-anchor="middle">13</text>
+<text x="105" y="51" font-size="26" font-weight="750" fill="#102f2c" text-anchor="start">호스트가 요청한 AI 답변 초안</text>
+<text x="1088" y="49" font-size="18" font-weight="600" fill="#425e61" text-anchor="end">시퀀스 다이어그램</text>
+<path d="M116 138 L116 776" fill="none" stroke="#b1c9c2" stroke-width="2.2" stroke-linejoin="round" stroke-dasharray="7 5"/>
+<rect x="23" y="77" width="186" height="60" rx="14" fill="#e1f5eb" stroke="#88cbb0" stroke-width="1.6"/>
+<text x="116" y="115" font-size="22" font-weight="700" fill="#09664f" text-anchor="middle">호스트</text>
+<path d="M338 138 L338 776" fill="none" stroke="#b1c9c2" stroke-width="2.2" stroke-linejoin="round" stroke-dasharray="7 5"/>
+<rect x="245" y="77" width="186" height="60" rx="14" fill="#e7f0fe" stroke="#9ebee6" stroke-width="1.6"/>
+<text x="338" y="115" font-size="22" font-weight="700" fill="#2c5488" text-anchor="middle">API 서버</text>
+<path d="M560 138 L560 776" fill="none" stroke="#b1c9c2" stroke-width="2.2" stroke-linejoin="round" stroke-dasharray="7 5"/>
+<rect x="467" y="77" width="186" height="60" rx="14" fill="#f2edfb" stroke="#b9abdc" stroke-width="1.6"/>
+<text x="560" y="115" font-size="22" font-weight="700" fill="#5e4290" text-anchor="middle">PostgreSQL</text>
+<path d="M782 138 L782 776" fill="none" stroke="#b1c9c2" stroke-width="2.2" stroke-linejoin="round" stroke-dasharray="7 5"/>
+<rect x="689" y="77" width="186" height="60" rx="14" fill="#faf0da" stroke="#dfc283" stroke-width="1.6"/>
+<text x="782" y="115" font-size="22" font-weight="700" fill="#805011" text-anchor="middle">GMS</text>
+<path d="M1004 138 L1004 776" fill="none" stroke="#b1c9c2" stroke-width="2.2" stroke-linejoin="round" stroke-dasharray="7 5"/>
+<rect x="911" y="77" width="186" height="60" rx="14" fill="#e7f0fe" stroke="#9ebee6" stroke-width="1.6"/>
+<text x="1004" y="115" font-size="22" font-weight="700" fill="#2c5488" text-anchor="middle">MySQL</text>
+<path d="M116 192 L338 192" fill="none" stroke="#496960" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#tip)"/>
+<rect x="140" y="158" width="175" height="30" rx="3" fill="#f7faf9" stroke="none" stroke-width="1.6"/>
+<text x="227" y="181" font-size="20" font-weight="550" fill="#102f2c" text-anchor="middle">묶음과 요청 내용</text>
+<path d="M338 255 L560 255" fill="none" stroke="#496960" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#tip)"/>
+<rect x="362" y="221" width="175" height="30" rx="3" fill="#f7faf9" stroke="none" stroke-width="1.6"/>
+<text x="449" y="244" font-size="20" font-weight="550" fill="#102f2c" text-anchor="middle">권한과 상태 조회</text>
+<path d="M560 318 L338 318" fill="none" stroke="#496960" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#tip)" stroke-dasharray="7 5"/>
+<rect x="362" y="284" width="175" height="30" rx="3" fill="#f7faf9" stroke="none" stroke-width="1.6"/>
+<text x="449" y="307" font-size="20" font-weight="550" fill="#102f2c" text-anchor="middle">행사와 대표 질문</text>
+<rect x="51" y="342" width="1018" height="51" rx="8" fill="#e6f3ee" stroke="none" stroke-width="1.6"/>
+<text x="560" y="375" font-size="20" font-weight="600" fill="#09664f" text-anchor="middle">개설자와 진행 상태를 확인하고 행사 제목, 대표 질문, 요청 내용의 개인정보를 가린다.</text>
+<path d="M338 444 L782 444" fill="none" stroke="#496960" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#tip)"/>
+<rect x="417" y="410" width="286" height="30" rx="3" fill="#f7faf9" stroke="none" stroke-width="1.6"/>
+<text x="560" y="433" font-size="20" font-weight="550" fill="#102f2c" text-anchor="middle">마스킹한 입력으로 초안 요청</text>
+<path d="M782 507 L338 507" fill="none" stroke="#496960" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#tip)" stroke-dasharray="7 5"/>
+<rect x="498" y="473" width="124" height="30" rx="3" fill="#f7faf9" stroke="none" stroke-width="1.6"/>
+<text x="560" y="496" font-size="20" font-weight="550" fill="#102f2c" text-anchor="middle">생성한 문안</text>
+<path d="M338 570 L1004 570" fill="none" stroke="#496960" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#tip)"/>
+<rect x="496" y="536" width="350" height="30" rx="3" fill="#f7faf9" stroke="none" stroke-width="1.6"/>
+<text x="671" y="559" font-size="20" font-weight="550" fill="#102f2c" text-anchor="middle">요청과 초안, 모델, 소요 시간 기록</text>
+<path d="M1004 633 L338 633" fill="none" stroke="#496960" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#tip)" stroke-dasharray="7 5"/>
+<rect x="619" y="599" width="104" height="30" rx="3" fill="#f7faf9" stroke="none" stroke-width="1.6"/>
+<text x="671" y="622" font-size="20" font-weight="550" fill="#102f2c" text-anchor="middle">저장 결과</text>
+<path d="M338 696 L116 696" fill="none" stroke="#496960" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#tip)" stroke-dasharray="7 5"/>
+<rect x="140" y="662" width="175" height="30" rx="3" fill="#f7faf9" stroke="none" stroke-width="1.6"/>
+<text x="227" y="685" font-size="20" font-weight="550" fill="#102f2c" text-anchor="middle">초안과 저장 여부</text>
+<rect x="51" y="720" width="1018" height="51" rx="8" fill="#e6f3ee" stroke="none" stroke-width="1.6"/>
+<text x="560" y="753" font-size="20" font-weight="600" fill="#09664f" text-anchor="middle">호스트가 초안을 검토한다. 답변 시작을 선택할 때까지 질문 상태와 참여자 알림은 그대로다.</text>
+</svg>

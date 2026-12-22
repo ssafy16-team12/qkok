@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="562" viewBox="0 0 1120 562" role="img" aria-labelledby="title desc" font-family="Pretendard, Noto Sans CJK KR, Malgun Gothic, sans-serif">
+<title id="title">한 계정이 행사마다 다른 역할을 갖는 과정</title>
+<desc id="desc">개설하면 호스트로 입장한다. 다른 사람의 행사에 입장하면 참여자가 된다. 재방문 시 저장한 권한으로 화면을 연다.</desc>
+<defs><marker id="tip" refX="10" refY="6" markerWidth="12" markerHeight="12" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0 L11 6 L0 12 Z" fill="#496960"/></marker></defs>
+<rect x="1" y="1" width="1118" height="560" rx="22" fill="#f7faf9" stroke="#d4e4df" stroke-width="1.6"/>
+<rect x="30" y="24" width="58" height="36" rx="10" fill="#09664f" stroke="none" stroke-width="1.6"/>
+<text x="59" y="50" font-size="21" font-weight="700" fill="white" text-anchor="middle">03</text>
+<text x="105" y="51" font-size="26" font-weight="750" fill="#102f2c" text-anchor="start">한 계정이 행사마다 다른 역할을 갖는 과정</text>
+<rect x="421" y="82" width="278" height="60" rx="14" fill="#e1f5eb" stroke="#88cbb0" stroke-width="1.6"/>
+<text x="560" y="120" font-size="22" font-weight="700" fill="#09664f" text-anchor="middle">로그인한 사용자</text>
+<path d="M560 142 L560 165 L196 165 L196 190" fill="none" stroke="#496960" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#tip)"/>
+<rect x="37" y="192" width="318" height="84" rx="14" fill="#e1f5eb" stroke="#88cbb0" stroke-width="1.6"/>
+<text x="196" y="229" font-size="22" font-weight="700" fill="#09664f" text-anchor="middle">새 행사 개설</text>
+<text x="196" y="259" font-size="18" font-weight="500" fill="#425e61" text-anchor="middle">제목 입력 · 참여 코드 발급</text>
+<path d="M196 276 L196 310" fill="none" stroke="#496960" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#tip)"/>
+<rect x="37" y="312" width="318" height="84" rx="14" fill="#e1f5eb" stroke="#88cbb0" stroke-width="1.6"/>
+<text x="196" y="349" font-size="22" font-weight="700" fill="#09664f" text-anchor="middle">호스트로 자동 입장</text>
+<text x="196" y="379" font-size="18" font-weight="500" fill="#425e61" text-anchor="middle">개설자와 입장 기록 함께 저장</text>
+<path d="M560 142 L560 165 L560 165 L560 190" fill="none" stroke="#496960" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#tip)"/>
+<rect x="401" y="192" width="318" height="84" rx="14" fill="#e7f0fe" stroke="#9ebee6" stroke-width="1.6"/>
+<text x="560" y="229" font-size="22" font-weight="700" fill="#2c5488" text-anchor="middle">다른 행사 입장</text>
+<text x="560" y="259" font-size="18" font-weight="500" fill="#425e61" text-anchor="middle">코드로 제목과 상태 확인</text>
+<path d="M560 276 L560 310" fill="none" stroke="#496960" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#tip)"/>
+<rect x="401" y="312" width="318" height="84" rx="14" fill="#e7f0fe" stroke="#9ebee6" stroke-width="1.6"/>
+<text x="560" y="349" font-size="22" font-weight="700" fill="#2c5488" text-anchor="middle">참여자로 입장</text>
+<text x="560" y="379" font-size="18" font-weight="500" fill="#425e61" text-anchor="middle">준비·진행 중에 입장 기록 저장</text>
+<path d="M560 142 L560 165 L924 165 L924 190" fill="none" stroke="#496960" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#tip)"/>
+<rect x="765" y="192" width="318" height="84" rx="14" fill="#f2edfb" stroke="#b9abdc" stroke-width="1.6"/>
+<text x="924" y="229" font-size="22" font-weight="700" fill="#5e4290" text-anchor="middle">내 행사 이력에서 선택</text>
+<text x="924" y="259" font-size="18" font-weight="500" fill="#425e61" text-anchor="middle">이미 입장한 행사 조회</text>
+<path d="M924 276 L924 310" fill="none" stroke="#496960" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#tip)"/>
+<rect x="765" y="312" width="318" height="84" rx="14" fill="#f2edfb" stroke="#b9abdc" stroke-width="1.6"/>
+<text x="924" y="349" font-size="22" font-weight="700" fill="#5e4290" text-anchor="middle">기존 역할 복원</text>
+<text x="924" y="379" font-size="18" font-weight="500" fill="#425e61" text-anchor="middle">개설자와 내 회원 번호 비교</text>
+<rect x="36" y="437" width="1048" height="89" rx="14" fill="#163e36" stroke="none" stroke-width="1.6"/>
+<text x="196" y="473" font-size="23" font-weight="700" fill="#8af1bb" text-anchor="middle">준비</text>
+<text x="196" y="505" font-size="19" font-weight="500" fill="#fff" text-anchor="middle">입장 후 시작 대기</text>
+<text x="378" y="493" font-size="32" font-weight="500" fill="#b2dccc" text-anchor="middle">→</text>
+<text x="560" y="473" font-size="23" font-weight="700" fill="#8af1bb" text-anchor="middle">진행</text>
+<text x="560" y="505" font-size="19" font-weight="500" fill="#fff" text-anchor="middle">채팅 · 질문 · 경품</text>
+<text x="742" y="493" font-size="32" font-weight="500" fill="#b2dccc" text-anchor="middle">→</text>
+<text x="924" y="473" font-size="23" font-weight="700" fill="#8af1bb" text-anchor="middle">종료</text>
+<text x="924" y="505" font-size="19" font-weight="500" fill="#fff" text-anchor="middle">기존 참여자의 결과 조회</text>
+</svg>

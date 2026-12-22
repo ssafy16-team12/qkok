@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="808" viewBox="0 0 1120 808" role="img" aria-labelledby="title desc" font-family="Pretendard, Noto Sans CJK KR, Malgun Gothic, sans-serif">
+<title id="title">답변 시작과 질문자별 알림</title>
+<desc id="desc">답변 상태와 개인별 알림을 함께 기록한 뒤, 발송 워커가 별도로 기기 알림을 전송한다.</desc>
+<defs><marker id="tip" refX="10" refY="6" markerWidth="12" markerHeight="12" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0 L11 6 L0 12 Z" fill="#496960"/></marker></defs>
+<rect x="1" y="1" width="1118" height="806" rx="22" fill="#f7faf9" stroke="#d4e4df" stroke-width="1.6"/>
+<rect x="30" y="24" width="58" height="36" rx="10" fill="#09664f" stroke="none" stroke-width="1.6"/>
+<text x="59" y="50" font-size="21" font-weight="700" fill="white" text-anchor="middle">08</text>
+<text x="105" y="51" font-size="26" font-weight="750" fill="#102f2c" text-anchor="start">답변 시작과 질문자별 알림</text>
+<text x="1088" y="49" font-size="18" font-weight="600" fill="#425e61" text-anchor="end">시퀀스 다이어그램</text>
+<path d="M154 138 L154 776" fill="none" stroke="#b1c9c2" stroke-width="2.2" stroke-linejoin="round" stroke-dasharray="7 5"/>
+<rect x="33" y="77" width="242" height="60" rx="14" fill="#e1f5eb" stroke="#88cbb0" stroke-width="1.6"/>
+<text x="154" y="115" font-size="22" font-weight="700" fill="#09664f" text-anchor="middle">호스트</text>
+<path d="M425 138 L425 776" fill="none" stroke="#b1c9c2" stroke-width="2.2" stroke-linejoin="round" stroke-dasharray="7 5"/>
+<rect x="304" y="77" width="242" height="60" rx="14" fill="#e7f0fe" stroke="#9ebee6" stroke-width="1.6"/>
+<text x="425" y="115" font-size="22" font-weight="700" fill="#2c5488" text-anchor="middle">API 서버</text>
+<path d="M695 138 L695 776" fill="none" stroke="#b1c9c2" stroke-width="2.2" stroke-linejoin="round" stroke-dasharray="7 5"/>
+<rect x="574" y="77" width="242" height="60" rx="14" fill="#f2edfb" stroke="#b9abdc" stroke-width="1.6"/>
+<text x="695" y="115" font-size="22" font-weight="700" fill="#5e4290" text-anchor="middle">PostgreSQL</text>
+<path d="M966 138 L966 776" fill="none" stroke="#b1c9c2" stroke-width="2.2" stroke-linejoin="round" stroke-dasharray="7 5"/>
+<rect x="845" y="77" width="242" height="60" rx="14" fill="#faf0da" stroke="#dfc283" stroke-width="1.6"/>
+<text x="966" y="115" font-size="22" font-weight="700" fill="#805011" text-anchor="middle">Push 워커</text>
+<path d="M154 192 L425 192" fill="none" stroke="#496960" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#tip)"/>
+<rect x="186" y="158" width="206" height="30" rx="3" fill="#f7faf9" stroke="none" stroke-width="1.6"/>
+<text x="289" y="181" font-size="20" font-weight="550" fill="#102f2c" text-anchor="middle">대표 질문 답변 시작</text>
+<path d="M425 255 L695 255" fill="none" stroke="#496960" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#tip)"/>
+<rect x="422" y="221" width="277" height="30" rx="3" fill="#f7faf9" stroke="none" stroke-width="1.6"/>
+<text x="560" y="244" font-size="20" font-weight="550" fill="#102f2c" text-anchor="middle">호스트·행사·묶음 상태 검사</text>
+<rect x="51" y="279" width="1018" height="51" rx="8" fill="#e6f3ee" stroke="none" stroke-width="1.6"/>
+<text x="560" y="312" font-size="20" font-weight="600" fill="#09664f" text-anchor="middle">한 트랜잭션에서 이전 답변 완료, 새 답변 시작, 질문자별 알림 기록을 함께 확정한다.</text>
+<path d="M695 381 L425 381" fill="none" stroke="#496960" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#tip)" stroke-dasharray="7 5"/>
+<rect x="508" y="347" width="104" height="30" rx="3" fill="#f7faf9" stroke="none" stroke-width="1.6"/>
+<text x="560" y="370" font-size="20" font-weight="550" fill="#102f2c" text-anchor="middle">저장 완료</text>
+<path d="M425 444 L154 444" fill="none" stroke="#496960" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#tip)" stroke-dasharray="7 5"/>
+<rect x="176" y="410" width="226" height="30" rx="3" fill="#f7faf9" stroke="none" stroke-width="1.6"/>
+<text x="289" y="433" font-size="20" font-weight="550" fill="#102f2c" text-anchor="middle">시작 시각과 상태 반환</text>
+<path d="M966 507 L695 507" fill="none" stroke="#496960" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#tip)"/>
+<rect x="743" y="473" width="175" height="30" rx="3" fill="#f7faf9" stroke="none" stroke-width="1.6"/>
+<text x="830" y="496" font-size="20" font-weight="550" fill="#102f2c" text-anchor="middle">발송할 알림 선점</text>
+<path d="M695 570 L966 570" fill="none" stroke="#496960" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#tip)"/>
+<rect x="733" y="536" width="195" height="30" rx="3" fill="#f7faf9" stroke="none" stroke-width="1.6"/>
+<text x="830" y="559" font-size="20" font-weight="550" fill="#102f2c" text-anchor="middle">수신자와 구독 정보</text>
+<rect x="51" y="594" width="1018" height="51" rx="8" fill="#e6f3ee" stroke="none" stroke-width="1.6"/>
+<text x="560" y="627" font-size="20" font-weight="600" fill="#09664f" text-anchor="middle">구독 기기에는 브라우저 푸시를 보낸다. 로그인한 사용자는 앱의 알림 목록에서도 확인한다.</text>
+<path d="M154 696 L425 696" fill="none" stroke="#496960" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#tip)"/>
+<rect x="135" y="662" width="308" height="30" rx="3" fill="#f7faf9" stroke="none" stroke-width="1.6"/>
+<text x="289" y="685" font-size="20" font-weight="550" fill="#102f2c" text-anchor="middle">수동 완료 또는 다음 답변 시작</text>
+<path d="M425 759 L695 759" fill="none" stroke="#496960" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#tip)"/>
+<rect x="457" y="725" width="206" height="30" rx="3" fill="#f7faf9" stroke="none" stroke-width="1.6"/>
+<text x="560" y="748" font-size="20" font-weight="550" fill="#102f2c" text-anchor="middle">답변 완료 시각 저장</text>
+</svg>
