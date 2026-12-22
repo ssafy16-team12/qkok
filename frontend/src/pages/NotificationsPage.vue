@@ -1,11 +1,15 @@
 <script setup>
 import { onMounted, ref } from 'vue'
+import { useRoute } from 'vue-router'
 
 import { api } from '../api/http.js'
 import PageHeader from '../components/PageHeader.vue'
 import PushBanner from '../components/PushBanner.vue'
+import { notificationsBack } from '../participant/backLinks.js'
 
 // 알림 목록(C11, NOTI-03): 본인 알림을 최신순으로, 다음 쪽은 nextBefore로.
+// 뒤로가기는 종 아이콘을 누른 화면(from)으로 돌아간다.
+const route = useRoute()
 const items = ref([])
 const nextBefore = ref(null)
 const loaded = ref(false)
@@ -69,7 +73,7 @@ function timeText(value) {
 
 <template>
   <div>
-    <PageHeader title="알림" back="/" />
+    <PageHeader title="알림" :back="notificationsBack(route.query.from)" />
     <PushBanner />
     <main class="notices">
       <p v-if="error" class="qk-error notices__error" role="alert">
