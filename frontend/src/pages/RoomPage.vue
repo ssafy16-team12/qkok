@@ -1,11 +1,25 @@
 <script setup>
-import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
+import {
+  computed,
+  onActivated,
+  onDeactivated,
+  onMounted,
+  onUnmounted,
+  reactive,
+  ref,
+  watch,
+} from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import { createChatConnection } from '../chat/connection.js'
 import BellLink from '../components/BellLink.vue'
+import BottomNav from '../components/BottomNav.vue'
 import ChatPanel from '../components/ChatPanel.vue'
+import KokArt from '../components/KokArt.vue'
+import KokScene from '../components/KokScene.vue'
 import PageHeader from '../components/PageHeader.vue'
+import WinCelebration from '../components/WinCelebration.vue'
+import { roomBack } from '../participant/backLinks.js'
 import {
   accepted,
   chatBatch,
@@ -25,8 +39,8 @@ import {
   decidesWinners,
   refreshesGiveaways,
 } from '../participant/giveaways.js'
-import { roomBack } from '../participant/backLinks.js'
 import { loadFailure } from '../participant/roomLoad.js'
+import { useNotificationsStore } from '../stores/notifications.js'
 import { useRoomStore } from '../stores/room.js'
 import { useSessionStore } from '../stores/session.js'
 import { useWinsStore } from '../stores/wins.js'
@@ -38,6 +52,7 @@ const route = useRoute()
 const router = useRouter()
 const session = useSessionStore()
 const rooms = useRoomStore()
+const notifications = useNotificationsStore()
 const winsStore = useWinsStore()
 const id = Number(route.params.eventId)
 const POLL_MS = 5000
@@ -69,7 +84,31 @@ let pollTimer = null
 let cooldownTimer = null
 let joinRetryTimer = null
 let joinFailures = 0
-let knownWins = new Set()
+const active = ref(true)
+const celebrations = ref([])
+const knownWins = new Set()
+let initialized = false
+onActivated(() => {
+  active.value = true
+})
+onDeactivated(() => {
+  active.value = false
+})
+
+// 답변 시작은 채팅 이벤트가 아니다. 알림에서 확인된 이 행사의 최근 소식만 안내한다.
+const answerNotice = ref(false)
+const enteredAt = Date.now()
+watch(
+  () => notifications.items,
+  (items) => {
+    answerNotice.value = items.some(
+      (item) =>
+        item.type === 'ANSWER_STARTED' &&
+        item.eventId === id &&
+        Date.parse(item.createdAt) >= enteredAt,
+    )
+  },
+)
 
 const banner = computed(() => bannerGiveaways(giveaways.value))
 
@@ -101,24 +140,24 @@ async function loadEvent() {
   }
 }
 
-async function myWins() {
-  try {
-    return await winsStore.loadForEvent(id)
-  } catch {
-    return []
-  }
-}
-
+// 첫 성공 응답은 기준 목록이다. 조회 실패나 뒤늦은 응답으로 이미 본 당첨을 지우지 않는다.
 async function checkWins() {
-  const wins = await myWins()
-  if (disposed) {
+  let wins
+  try {
+    wins = await winsStore.loadForEvent(id)
+  } catch {
     return
   }
-  const fresh = wins.find((win) => !knownWins.has(win.winnerId))
-  knownWins = new Set(wins.map((win) => win.winnerId))
-  if (fresh) {
-    winNotice.value = fresh
+  if (disposed) return
+  for (const win of wins) {
+    if (knownWins.has(win.winnerId)) continue
+    knownWins.add(win.winnerId)
+    if (initialized) {
+      winNotice.value = win
+      celebrations.value.push(win)
+    }
   }
+  initialized = true
 }
 
 function startChat() {
@@ -280,7 +319,7 @@ onMounted(async () => {
   if (disposed || !event.value) {
     return
   }
-  knownWins = new Set((await myWins()).map((win) => win.winnerId))
+  await checkWins()
   if (disposed) {
     return
   }
@@ -300,6 +339,8 @@ onUnmounted(() => {
 })
 
 function bannerText(giveaway) {
+  if (event.value.myRole === 'HOST')
+    return '호스트의 채팅은 경품 응모에서 제외돼요.'
   if (giveaway.status === 'SCHEDULED') {
     return '곧 시작해요. 시작되면 채팅으로 응모할 수 있어요.'
   }
@@ -308,13 +349,19 @@ function bannerText(giveaway) {
     : '응모 받는 중이에요. 채팅을 보내면 응모돼요.'
 }
 </script>
-
 <template>
-  <div class="room">
+  <div
+    class="room qk-screen"
+    :class="{
+      'room--live': event?.status === 'LIVE',
+      'qk-stage': event && event.status !== 'LIVE',
+      'qk-stage--night': event?.status === 'SCHEDULED',
+    }"
+  >
     <PageHeader :back="roomBack(event, id)">
       <template #title>
         <div class="room__title">
-          <span v-if="event?.status === 'LIVE'" class="room__live">LIVE</span>
+          <span v-if="event?.status === 'LIVE'" class="qk-live">LIVE</span>
           <span v-else-if="event?.status === 'SCHEDULED'" class="room__state"
             >준비 중</span
           >
@@ -333,21 +380,21 @@ function bannerText(giveaway) {
     </p>
 
     <template v-else-if="event">
-      <nav class="room__nav">
-        <RouterLink :to="`/events/${id}/board`">경품 현황</RouterLink>
-        <RouterLink :to="`/events/${id}/questions`">내 질문</RouterLink>
-      </nav>
-
-      <RouterLink v-if="winNotice" to="/me/wins" class="room__win">
+      <RouterLink
+        v-if="winNotice && event.status === 'LIVE'"
+        to="/me/wins"
+        class="room__win"
+      >
         <strong>축하해요! {{ winNotice.prizeName }}에 당첨됐어요</strong>
-        <span>눌러서 쿠폰을 확인하세요</span>
+        <span>당첨함에서 확인하세요</span>
       </RouterLink>
 
       <section
         v-if="event.status === 'LIVE' && banner.length"
         class="room__giveaways"
       >
-        <div class="room__giveaway qk-card">
+        <div class="room__giveaway">
+          <KokArt :prize="banner[0].prizeName" motion="float" :size="66" />
           <div class="room__giveaway-top">
             <span class="qk-chip">
               {{ banner[0].type === 'FIRST_COME' ? '선착순' : '랜덤' }}
@@ -363,6 +410,14 @@ function bannerText(giveaway) {
             >
           </div>
           <p>{{ bannerText(banner[0]) }}</p>
+          <progress
+            v-if="
+              banner[0].type === 'FIRST_COME' && banner[0].effectiveCapacity
+            "
+            :value="banner[0].winnerCount"
+            :max="banner[0].effectiveCapacity"
+            aria-label="최근 조회한 당첨 인원"
+          />
         </div>
         <p v-for="other in banner.slice(1)" :key="other.id" class="room__other">
           {{ other.type === 'FIRST_COME' ? '선착순' : '랜덤' }}
@@ -387,208 +442,229 @@ function bannerText(giveaway) {
             다시 연결
           </button>
         </p>
+        <RouterLink
+          v-if="answerNotice"
+          class="answer-notice"
+          :to="{ name: 'my-questions', params: { eventId: id } }"
+        >
+          <KokArt name="host" :size="38" />내 질문에 답변을 시작했어요
+          <span>내 질문 보기</span></RouterLink
+        >
         <ChatPanel
+          :quick="event.myRole !== 'HOST' && banner[0]?.status === 'OPEN'"
           :items="items"
           :disabled="!connected || !joined"
           :cooldown="cooldown"
           @send="send"
-          @resend="resend"
-        />
+          @resend="resend" />
+
+        <BottomNav group="room"
+      /></template>
+      <main v-else-if="event.status === 'SCHEDULED'">
+        <h1 class="qk-stage__title">곧 시작해요</h1>
+        <p>호스트가 행사를 시작하면<br />바로 채팅에 참여할 수 있어요.</p>
+        <KokScene scene="wait" class="waiting" />
+        <nav>
+          <RouterLink :to="{ name: 'my-questions', params: { eventId: id } }"
+            >내 질문</RouterLink
+          >
+          <RouterLink :to="{ name: 'board', params: { eventId: id } }"
+            >경품 현황</RouterLink
+          >
+        </nav>
+      </main>
+      <template v-else>
+        <main>
+          <p>행사가 끝났어요</p>
+          <h1 class="qk-stage__title">함께해서<br />즐거웠어요</h1>
+          <KokScene scene="end" class="ended" />
+        </main>
+        <section class="qk-sheet">
+          <RouterLink
+            :to="{ name: 'board', params: { eventId: id } }"
+            class="qk-row"
+            ><KokArt />경품 결과</RouterLink
+          >
+          <RouterLink to="/me/wins" class="qk-row"
+            ><KokArt name="ticket" />내 당첨</RouterLink
+          >
+          <RouterLink
+            :to="{ name: 'my-questions', params: { eventId: id } }"
+            class="qk-row"
+            ><KokArt name="kok" />내 질문</RouterLink
+          >
+          <RouterLink to="/" class="qk-btn qk-btn--ink qk-btn--block"
+            >홈으로</RouterLink
+          >
+        </section>
       </template>
-
-      <main v-else-if="event.status === 'SCHEDULED'" class="room__center">
-        <h2>곧 행사가 시작돼요</h2>
-        <p class="qk-muted">
-          호스트가 시작하면 채팅을 보낼 수 있어요.<br />이 화면에서 기다려
-          주세요.
-        </p>
-      </main>
-
-      <main v-else class="room__center">
-        <h2>행사가 끝났어요</h2>
-        <p class="qk-muted">
-          참여해 주셔서 고마워요.<br />결과와 내 기록은 계속 볼 수 있어요.
-        </p>
-        <RouterLink :to="`/events/${id}/board`" class="qk-card room__end-link"
-          >경품 결과</RouterLink
-        >
-        <RouterLink to="/me/wins" class="qk-card room__end-link"
-          >내 당첨</RouterLink
-        >
-        <RouterLink
-          :to="`/events/${id}/questions`"
-          class="qk-card room__end-link"
-          >내 질문</RouterLink
-        >
-      </main>
+      <WinCelebration
+        v-if="active && celebrations.length"
+        :key="celebrations[0].winnerId"
+        :win="celebrations[0]"
+        @dismiss="celebrations.shift()"
+      />
     </template>
   </div>
 </template>
-
 <style scoped>
-.room {
-  height: 100dvh;
+.answer-notice {
   display: flex;
-  flex-direction: column;
+  gap: 6px;
+  align-items: center;
+  background: var(--qk-mint);
+  color: var(--qk-forest);
+  font-size: 14px;
+  font-weight: 700;
+  padding: 4px 12px;
+  margin: 4px 12px;
+  border-radius: 15px;
 }
-
+.answer-notice span {
+  font-size: 13px;
+  margin-left: auto;
+  text-decoration: underline;
+}
+.room--live {
+  height: 100dvh;
+  flex: none;
+  background: var(--qk-surface);
+  overflow: auto;
+}
 .room__title {
   display: flex;
   align-items: center;
-  gap: 6px;
-  min-width: 0;
-}
-
-.room__live {
-  padding: 2px 6px;
-  border-radius: 4px;
-  background: var(--qk-accent);
-  color: var(--qk-on-accent);
-  font-size: 11px;
-  font-weight: 700;
-}
-
-.room__state {
-  padding: 1px 6px;
-  border: 1px solid var(--qk-line-strong);
-  border-radius: 4px;
-  color: var(--qk-text-sub);
-  font-size: 11px;
-  font-weight: 700;
-}
-
-.room__name {
-  overflow: hidden;
-  font-size: 16px;
-  font-weight: 600;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.room__nav {
-  display: flex;
   gap: 8px;
-  padding: 10px 16px 0;
-}
-
-.room__nav a {
-  height: 34px;
-  padding: 0 14px;
-  display: flex;
-  align-items: center;
-  border-radius: 24px;
-  background: var(--qk-surface);
-  color: var(--qk-text-sub);
-  font-size: 14px;
-}
-
-.room__win {
-  margin: 10px 16px 0;
-  padding: 14px 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  border-radius: var(--qk-radius);
-  background: var(--qk-accent);
-  color: var(--qk-on-accent);
-}
-
-.room__win span {
-  font-size: 13px;
-  font-weight: 500;
-}
-
-.room__giveaways {
-  flex-shrink: 0;
-  padding: 10px 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  border-bottom: 1px solid var(--qk-surface);
-}
-
-.room__giveaway {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  border: 1px solid var(--qk-accent-tint);
-}
-
-.room__giveaway-top,
-.room__giveaway-name {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.room__giveaway-state {
-  color: var(--qk-accent-text);
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.room__giveaway-name strong {
+  font-weight: 750;
   font-size: 18px;
 }
-
-.room__giveaway p {
-  margin: 0;
-  color: var(--qk-text-sub);
-  font-size: 14px;
-  line-height: 1.4;
+.room__state {
+  font-size: 13px;
+  flex: none;
 }
-
-.room__other {
-  margin: 0;
-  padding: 10px 14px;
-  border-radius: var(--qk-radius);
-  background: var(--qk-surface-low);
-  font-size: 14px;
+.room__name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
-
-.room__message {
-  margin: 12px 16px;
+.room__giveaways {
+  margin: 0 12px 6px;
+  max-height: 33dvh;
+  overflow: auto;
+  flex: none;
+  border-radius: 22px;
+}
+.room__giveaway {
+  padding: 14px 16px;
+  background: var(--qk-forest);
+  color: white;
+  border-radius: 22px;
+  display: flow-root;
+}
+.room__giveaway .kok {
+  float: right;
+}
+.room__giveaway-top {
   display: flex;
-  flex-wrap: wrap;
+  gap: 8px;
   align-items: center;
-  gap: 10px;
-  font-size: 14px;
+  font-size: 13px;
+  color: var(--qk-green);
+  font-weight: 650;
 }
-
+.qk-chip {
+  background: var(--qk-green);
+  color: var(--qk-ink);
+  padding: 3px 8px;
+  font-size: 13px;
+}
+.room__giveaway-name {
+  margin: 6px 0;
+  font-size: 21px;
+  letter-spacing: -0.04em;
+}
+.room__giveaway-name span {
+  color: var(--qk-yellow);
+  font-weight: 750;
+  margin-left: 6px;
+}
+.room__giveaway p,
+.room__other {
+  font-size: 14px;
+  line-height: 1.45;
+}
+progress {
+  display: block;
+  border: 0;
+  appearance: none;
+  height: 6px;
+  border-radius: 6px;
+  width: 100%;
+  margin-top: 10px;
+  overflow: hidden;
+  accent-color: var(--qk-yellow);
+}
+progress::-webkit-progress-bar {
+  background: #ffffff38;
+}
+progress::-webkit-progress-value {
+  background: var(--qk-yellow);
+}
+.room__other {
+  padding: 6px 12px;
+}
+.room__win,
+.room__message {
+  margin: 4px 14px;
+  padding: 12px;
+  border-radius: 16px;
+  background: var(--qk-surface);
+}
+.room__win {
+  background: var(--qk-yellow);
+  color: var(--qk-ink);
+  font-size: 15px;
+}
+.room__win span {
+  display: block;
+  font-size: 13px;
+}
+.room__retry,
 .room__link {
-  color: var(--qk-accent-text);
-  font-weight: 600;
+  min-height: 38px;
+  margin-left: 6px;
 }
-
-.room__retry {
-  height: 36px;
-  font-size: 14px;
+.room__link {
+  text-decoration: underline;
 }
-
-.room__center {
-  flex-grow: 1;
+main {
   display: flex;
   flex-direction: column;
-  align-items: stretch;
-  justify-content: center;
-  gap: 12px;
-  padding: 24px 16px;
-  text-align: center;
+  flex: 1;
+  padding-top: 32px;
 }
-
-.room__center h2 {
-  margin: 0;
-  font-size: 22px;
-}
-
-.room__center p {
-  margin: 0 0 12px;
+main p {
+  padding: 12px 24px;
   line-height: 1.5;
+  font-size: 18px;
 }
-
-.room__end-link {
-  text-align: left;
-  font-size: 15px;
-  font-weight: 600;
+.waiting,
+.ended {
+  margin-top: auto;
+  aspect-ratio: 390/365;
+}
+.ended {
+  aspect-ratio: 390/234;
+}
+nav {
+  display: flex;
+  justify-content: space-evenly;
+  margin-bottom: 24px;
+}
+nav a {
+  padding: 12px;
+}
+.qk-sheet {
+  color: var(--qk-text);
 }
 </style>

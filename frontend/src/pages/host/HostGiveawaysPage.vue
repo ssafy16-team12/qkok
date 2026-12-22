@@ -1,6 +1,8 @@
 <script setup>
 import { computed, ref } from 'vue'
 
+import BottomNav from '../../components/BottomNav.vue'
+import KokArt from '../../components/KokArt.vue'
 import HostHeader from '../../components/host/HostHeader.vue'
 import { errorMessage, useHostEvent } from '../../host/event.js'
 import { useLiveRefresh } from '../../host/live.js'
@@ -67,7 +69,6 @@ async function act(view) {
   }
 }
 </script>
-
 <template>
   <div class="host-page">
     <HostHeader
@@ -78,7 +79,7 @@ async function act(view) {
         <RouterLink
           v-if="live"
           :to="{ name: 'host-giveaway-new', params: { eventId } }"
-          class="qk-btn giveaways__add"
+          class="qk-btn qk-btn--ink giveaways__add"
         >
           + 경품 추가
         </RouterLink>
@@ -92,14 +93,14 @@ async function act(view) {
         행사가 진행 중일 때만 경품을 만들고 시작할 수 있어요
       </p>
       <p v-if="loaded && views.length === 0" class="qk-muted giveaways__empty">
-        아직 경품이 없어요. 경품을 추가해 보세요.
+        <KokArt :size="138" /><br />아직 경품이 없어요. 경품을 추가해 보세요.
       </p>
 
       <article
-        v-for="view in views"
+        v-for="(view, index) in views"
         :key="view.id"
         class="qk-card giveaways__card"
-        :class="{ 'giveaways__card--active': view.active }"
+        :class="{ featured: index === 0 }"
       >
         <div class="giveaways__meta">
           <span class="host-tag" :class="{ 'host-tag--muted': !view.active }">{{
@@ -114,6 +115,13 @@ async function act(view) {
         </div>
         <strong class="giveaways__name">{{ view.prizeName }}</strong>
 
+        <div v-if="index === 0" class="prizes">
+          <KokArt
+            :name="view.action?.kind === 'start' ? 'sleep' : 'kok'"
+            size="38%"
+          />
+          <KokArt :prize="view.prizeName" size="48%" motion="float" />
+        </div>
         <template v-if="view.progress !== null">
           <div
             class="giveaways__bar"
@@ -169,12 +177,13 @@ async function act(view) {
         선착순은 한 번에 하나만 진행할 수 있어요
       </p>
     </main>
+    <BottomNav group="host" />
   </div>
 </template>
 
 <style scoped>
 .giveaways__add {
-  height: 36px;
+  min-height: 40px;
   padding: 0 12px;
   font-size: 14px;
 }
@@ -193,8 +202,39 @@ async function act(view) {
   border: 1px solid transparent;
 }
 
-.giveaways__card--active {
-  border-color: var(--qk-accent-text, var(--qk-accent));
+.featured {
+  background: var(--qk-forest);
+  color: white;
+  --qk-text: white;
+  --qk-text-sub: white;
+  --qk-text-muted: #d3e9d7;
+  --qk-accent-text: var(--qk-green);
+  --qk-danger: #ffd3c0;
+  --qk-line-strong: #bbdac7;
+}
+.featured .giveaways__name {
+  font-size: 30px;
+  letter-spacing: -0.04em;
+}
+.featured .giveaways__detail,
+.featured .giveaways__row {
+  font-size: 16px;
+  font-weight: 650;
+}
+.featured .qk-btn:not(:disabled),
+.featured .giveaways__bar div {
+  background: var(--qk-yellow);
+  color: var(--qk-ink);
+}
+.featured .host-btn-outline {
+  background: transparent;
+  border-color: #ffffff80;
+  color: white;
+}
+.prizes {
+  display: flex;
+  justify-content: space-around;
+  align-items: flex-end;
 }
 
 .giveaways__meta {
@@ -287,7 +327,8 @@ async function act(view) {
 
 .giveaways__btn {
   flex: 1 1 0;
-  height: 44px;
+  min-height: 48px;
+  padding: 0 8px;
   font-size: 15px;
 }
 

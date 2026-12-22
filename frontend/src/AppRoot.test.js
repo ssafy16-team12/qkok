@@ -13,10 +13,24 @@ import { useSessionStore } from './stores/session.js'
 vi.mock('./chat/connection.js', () => ({ createChatConnection: vi.fn() }))
 
 let app, root, router, session, receive, disconnect
+let wins, sendChat, role, showDialog
 const room = '/events/7'
 const notices = { name: 'notifications', query: { from: room } }
 
 beforeEach(() => {
+  // jsdom은 dialog.showModal을 제공하지 않는다.
+  showDialog = vi.fn()
+  Object.defineProperty(HTMLDialogElement.prototype, 'close', {
+    value: vi.fn(),
+    configurable: true,
+  })
+  Object.defineProperty(HTMLDialogElement.prototype, 'showModal', {
+    value: showDialog,
+    configurable: true,
+  })
+  wins = []
+  role = 'PARTICIPANT'
+  sendChat = vi.fn()
   vi.stubGlobal(
     'ResizeObserver',
     class {
@@ -28,8 +42,9 @@ beforeEach(() => {
   )
   vi.spyOn(api, 'get').mockImplementation(async (path) => {
     if (path === '/api/me/notifications') return { items: [] }
-    if (path.startsWith('/api/me/wins')) return []
-    return { status: 'LIVE', title: '시연', activeGiveaways: [] }
+    if (path.startsWith('/api/me/wins')) return wins
+    if (path === '/api/me/events') return []
+    return { myRole: role, status: 'LIVE', title: '시연', activeGiveaways: [] }
   })
   disconnect = vi.fn()
   createChatConnection
@@ -40,6 +55,7 @@ beforeEach(() => {
         onStateChange('connected')
         onPersonal({ type: 'ROOM_JOINED', roomId, fromSeq: 4 })
       },
+      sendChat,
       connect: vi.fn(),
       disconnect,
     }))
@@ -54,6 +70,8 @@ beforeEach(() => {
 
 afterEach(() => {
   app.unmount()
+  delete HTMLDialogElement.prototype.showModal
+  delete HTMLDialogElement.prototype.close
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
 })
@@ -139,4 +157,120 @@ test('알림에서 세션이 만료되면 이전 계정의 방을 보관하지 �
   await enter()
   expect(createChatConnection).toHaveBeenCalledTimes(2)
   expect(root.querySelector('.chat__item')).toBeNull()
+})
+
+const firstWin = {
+  winnerId: 9,
+  winRank: 1,
+  prizeName: '커피',
+  eventTitle: '시연',
+  status: 'ASSIGNED',
+}
+const draw = { type: 'GIVEAWAY_DRAWN', status: 'DRAWN', giveawayId: 1 }
+
+test('첫 조회, 일시적인 조회 실패와 중복 추첨은 당첨 연출을 반복하지 않는다', async () => {
+  wins = [firstWin]
+  await enter()
+  expect(showDialog).not.toHaveBeenCalled()
+  api.get.mockRejectedValueOnce(new Error('조회 실패'))
+  receive(draw)
+  await nextTick()
+  receive(draw)
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  expect(showDialog).not.toHaveBeenCalled()
+  wins = [firstWin, { ...firstWin, winnerId: 10, prizeName: '치킨' }]
+  receive(draw)
+  receive(draw)
+  await vi.waitFor(() => expect(showDialog).toHaveBeenCalledOnce())
+  const dialog = root.querySelector('dialog')
+  expect(dialog.textContent).toContain('치킨')
+  expect(dialog.querySelector('a').getAttribute('href')).toBe(
+    '/me/wins?winnerId=10',
+  )
+  dialog.dispatchEvent(new Event('close'))
+  await nextTick()
+  expect(root.querySelector('dialog')).toBeNull()
+})
+
+test('알림에서 돌아오면 보관한 채팅방에 신규 당첨만 표시한다', async () => {
+  await enter()
+  await router.push(notices)
+  wins = [{ ...firstWin, status: 'COUPON_PENDING' }]
+  receive(draw)
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  expect(showDialog).not.toHaveBeenCalled()
+  await enter()
+  await vi.waitFor(() => expect(showDialog).toHaveBeenCalledOnce())
+  expect(root.querySelector('dialog a').textContent).toBe('당첨함 보기')
+})
+
+test('빠른 응모는 작성 중인 채팅을 지우지 않고 열린 경품에 일반 채팅 한 건을 보낸다', async () => {
+  await enter()
+  const input = root.querySelector('#chat-input')
+  input.value = '작성 중'
+  input.dispatchEvent(new Event('input'))
+  expect(root.querySelector('.chat__form button[type="button"]')).toBeNull()
+  receive({
+    type: 'GIVEAWAY_ANNOUNCED',
+    giveawayId: 1,
+    giveawayType: 'RANDOM',
+    status: 'OPEN',
+    capacity: 2,
+    prizeName: '커피',
+  })
+  await nextTick()
+  root.querySelector('.chat__form button[type="button"]').click()
+  expect(sendChat).toHaveBeenCalledWith(7, '저요!', expect.any(String))
+  expect(input.value).toBe('작성 중')
+})
+
+test('호스트에게는 빠른 응모를 표시하지 않는다', async () => {
+  role = 'HOST'
+  await enter()
+  receive({
+    type: 'GIVEAWAY_ANNOUNCED',
+    giveawayId: 1,
+    giveawayType: 'RANDOM',
+    status: 'OPEN',
+    capacity: 2,
+    prizeName: '커피',
+  })
+  await nextTick()
+  expect(root.textContent).toContain('호스트의 채팅')
+  expect(root.querySelector('.chat__form button[type="button"]')).toBeNull()
+})
+
+test('당첨함은 본인에게 배정된 쿠폰만 열고 주소에 임의로 넣은 번호는 무시한다', async () => {
+  wins = [firstWin, { ...firstWin, winnerId: 10, status: 'COUPON_PENDING' }]
+  for (const id of [11, 10, 9]) {
+    await router.push('/me/wins?winnerId=' + id)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+  }
+  expect(
+    api.get.mock.calls.filter(([path]) => path.endsWith('/coupon')),
+  ).toEqual([['/api/me/wins/9/coupon']])
+})
+
+test('알림에서 돌아올 때 현재 행사에서 새로 시작한 답변만 내 질문으로 연결한다', async () => {
+  await enter()
+  for (const eventId of [8, 7]) {
+    api.get.mockResolvedValueOnce({
+      items: [
+        {
+          id: 1,
+          type: 'ANSWER_STARTED',
+          eventId,
+          createdAt: new Date().toISOString(),
+        },
+      ],
+    })
+    await router.push(notices)
+    await vi.waitFor(() =>
+      expect(root.querySelector('.notices__body')).toBeTruthy(),
+    )
+    await enter()
+    expect(root.querySelector('.answer-notice')?.getAttribute('href')).toBe(
+      eventId === 7 ? '/events/7/questions' : undefined,
+    )
+  }
 })

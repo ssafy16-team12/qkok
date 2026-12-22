@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 
+import KokScene from '../../components/KokScene.vue'
 import HostHeader from '../../components/host/HostHeader.vue'
 import { errorMessage } from '../../host/event.js'
 import { useHostEventStore } from '../../stores/hostEvent.js'
@@ -34,15 +35,14 @@ async function create() {
   }
 }
 </script>
-
 <template>
-  <div class="host-page">
-    <HostHeader :back="{ name: 'home' }" :bordered="false" />
-    <form class="create" @submit.prevent="create">
-      <div class="create__intro">
-        <h1>어떤 행사를<br />열까요?</h1>
-        <span class="qk-muted">시청자에게 보여 줄 행사 이름이에요</span>
-      </div>
+  <div class="qk-screen">
+    <div class="qk-stage qk-stage--green">
+      <HostHeader :back="{ name: 'home' }" :bordered="false" />
+      <h1 class="qk-stage__title">어떤 행사를<br />열까요?</h1>
+      <KokScene scene="create" />
+    </div>
+    <form class="qk-sheet" @submit.prevent="create">
       <div class="host-field">
         <label for="event-title">행사 제목</label>
         <input
@@ -66,7 +66,7 @@ async function create() {
       <p v-if="error" class="qk-error" role="alert">{{ error }}</p>
       <div class="host-spacer" />
       <button
-        class="qk-btn qk-btn--block"
+        class="qk-btn qk-btn--ink qk-btn--block"
         type="submit"
         :disabled="!valid || submitting"
       >
@@ -75,31 +75,18 @@ async function create() {
     </form>
   </div>
 </template>
-
 <style scoped>
-.create {
-  flex-grow: 1;
+.qk-stage {
   display: flex;
+  flex: 1;
   flex-direction: column;
-  gap: 28px;
-  padding: 12px 20px 24px;
 }
-
-.create__intro {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+.scene {
+  aspect-ratio: 390/264;
+  margin-top: auto;
 }
-
-.create__intro h1 {
-  margin: 0;
-  font-size: 27px;
-  font-weight: 700;
-  letter-spacing: -0.5px;
-  line-height: 1.35;
-}
-
-.create__intro span {
-  font-size: 15px;
+form {
+  display: grid;
+  gap: 14px;
 }
 </style>
