@@ -27,11 +27,13 @@
 
 ### 💬 실시간 채팅
 
-참여 코드로 입장하면 같은 방에서 대화할 수 있습니다. 홈의 **참여한 행사**에서 최근 행사와 경품 현황을 다시 확인하세요.
+참여 코드로 행사에 입장하면 호스트와 참여자가 같은 채팅방에서 대화할 수 있습니다.
 
 <p align="center">
   <img src="docs/images/readme/chat.gif" width="620" alt="왼쪽 호스트가 보낸 환영 인사와 오른쪽 참여자들의 채팅이 두 화면에 함께 표시됩니다.">
 </p>
+
+> **[채팅 순서 유지](backend/src/main/java/com/team12/platform/chat/ws/ChatBroadcaster.java)** · 채팅 서버는 방마다 접수 순번을 매겨 Redis Streams에 기록합니다. 같은 방의 참여자에게는 여러 메시지를 순서대로 묶어 WebSocket으로 보냅니다.
 
 ### 🧩 AI 질문 묶기
 
@@ -41,6 +43,8 @@ AI가 소스 코드 공개를 물은 **4명의 질문을 하나로 묶고**, 개
   <img src="docs/images/readme/grouping.gif" width="620" alt="오른쪽 채팅에서 소스 코드 공개 질문이 이어지자 왼쪽 대표 질문의 질문자 수가 1명에서 4명으로 늘어납니다.">
 </p>
 
+> **[질문 비교](docs/design/qa-127-semantic-review.md)** · 채팅에서 질문을 골라 임베딩으로 문장의 의미가 얼마나 비슷한지 계산합니다. 판단이 애매한 후보는 GPT-4o mini가 한 번의 답변으로 해결할 수 있는지 다시 확인합니다.
+
 ### 🔔 답변 알림
 
 호스트가 **답변 시작**을 누르면 참여자는 알림을 받고 **내 질문**에서 답변 상태를 확인합니다.
@@ -48,6 +52,8 @@ AI가 소스 코드 공개를 물은 **4명의 질문을 하나로 묶고**, 개
 <p align="center">
   <img src="docs/images/readme/answers.gif" width="620" alt="호스트가 답변을 시작하고 완료하면 참여자의 내 질문에서도 같은 상태가 표시됩니다.">
 </p>
+
+> **[질문자별 알림](docs/design/qa-99-answers.md)** · 답변을 시작하면 서버가 해당 묶음에 질문을 남긴 계정마다 알림을 한 건씩 저장합니다. 발송 워커가 각 계정의 구독 기기에 Web Push를 보냅니다.
 
 ### 🎁 선착순 경품
 
@@ -57,6 +63,8 @@ AI가 소스 코드 공개를 물은 **4명의 질문을 하나로 묶고**, 개
   <img src="docs/images/readme/first-come.gif" width="620" alt="아이스 아메리카노 선착순 이벤트에서 참여자가 저요!를 보내고 당첨 안내를 받습니다.">
 </p>
 
+> **[당첨과 쿠폰 지급](backend/src/main/java/com/team12/platform/giveaway/selection/FirstComeJudge.java)** · 경품 시작 이후의 채팅을 접수 순번대로 확인해 계정당 한 번만 집계합니다. 당첨 기록과 쿠폰 배정을 한 트랜잭션에 저장해 둘 중 하나만 처리되는 일을 막습니다.
+
 ### 🎲 랜덤 추첨
 
 응모 기간에 채팅을 여러 번 보내도 추첨 기회는 한 번입니다. 결과는 **경품 현황**에서 바로 확인할 수 있습니다.
@@ -64,6 +72,8 @@ AI가 소스 코드 공개를 물은 **4명의 질문을 하나로 묶고**, 개
 <p align="center">
   <img src="docs/images/readme/draw.gif" width="620" alt="호스트가 응모를 마감하고 추첨하면 참여자의 경품 현황에 당첨자가 표시됩니다.">
 </p>
+
+> **[응모자 확정과 추첨](backend/src/main/java/com/team12/platform/giveaway/selection/RandomDrawService.java)** · 마감 순번까지 채팅이 모두 저장되면 호스트와 중복 계정을 제외해 응모자 명단을 확정합니다. 서버는 `SecureRandom`으로 명단을 섞어 당첨자를 뽑습니다.
 
 <details>
 <summary>📱 화면별 이미지와 시연 정보</summary>
@@ -80,10 +90,10 @@ GIF는 실제 시연 영상에서 장면을 발췌해 재생 속도와 호스트
 
 ## 🌐 서비스 아키텍처
 
-[![Vercel 정적 웹 파일과 AWS EC2의 Nginx, API, Chat, PostgreSQL, Redis, 워커, 비공개 S3 및 외부 서비스 연결](docs/images/readme/aws.png)](docs/images/readme/aws.svg)
+[![QKok 시스템 아키텍처 — Vercel에서 웹앱을 받은 브라우저가 AWS EC2의 Nginx에 연결하고, API·채팅 서버와 워커가 Redis, PostgreSQL, S3 및 외부 서비스를 이용합니다.](docs/images/readme/aws.png)](docs/images/readme/aws.png)
 
 <p align="center">
-  <a href="docs/images/readme/aws.svg">🔎 원본 확대</a> ·
+  <a href="docs/images/readme/aws.png">🔎 원본 확대</a> ·
   <a href="docs/images/readme/architecture.png">🔀 데이터 흐름</a> ·
   <a href="docs/design/auth-01-google-login.md">🔐 로그인</a> ·
   <a href="docs/design/qa-127-semantic-review.md">🧠 AI 워커</a>
