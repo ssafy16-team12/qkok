@@ -58,6 +58,21 @@ export S3_ACCESS_KEY='MINIO_ROOT_USER 값' S3_SECRET_KEY='MINIO_ROOT_PASSWORD �
 
 보관 기한이 지난 쿠폰 이미지 정리(OPS-08)를 확인하려면 Worker 터미널에도 같은 값을 설정합니다. 정리 작업은 `persister` 역할에서 저장소가 켜졌을 때만 실행되며, 주기는 `COUPON_RETENTION_INTERVAL`(기본 `PT1H`)로 바꿀 수 있습니다. 버킷 생성은 API에서 하므로 Worker에는 `S3_CREATE_BUCKET`을 넣지 않아도 됩니다.
 
+### AI 답변 초안 저장소 MySQL (선택)
+
+호스트 AI 답변 초안(F1310)을 켤 때만 필요합니다. 초안 기록은 MySQL에 MyBatis로 저장하고, 다른 데이터는 그대로 PostgreSQL을 씁니다. MySQL은 Compose의 `ai` 프로필이라 기본 `docker compose up`에서는 뜨지 않습니다. `.env`에 `MYSQL_PASSWORD`를 넣은 뒤 서비스 이름을 지정해 띄웁니다. 3306 포트를 이미 쓰고 있으면 `MYSQL_HOST_PORT`를 바꿉니다.
+
+```bash
+docker compose up -d --wait mysql
+```
+
+API 터미널에 아래 값을 추가합니다. 마이그레이션은 PostgreSQL과 같이 `FLYWAY_ENABLED=true`인 API에서만 실행되고, 위치는 `db/mysql`입니다. `local` 프로필은 외부 AI 대신 고정 초안을 돌려줍니다. 실제 초안은 `GMS_ENABLED=true`와 `GMS_KEY`가 필요하고, 둘 다 없으면 요청이 503 `AI_UNAVAILABLE`로 거절됩니다.
+
+```bash
+export ANSWER_DRAFT_ENABLED=true MYSQL_PASSWORD='.env의 MYSQL_PASSWORD 값'
+export MYSQL_URL="jdbc:mysql://localhost:${MYSQL_HOST_PORT:-3306}/qkok_ai?connectTimeout=3000&socketTimeout=5000"
+```
+
 ## 역할별 실행과 검사
 
 | 백엔드 역할 | `SPRING_PROFILES_ACTIVE` | 추가 환경 변수 |

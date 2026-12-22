@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.util.ArrayList;
 import java.util.List;
 
+import javax.sql.DataSource;
+
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -12,7 +14,10 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.embedding.EmbeddingModel;
 import org.springframework.boot.builder.SpringApplicationBuilder;
+import org.springframework.boot.jdbc.health.DataSourceHealthIndicator;
 import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 
 import com.team12.platform.chat.lua.ChatAcceptanceService;
 import com.team12.platform.chat.ws.TestJwt;
@@ -33,6 +38,7 @@ import com.team12.platform.persist.ChatBatchPersister;
 import com.team12.platform.persist.ChatPersistProgress;
 import com.team12.platform.persist.ChatPersistWorker;
 import com.team12.platform.question.classifier.QuestionClassificationBatchService;
+import com.team12.platform.question.draft.AnswerDraftService;
 import com.team12.platform.question.repository.QuestionGroupRepository;
 import com.team12.platform.question.repository.UnassignedQuestionRepository;
 import com.team12.platform.question.service.QuestionGroupService;
@@ -98,6 +104,47 @@ class RuntimeProfileTest {
 			assertThat(app.getBeansOfType(ChatRecoveryService.class)).isEmpty();
 			assertThat(app.getBeansOfType(GiveawayRecoveryService.class)).isEmpty();
 			assertNoLocalAiModels(app);
+		}
+	}
+
+	@ParameterizedTest
+	@CsvSource({"api", "chat"})
+	void answerDraftRegistersOnlyInApiAndKeepsPostgresAsDefault(String role) {
+		var arguments = new ArrayList<>(List.of(webRoleArguments(false)));
+		arguments.add("--qkok.answer-draft.enabled=true");
+		try (var app = new SpringApplicationBuilder(PlatformApplication.class)
+			.profiles(role, "local")
+			.run(arguments.toArray(String[]::new))) {
+			boolean api = "api".equals(role);
+			assertThat(app.getBeansOfType(AnswerDraftService.class)).hasSize(api ? 1 : 0);
+			assertThat(app.containsBean("answerDraftDataSource")).isEqualTo(api);
+			assertThat(app.containsBean("answerDraftSqlSessionFactory")).isEqualTo(api);
+			assertThat(app.containsBean("answerDraftMapper")).isEqualTo(api);
+			// FLYWAY_ENABLED=false면 MySQL 마이그레이션도 하지 않는다.
+			assertThat(app.containsBean("answerDraftFlyway")).isFalse();
+			// MySQL 빈이 생겨도 기존 PostgreSQL DataSource, 트랜잭션 관리자, JdbcClient는 그대로 자동 구성된다.
+			var postgres = app.getBean("dataSource", DataSource.class);
+			assertThat(app.getBean(DataSource.class)).isSameAs(postgres);
+			assertThat(app.getBean(DataSourceTransactionManager.class).getDataSource()).isSameAs(postgres);
+			assertThat(app.getBeansOfType(JdbcClient.class)).hasSize(1);
+			// MySQL 장애가 API 상태 점검을 DOWN으로 만들지 않게 PostgreSQL만 검사한다.
+			if (api) {
+				assertThat(app.getBeansOfType(DataSourceHealthIndicator.class)).containsOnlyKeys("dbHealthIndicator");
+			}
+			assertNoLocalAiModels(app);
+		}
+	}
+
+	@Test
+	void workerIgnoresAnswerDraftSetting() {
+		try (var app = new SpringApplicationBuilder(PlatformApplication.class)
+			.profiles("persister", "classifier", "push", "local")
+			.run("--spring.main.web-application-type=none", "--FLYWAY_ENABLED=true",
+				"--qkok.answer-draft.enabled=true")) {
+			assertThat(app.getBeansOfType(AnswerDraftService.class)).isEmpty();
+			assertThat(app.containsBean("answerDraftDataSource")).isFalse();
+			assertThat(app.containsBean("answerDraftFlyway")).isFalse();
+			assertThat(app.getBeansOfType(ChatModel.class)).containsOnlyKeys("localChatModel");
 		}
 	}
 

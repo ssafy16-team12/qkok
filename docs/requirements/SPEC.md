@@ -222,6 +222,7 @@
 | 화면 상태 동기화 | 질문 군집 갱신, 행사·경품 이벤트 및 당첨 결과 상태의 중계 방식 | [미정] Redis Pub/Sub 사용 여부 별도 검토(7.3) |
 | 로그인 인증 | 동일 출처 쿠키의 JWT 서명·만료·Redis 폐기 여부를 REST와 WebSocket에서 확인한다. 재발급과 Rotation은 추후 구현 | [확정] JWT |
 | DB | PostgreSQL + pgvector | [확정] ADR-009 |
+| 보조 DB | MySQL 8.4 + MyBatis. 호스트 AI 답변 초안 기록(교육 과정 F1310)만 저장하고 핵심 데이터와 트랜잭션으로 묶지 않는다. 교육 과정의 MySQL, MyBatis 사용 요구를 이 범위에서 충족한다. `qkok.answer-draft.enabled`로 켜고 api 역할에만 등록한다 | [확정] 2026-12-22 |
 | AI | 외부 LLM·임베딩 API, Spring AI `ChatModel`·`EmbeddingModel`. 벡터 검색은 `JdbcTemplate` 직접 SQL | [확정] ADR-011 |
 | 평가 | Python 노트북 (운영과 같은 전처리·SQL) | [확정] |
 | 객체 저장소 | S3 (로컬 MinIO) | [확정] |
@@ -858,6 +859,7 @@ CREATE INDEX idx_notifications_event ON notifications (event_id);
 | **[추후 구현 QA-20]** POST /api/questions/{id}/verify | 호스트 | `{isQuestion: true\|false}` | `UNVERIFIED → PENDING_EMBED / REJECTED`. 판별 실패 대응 원문 보존, 적용 범위 [범위 확인] |
 | POST /api/question-groups/{id}/answer-start | 호스트 | 본문 없음 | LIVE 행사에서 다른 묶음의 답변을 시작하면 이전 답변을 자동 완료하고 새 묶음의 시작 알림을 기록한다. 답변 중이면 최초 시작 시각을 반환한다. 완료된 묶음은 409다. |
 | POST /api/question-groups/{id}/answer-end | 호스트 | 본문 없음 | 해당 묶음을 수동 완료한다. 자동 또는 수동으로 이미 완료했다면 행사 종료 후에도 최초 완료 결과를 반환한다. |
+| POST /api/question-groups/{id}/answer-drafts | 호스트 | `{instruction?}`(0~300자) | LIVE 행사의 대기 또는 답변 중 묶음에서 대표 질문과 호스트 지시문으로 AI 답변 초안을 만든다(교육 과정 F1310). 질문, 행사 제목, 지시문은 마스킹 후 GMS로 보내고, 마스킹한 지시문과 초안을 MySQL에 남긴다. 응답 `{draftId, draft, saved, createdAt}`. 기록 저장에 실패하면 `saved=false`, `draftId=null`로 초안만 돌려준다. 오류: 400 `VALIDATION_FAILED`, 403, 404, 409 `INVALID_STATE`, 503 `AI_BUSY`/`AI_UNAVAILABLE`, 504 `AI_TIMEOUT` |
 
 두 요청의 성공 응답은 `200 {groupId, status, startedAt, endedAt}`이다. 진행 중에는 `ANSWERING`과 종료 시각 `null`, 완료 시에는 `ANSWERED`와 실제 종료 시각을 반환한다. JWT·CSRF를 검증한다. 타인에게 403, 없는 묶음에 404, 허용되지 않는 전이에 409를 반환한다. 완료 알림은 없고 텍스트 답변은 추후 QA-19에서 지원한다.
 

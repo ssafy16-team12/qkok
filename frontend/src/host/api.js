@@ -30,6 +30,9 @@ export const hostApi = {
     api.post(`/api/question-groups/${groupId}/answer-start`),
   endAnswer: (groupId) =>
     api.post(`/api/question-groups/${groupId}/answer-end`),
+  // F1310: 호스트 지시문으로 AI 답변 초안을 만든다. saved=false면 초안만 오고 기록 저장은 실패한 것이다.
+  createAnswerDraft: (groupId, instruction) =>
+    api.post(`/api/question-groups/${groupId}/answer-drafts`, { instruction }),
 }
 
 /**
