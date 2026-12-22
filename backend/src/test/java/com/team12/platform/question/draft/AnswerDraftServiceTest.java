@@ -81,6 +81,19 @@ class AnswerDraftServiceTest {
 	}
 
 	@Test
+	void masksFullWidthPersonalDataAfterNormalizing() {
+		when(contexts.find(GROUP)).thenReturn(Optional.of(new AnswerDraftContext(GROUP, 11, HOST, "데모데이",
+			"LIVE", "OPEN", "자료는 guest＠example.com 으로")));
+
+		service.draft(GROUP, HOST, "０１０-１２３４-５６７８로 연락");
+
+		verify(writer).write("데모데이", "자료는 [이메일] 으로", "[전화번호]로 연락", TIMEOUT);
+		var row = ArgumentCaptor.forClass(AnswerDraftRow.class);
+		verify(mapper).insert(row.capture());
+		assertThat(row.getValue().getInstruction()).isEqualTo("[전화번호]로 연락");
+	}
+
+	@Test
 	void returnsDraftEvenWhenSavingFails() {
 		givenContext("LIVE", "ANSWERING");
 		doThrow(new DataAccessResourceFailureException("MySQL down")).when(mapper).insert(any());

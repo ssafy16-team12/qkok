@@ -1,5 +1,6 @@
 package com.team12.platform.question.draft;
 
+import java.text.Normalizer;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -84,11 +85,11 @@ public class AnswerDraftService {
 			throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "AI_BUSY", "AI 요청이 많습니다. 잠시 후 다시 시도해 주세요.");
 		}
 		// AI에 보내는 값과 MySQL에 남기는 지시문 모두 마스킹한 값만 쓴다.
-		String maskedRequest = masker.mask(request);
+		String maskedRequest = mask(request);
 		long start = System.nanoTime();
 		String draft;
 		try {
-			draft = writer.write(masker.mask(context.title()), masker.mask(context.representativeText()),
+			draft = writer.write(mask(context.title()), mask(context.representativeText()),
 				maskedRequest, timeout);
 		} catch (AnswerDraftWriter.Failure failure) {
 			throw failure.timedOut()
@@ -103,6 +104,11 @@ public class AnswerDraftService {
 			latencyMs,
 			LocalDateTime.ofInstant(createdAt, ZoneOffset.UTC));
 		return new AnswerDraft(save(row), draft, createdAt);
+	}
+
+	/** 전각 숫자와 기호(０１０, ＠)도 가려지도록 분류기와 같이 NFKC로 정규화한 뒤 마스킹한다. */
+	private String mask(String text) {
+		return masker.mask(Normalizer.normalize(text, Normalizer.Form.NFKC));
 	}
 
 	@Nullable
