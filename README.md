@@ -198,5 +198,5 @@ GIF는 6분 46초 분량의 녹화본에서 두 화면을 함께 발췌하고 �
 
 | <a href="https://github.com/ChoiSeungeon"><img src="https://avatars.githubusercontent.com/u/149062712?v=4&amp;s=200" width="96" alt="ChoiSeungeon"></a> | <a href="https://github.com/chooh1010"><img src="https://avatars.githubusercontent.com/u/118969326?v=4&amp;s=200" width="96" alt="chooh1010"></a> | <a href="https://github.com/chominju02"><img src="https://avatars.githubusercontent.com/u/120126604?v=4&amp;s=200" width="96" alt="chominju02"></a> |
 | :---: | :---: | :---: |
-| **최승언 · 팀장**<br><sub>[ChoiSeungeon](https://github.com/ChoiSeungeon)</sub> | **조용현 · 팀원**<br><sub>[chooh1010](https://github.com/chooh1010)</sub> | **조민주 · 팀원**<br><sub>[chominju02](https://github.com/chominju02)</sub> |
-| 인증 · 행사<br>질문 분류<br>답변 관리 | 실시간 채팅<br>Web Push<br>참여자 화면 | 채팅 저장<br>추첨 · 쿠폰<br>호스트 화면 |
+| **최승언** <sub>팀장</sub><br><sub>[ChoiSeungeon](https://github.com/ChoiSeungeon)</sub> | **조용현** <sub>팀원</sub><br><sub>[chooh1010](https://github.com/chooh1010)</sub> | **조민주** <sub>팀원</sub><br><sub>[chominju02](https://github.com/chominju02)</sub> |
+| 인증 · 행사<br>질문 분류<br>답변 관리 | 실시간&nbsp;채팅<br>Web Push<br>참여자 UI | 채팅 저장<br>추첨 · 쿠폰<br>호스트 UI |
