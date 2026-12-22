@@ -1,8 +1,9 @@
+import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { createMemoryHistory } from 'vue-router'
 
-import { expireSession, session } from './auth/session.js'
 import { createAppRouter } from './router.js'
+import { useSessionStore } from './stores/session.js'
 
 function meReplies(status, body) {
   fetch.mockReturnValue(
@@ -10,9 +11,11 @@ function meReplies(status, body) {
   )
 }
 
+let session
+
 beforeEach(() => {
-  session.user = null
-  session.checked = false
+  setActivePinia(createPinia())
+  session = useSessionStore()
   vi.stubGlobal('fetch', vi.fn())
   vi.stubGlobal('sessionStorage', {
     getItem: () => null,
@@ -83,7 +86,7 @@ test('채팅 연결이 로그인 만료로 끊겨 세션을 지우면 로그인 
   const router = createAppRouter(createMemoryHistory())
   await router.push('/events/7')
 
-  expireSession()
+  session.expire()
   await router.replace({ name: 'login', query: { next: '/events/7' } })
 
   expect(router.currentRoute.value.name).toBe('login')

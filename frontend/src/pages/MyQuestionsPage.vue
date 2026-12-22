@@ -1,15 +1,16 @@
 <script setup>
-import { onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 
-import { api } from '../api/http.js'
 import PageHeader from '../components/PageHeader.vue'
 import { startPolling } from '../participant/polling.js'
+import { useMyQuestionsStore } from '../stores/myQuestions.js'
 
 // 내 질문(C7, QA-11): 내가 쓴 질문과 묶음의 답변 상태.
 const route = useRoute()
 const id = Number(route.params.eventId)
-const questions = ref(null)
+const myQuestions = useMyQuestionsStore()
+const questions = computed(() => myQuestions.byEvent[id] ?? null)
 const error = ref('')
 
 const STATUS = {
@@ -26,9 +27,8 @@ let stopPolling = () => {}
 
 async function load() {
   try {
-    const loaded = await api.get(`/api/me/questions?eventId=${id}`)
+    await myQuestions.load(id)
     if (!disposed) {
-      questions.value = loaded
       error.value = ''
     }
   } catch (failure) {

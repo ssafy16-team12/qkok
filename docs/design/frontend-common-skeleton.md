@@ -12,7 +12,8 @@
 | --- | --- | --- | --- |
 | 화면 이동 | 주소별 화면, 로그인 필요 화면 막기 | `vue-router` 4. 참여자는 최상위, 호스트는 `/host` 아래 | 직접 구현: 뒤로 가기와 새로고침 복원을 다시 만들어야 한다 |
 | 서버 호출 | 쿠키 인증, CSRF 헤더, 공통 오류 형식 `{code, message}` | `fetch` 래퍼 `src/api/http.js`. 변경 요청에 `X-XSRF-TOKEN`, 403이면 토큰을 새로 받아 한 번 재시도, 401이면 로그인 화면 | axios: 기능 차이가 없고 의존성만 는다 |
-| 로그인 상태 | `/api/me` 복원, 로그인 뒤 원래 화면 복귀, 로그아웃 503 재시도 | `src/auth/session.js`(Vue `reactive`). 서버가 로그인 뒤 항상 `/`로 보내므로 돌아갈 주소를 `sessionStorage`에 저장 | Pinia: 공유 상태가 로그인 하나뿐이라 필요 없다 |
+| 로그인 상태 | `/api/me` 복원, 로그인 뒤 원래 화면 복귀, 로그아웃 503 재시도 | `src/stores/session.js`(Pinia). 돌아갈 주소 저장 등 도움 함수는 `src/auth/session.js`. 서버가 로그인 뒤 항상 `/`로 보내므로 돌아갈 주소를 `sessionStorage`에 저장 | Vue `reactive` 모듈: 처음에는 이 방식이었으나 공유 데이터가 늘어 [ADR 0008](../adr/0008-pinia-state.md)로 Pinia에 옮겼다 |
+| 도메인 데이터 | 여러 화면이 같이 쓰는 행사·경품·질문·당첨·알림 | `src/stores/`의 Pinia store. store는 데이터와 API 호출, 컴포넌트는 입력·진행 표시·오류 문구와 연결·타이머 수명을 맡는다. 채팅 타임라인은 연결 수명에 묶여 행사방 화면에 둔다([ADR 0008](../adr/0008-pinia-state.md)) | 화면마다 API 호출: 호스트 탭마다 같은 행사를 다시 읽고 바꾼 결과가 탭 사이에 바로 반영되지 않는다 |
 | 채팅 연결 | STOMP CONNECT에 CSRF, 하트비트 10초, 4401이면 재연결 중단, ERROR면 재시도 안 함 | `@stomp/stompjs` 7. `src/chat/connection.js`가 연결 하나에 방 구독 여러 개와 개인 응답 채널 하나를 관리 | 직접 STOMP 프레임 처리: 하트비트와 재연결을 다시 만들어야 한다 |
 | 화면 모양 | 색, 글꼴, 버튼, 카드 | `src/styles/theme.css`의 CSS 변수(`--qk-*`)와 `qk-btn`, `qk-card`, `qk-chip` | UI 라이브러리: 시안과 맞추는 비용이 더 크다 |
 
@@ -22,7 +23,7 @@
 
 - 색 값은 `src/styles/theme.css`의 토큰에만 있다. `:root`가 다크, `:root[data-theme='light']`와 기기 설정이 라이트일 때의 `@media` 블록이 라이트다. 두 라이트 블록은 같은 값이어야 하며 테스트가 확인한다.
 - 화면은 고정 색(`#...`) 대신 토큰을 쓴다. 강조색을 글자나 얇은 선으로 쓸 때는 `--qk-accent-text`(라이트에서 진한 초록), 버튼 바탕은 `--qk-accent`를 쓴다. 보조 버튼은 `--qk-secondary-bg`·`--qk-on-secondary`, 비활성은 `--qk-disabled-*`, 위험 동작의 테두리는 `--qk-danger-line`이다.
-- `src/theme/theme.js`가 `<html data-theme>`과 `theme-color`를 바꾸고, `ThemeToggle.vue`가 시스템·라이트·다크를 고른다. 지금은 홈에 있고 참여자 화면에서 마이페이지(C12) 등으로 옮긴다.
+- `src/stores/theme.js`(Pinia)가 선택을 들고 `src/theme/theme.js`의 규칙으로 `<html data-theme>`과 `theme-color`를 바꾸고, `ThemeToggle.vue`가 시스템·라이트·다크를 고른다. 지금은 홈에 있고 참여자 화면에서 마이페이지(C12) 등으로 옮긴다.
 - `index.html`의 인라인 스크립트가 첫 화면 전에 같은 규칙을 적용해 깜빡임을 막는다.
 
 ## 로컬 실행

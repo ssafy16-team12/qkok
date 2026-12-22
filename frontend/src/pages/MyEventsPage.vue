@@ -1,17 +1,19 @@
 <script setup>
+import { storeToRefs } from 'pinia'
 import { onMounted, ref } from 'vue'
 
-import { api } from '../api/http.js'
 import PageHeader from '../components/PageHeader.vue'
-import { eventEntry } from '../participant/myEvents.js'
+import { useMyEventsStore } from '../stores/myEvents.js'
 
 // 참여한 행사(ROOM-05 재방문): 입장한 행사를 최근 입장 순으로 보이고, 행사방과 경품 현황으로 보낸다.
-const events = ref(null)
+const myEvents = useMyEventsStore()
+const { events } = storeToRefs(myEvents)
 const error = ref('')
 
+// 전에 읽은 목록이 있으면 먼저 보이고 새로 읽어 바꾼다.
 onMounted(async () => {
   try {
-    events.value = (await api.get('/api/me/events')).map(eventEntry)
+    await myEvents.load()
   } catch (failure) {
     error.value = failure.message
   }

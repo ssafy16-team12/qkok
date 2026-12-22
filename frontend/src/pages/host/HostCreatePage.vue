@@ -3,14 +3,14 @@ import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 
 import HostHeader from '../../components/host/HostHeader.vue'
-import { hostApi } from '../../host/api.js'
 import { errorMessage } from '../../host/event.js'
-import { rememberJoinCode } from '../../host/joinCodes.js'
+import { useHostEventStore } from '../../stores/hostEvent.js'
 
 // C15 행사 개설(ROOM-01)
 const MAX_TITLE = 200
 
 const router = useRouter()
+const hostEvents = useHostEventStore()
 const title = ref('')
 const error = ref('')
 const submitting = ref(false)
@@ -25,8 +25,7 @@ async function create() {
   submitting.value = true
   error.value = ''
   try {
-    const created = await hostApi.createEvent(title.value.trim())
-    rememberJoinCode(created.id, created.joinCode)
+    const created = await hostEvents.create(title.value.trim())
     router.replace({ name: 'host-event', params: { eventId: created.id } })
   } catch (failure) {
     error.value = errorMessage(failure)

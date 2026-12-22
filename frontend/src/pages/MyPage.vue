@@ -5,22 +5,20 @@ import { useRouter } from 'vue-router'
 import {
   NICKNAME_MAX,
   NICKNAME_MIN,
-  logout,
-  session,
   unconfirmedWithdrawalRoute,
-  updateNickname,
   validNickname,
-  withdraw,
 } from '../auth/session.js'
 import PageHeader from '../components/PageHeader.vue'
 import PushBanner from '../components/PushBanner.vue'
 import ThemeToggle from '../components/ThemeToggle.vue'
+import { useSessionStore } from '../stores/session.js'
 
 // 마이페이지(C12): 내 정보와 닉네임 수정(AUTH-09), 기기 알림 켜기(NOTI-01), 화면 테마,
 // 로그아웃(AUTH-03), 회원 탈퇴.
 const PROVIDERS = { google: 'Google' }
 
 const router = useRouter()
+const session = useSessionStore()
 const error = ref('')
 const busy = ref(false)
 const editing = ref(false)
@@ -60,14 +58,14 @@ function saveNickname() {
     return
   }
   return run(async () => {
-    await updateNickname(draft.value)
+    await session.updateNickname(draft.value)
     editing.value = false
   })
 }
 
 function onLogout() {
   return run(async () => {
-    await logout()
+    await session.logout()
     router.replace({ name: 'login' })
   })
 }
@@ -76,7 +74,7 @@ async function onWithdraw() {
   busy.value = true
   error.value = ''
   try {
-    await withdraw()
+    await session.withdraw()
     router.replace({ name: 'login' })
   } catch (failure) {
     const unconfirmed = unconfirmedWithdrawalRoute(failure)

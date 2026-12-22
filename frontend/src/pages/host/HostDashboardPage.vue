@@ -3,11 +3,12 @@ import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 
 import HostHeader from '../../components/host/HostHeader.vue'
-import { hostApi } from '../../host/api.js'
 import { errorMessage, useHostEvent } from '../../host/event.js'
-import { recallJoinCode } from '../../host/joinCodes.js'
 import { useLiveRefresh } from '../../host/live.js'
 import { availableCouponTotal, giveawaySummary } from '../../host/model.js'
+import { useHostEventStore } from '../../stores/hostEvent.js'
+import { useHostGiveawaysStore } from '../../stores/hostGiveaways.js'
+import { useHostQuestionsStore } from '../../stores/hostQuestions.js'
 
 // C16 대시보드 시작 전, C17 대시보드 진행 중(ROOM-03·04)
 const props = defineProps({ eventId: { type: String, required: true } })
@@ -20,9 +21,12 @@ const {
   live,
   ended,
 } = useHostEvent(props.eventId)
-const joinCode = recallJoinCode(props.eventId)
-const giveaways = ref([])
-const questionGroups = ref([])
+const hostEvents = useHostEventStore()
+const hostGiveaways = useHostGiveawaysStore()
+const hostQuestions = useHostQuestionsStore()
+const joinCode = hostEvents.joinCode(props.eventId)
+const giveaways = computed(() => hostGiveaways.list(props.eventId))
+const questionGroups = computed(() => hostQuestions.activeOf(props.eventId))
 const error = ref('')
 const busy = ref(false)
 const copied = ref(false)
@@ -51,12 +55,10 @@ async function load() {
     return
   }
   try {
-    const [cards, groups] = await Promise.all([
-      hostApi.findGiveaways(props.eventId),
-      hostApi.findQuestionGroups(props.eventId, ['OPEN', 'ANSWERING']),
+    await Promise.all([
+      hostGiveaways.load(props.eventId),
+      hostQuestions.loadActive(props.eventId),
     ])
-    giveaways.value = cards
-    questionGroups.value = groups
   } catch (failure) {
     error.value = errorMessage(failure)
   }
@@ -75,7 +77,7 @@ async function copyCode() {
 }
 
 async function start() {
-  await run(() => hostApi.startEvent(props.eventId))
+  await run(() => hostEvents.start(props.eventId))
 }
 
 async function end() {
@@ -86,7 +88,7 @@ async function end() {
   ) {
     return
   }
-  await run(() => hostApi.endEvent(props.eventId))
+  await run(() => hostEvents.end(props.eventId))
 }
 
 async function run(action) {

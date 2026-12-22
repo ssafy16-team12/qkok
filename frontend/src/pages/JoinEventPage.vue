@@ -2,15 +2,19 @@
 import { onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
-import { ApiError, api } from '../api/http.js'
-import { session, startLogin } from '../auth/session.js'
+import { ApiError } from '../api/http.js'
+import { startLogin } from '../auth/session.js'
 import PageHeader from '../components/PageHeader.vue'
 import QkokLogo from '../components/QkokLogo.vue'
 import { isCode } from '../participant/joinCode.js'
+import { useMyEventsStore } from '../stores/myEvents.js'
+import { useSessionStore } from '../stores/session.js'
 
 // 참여 코드로 행사를 확인하고 입장한다(ROOM-02, ROOM-05).
 const route = useRoute()
 const router = useRouter()
+const session = useSessionStore()
+const myEvents = useMyEventsStore()
 const code = String(route.params.code ?? '')
 const event = ref(null)
 const error = ref('')
@@ -22,7 +26,7 @@ onMounted(async () => {
     return
   }
   try {
-    event.value = await api.get(`/api/events/by-code/${code}`)
+    event.value = await myEvents.findByCode(code)
   } catch (failure) {
     error.value =
       failure instanceof ApiError && failure.status === 404
@@ -39,7 +43,7 @@ async function join() {
   joining.value = true
   error.value = ''
   try {
-    const joined = await api.post(`/api/events/${event.value.id}/join`)
+    const joined = await myEvents.join(event.value.id)
     router.replace({ name: 'room', params: { eventId: joined.id } })
   } catch (failure) {
     error.value =

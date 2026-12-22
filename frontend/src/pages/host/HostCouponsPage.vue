@@ -2,7 +2,6 @@
 import { computed, onBeforeUnmount, ref } from 'vue'
 
 import HostHeader from '../../components/host/HostHeader.vue'
-import { couponForm, hostApi } from '../../host/api.js'
 import { errorMessage, useHostEvent } from '../../host/event.js'
 import { useLiveRefresh } from '../../host/live.js'
 import {
@@ -11,6 +10,8 @@ import {
   earliestExpiry,
   localDateInput,
 } from '../../host/model.js'
+import { useCouponsStore } from '../../stores/coupons.js'
+import { useHostGiveawaysStore } from '../../stores/hostGiveaways.js'
 
 // C21 쿠폰 등록(GIFT-01·02·03)
 const props = defineProps({
@@ -21,8 +22,12 @@ const props = defineProps({
 const ACCEPT = 'image/png,image/jpeg'
 
 const { problem, load: loadEvent } = useHostEvent(props.eventId)
-const giveaway = ref(null)
-const stock = ref({ availableCount: 0, coupons: [] })
+const hostGiveaways = useHostGiveawaysStore()
+const coupons = useCouponsStore()
+const giveaway = computed(() =>
+  hostGiveaways.find(props.eventId, props.giveawayId),
+)
+const stock = computed(() => coupons.stock(props.giveawayId))
 const file = ref(null)
 const preview = ref('')
 const code = ref('')
@@ -60,13 +65,10 @@ async function load() {
     return
   }
   try {
-    const [cards, found] = await Promise.all([
-      hostApi.findGiveaways(props.eventId),
-      hostApi.findCoupons(props.giveawayId),
+    await Promise.all([
+      hostGiveaways.load(props.eventId),
+      coupons.load(props.giveawayId),
     ])
-    giveaway.value =
-      cards.find((card) => String(card.id) === props.giveawayId) ?? null
-    stock.value = found
   } catch (failure) {
     error.value = errorMessage(failure)
   }
@@ -103,9 +105,10 @@ async function register() {
   error.value = ''
   notice.value = ''
   try {
-    const result = await hostApi.registerCoupons(
+    const result = await coupons.register(
       props.giveawayId,
-      couponForm([{ file: file.value, code: code.value }], expiresOn.value),
+      [{ file: file.value, code: code.value }],
+      expiresOn.value,
     )
     if (result.duplicates.length > 0) {
       error.value = '이미 등록된 쿠폰 코드예요.'
@@ -129,7 +132,7 @@ async function remove(row) {
   error.value = ''
   notice.value = ''
   try {
-    await hostApi.deleteCoupon(row.id)
+    await coupons.remove(row.id)
     await refresh()
   } catch (failure) {
     error.value = errorMessage(failure)

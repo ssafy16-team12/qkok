@@ -1,6 +1,8 @@
 <script setup>
-import { session } from '../auth/session.js'
 import BellLink from '../components/BellLink.vue'
+import { useSessionStore } from '../stores/session.js'
+
+const session = useSessionStore()
 </script>
 
 <template>

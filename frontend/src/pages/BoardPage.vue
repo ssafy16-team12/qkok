@@ -1,15 +1,16 @@
 <script setup>
-import { onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 
-import { api } from '../api/http.js'
 import PageHeader from '../components/PageHeader.vue'
 import { startPolling } from '../participant/polling.js'
+import { useBoardStore } from '../stores/board.js'
 
 // 경품 현황판(C8, RESULT): 경품별 상태와 가린 당첨자, 지급과 수령 여부.
 const route = useRoute()
 const id = Number(route.params.eventId)
-const board = ref(null)
+const boards = useBoardStore()
+const board = computed(() => boards.boards[id] ?? null)
 const error = ref('')
 
 const STATUS = {
@@ -27,9 +28,8 @@ let stopPolling = () => {}
 
 async function load() {
   try {
-    const loaded = await api.get(`/api/events/${id}/board`)
+    await boards.load(id)
     if (!disposed) {
-      board.value = loaded
       error.value = ''
     }
   } catch (failure) {
