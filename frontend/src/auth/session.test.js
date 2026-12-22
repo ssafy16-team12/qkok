@@ -1,12 +1,16 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 
-import { clearCsrfToken } from '../api/http.js'
+import { ApiError, clearCsrfToken } from '../api/http.js'
 import {
   logout,
   safePath,
   session,
   startLogin,
   takeNextPath,
+  unconfirmedWithdrawalRoute,
+  updateNickname,
+  validNickname,
+  withdraw,
 } from './session.js'
 
 function memoryStorage() {
@@ -86,4 +90,129 @@ test('로그아웃 응답이 유실되면 같은 CSRF 값으로 다시 보낸다
 
   expect(fetch.mock.calls[2][1].headers['X-XSRF-TOKEN']).toBe('t')
   expect(session.user).toBeNull()
+})
+
+const reply = (status, body) =>
+  Promise.resolve(new Response(body ? JSON.stringify(body) : null, { status }))
+
+test('닉네임은 앞뒤 공백을 뺀 2~20자만 받고 이모지는 한 글자로 센다', () => {
+  expect(validNickname('  가  ')).toBe(false)
+  expect(validNickname('가나')).toBe(true)
+  expect(validNickname('가'.repeat(20))).toBe(true)
+  expect(validNickname('가'.repeat(21))).toBe(false)
+  expect(validNickname('😀'.repeat(20))).toBe(true)
+})
+
+test('닉네임을 수정하면 공백을 뺀 값을 보내고 로그인 상태에 반영한다', async () => {
+  session.user = { id: 1, nickname: '민지', provider: 'google' }
+  fetch
+    .mockReturnValueOnce(reply(200, { token: 't' }))
+    .mockReturnValueOnce(reply(200, { id: 1, nickname: '새 이름' }))
+
+  await updateNickname('  새 이름 ')
+
+  const [path, init] = fetch.mock.calls[1]
+  expect(path).toBe('/api/me')
+  expect(init.method).toBe('PATCH')
+  expect(JSON.parse(init.body)).toEqual({ nickname: '새 이름' })
+  expect(session.user).toEqual({
+    id: 1,
+    nickname: '새 이름',
+    provider: 'google',
+  })
+})
+
+test('탈퇴 종료 확인이 503이면 다시 보내고 성공하면 로그인 상태를 지운다', async () => {
+  session.user = { id: 1, nickname: '민지' }
+  fetch
+    .mockReturnValueOnce(reply(200, { token: 't' }))
+    .mockReturnValueOnce(
+      reply(503, { code: 'LOGOUT_UNAVAILABLE', message: 'x' }),
+    )
+    .mockReturnValueOnce(reply(204))
+
+  await withdraw()
+
+  expect(fetch.mock.calls[1][1].method).toBe('DELETE')
+  expect(fetch).toHaveBeenCalledTimes(3)
+  expect(session.user).toBeNull()
+})
+
+test('진행 중인 행사의 호스트면 탈퇴하지 않고 로그인 상태를 지킨다', async () => {
+  session.user = { id: 1, nickname: '민지' }
+  fetch
+    .mockReturnValueOnce(reply(200, { token: 't' }))
+    .mockReturnValueOnce(
+      reply(409, { code: 'ACTIVE_HOSTED_EVENT', message: '행사가 있어요' }),
+    )
+
+  await expect(withdraw()).rejects.toMatchObject({
+    code: 'ACTIVE_HOSTED_EVENT',
+  })
+  expect(fetch).toHaveBeenCalledTimes(2)
+  expect(session.user).toEqual({ id: 1, nickname: '민지' })
+})
+
+test('첫 탈퇴 요청이 401이면 탈퇴로 보지 않는다', async () => {
+  session.user = { id: 1, nickname: '민지' }
+  fetch
+    .mockReturnValueOnce(reply(200, { token: 't' }))
+    .mockReturnValueOnce(reply(401, { code: 'UNAUTHENTICATED', message: 'x' }))
+
+  await expect(withdraw()).rejects.toMatchObject({ status: 401 })
+  expect(fetch).toHaveBeenCalledTimes(2)
+})
+
+test('탈퇴가 커밋된 뒤(LOGOUT_UNAVAILABLE) 재시도가 401이면 이미 끝난 것이다', async () => {
+  session.user = { id: 1, nickname: '민지' }
+  fetch
+    .mockReturnValueOnce(reply(200, { token: 't' }))
+    .mockReturnValueOnce(
+      reply(503, { code: 'LOGOUT_UNAVAILABLE', message: 'x' }),
+    )
+    .mockReturnValueOnce(reply(401, { code: 'UNAUTHENTICATED', message: 'x' }))
+
+  await withdraw()
+
+  expect(session.user).toBeNull()
+})
+
+test('탈퇴 전 실패(인증 확인 503, 응답 유실) 뒤 재시도의 401은 완료로 보지 않는다', async () => {
+  for (const firstFailure of [
+    () => reply(503, { code: 'AUTH_UNAVAILABLE', message: 'x' }),
+    () => Promise.reject(new TypeError('Failed to fetch')),
+  ]) {
+    clearCsrfToken()
+    fetch.mockReset()
+    session.user = { id: 1, nickname: '민지' }
+    fetch
+      .mockReturnValueOnce(reply(200, { token: 't' }))
+      .mockReturnValueOnce(firstFailure())
+      .mockReturnValueOnce(
+        reply(401, { code: 'UNAUTHENTICATED', message: 'x' }),
+      )
+
+    await expect(withdraw()).rejects.toMatchObject({
+      code: 'WITHDRAWAL_UNCONFIRMED',
+    })
+    expect(fetch).toHaveBeenCalledTimes(3)
+  }
+})
+
+test('탈퇴를 확인하지 못했으면 로그인 화면에 안내를 넘기고 다시 로그인하면 마이페이지로 돌아온다', async () => {
+  session.user = { id: 1, nickname: '민지' }
+  fetch
+    .mockReturnValueOnce(reply(200, { token: 't' }))
+    .mockReturnValueOnce(reply(503, { code: 'AUTH_UNAVAILABLE', message: 'x' }))
+    .mockReturnValueOnce(reply(401, { code: 'UNAUTHENTICATED', message: 'x' }))
+
+  const failure = await withdraw().catch((error) => error)
+
+  expect(unconfirmedWithdrawalRoute(failure)).toEqual({
+    name: 'login',
+    query: { withdrawal: 'unconfirmed', next: '/me' },
+  })
+  expect(
+    unconfirmedWithdrawalRoute(new ApiError(409, 'ACTIVE_HOSTED_EVENT', 'x')),
+  ).toBeNull()
 })

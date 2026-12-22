@@ -31,6 +31,14 @@ function login() {
       <p v-if="route.query.failed" class="qk-error" role="alert">
         로그인하지 못했어요. 다시 시도해 주세요.
       </p>
+      <p
+        v-else-if="route.query.withdrawal === 'unconfirmed'"
+        class="qk-error"
+        role="alert"
+      >
+        탈퇴가 끝났는지 확인하지 못했어요. 다시 로그인해 계정이 남아 있는지
+        확인해 주세요.
+      </p>
       <p v-else-if="route.query.unavailable" class="qk-error" role="alert">
         서버에 연결하지 못했어요. 잠시 뒤 다시 시도해 주세요.
       </p>

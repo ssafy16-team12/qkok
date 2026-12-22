@@ -116,8 +116,11 @@ class GoogleLoginConfiguration {
 		csrf.setHeaderName(CsrfCookie.HEADER);
 		csrf.setCookieCustomizer(cookie -> cookie.path("/").secure(true).httpOnly(true).sameSite("Lax"));
 		var logout = ROUTES.matcher(HttpMethod.POST, "/api/logout");
+		// 탈퇴도 연결 종료 확인에 실패하면 이미 폐기된 JWT로 재시도한다. 폐기된 JWT의 탈퇴 여부는 WithdrawalService가 막는다.
+		var withdraw = ROUTES.matcher(HttpMethod.DELETE, "/api/me");
 		return http
-			.securityMatcher(new OrRequestMatcher(logout, ROUTES.matcher(HttpMethod.GET, "/api/me"),
+			.securityMatcher(new OrRequestMatcher(logout, withdraw, ROUTES.matcher(HttpMethod.GET, "/api/me"),
+				ROUTES.matcher(HttpMethod.PATCH, "/api/me"),
 				ROUTES.matcher(HttpMethod.GET, "/api/me/questions"),
 				ROUTES.matcher(HttpMethod.HEAD, "/api/me/questions"),
 				ROUTES.matcher(HttpMethod.GET, "/api/me/events"),
@@ -165,7 +168,8 @@ class GoogleLoginConfiguration {
 				// 매 요청의 JWT 복원이 새 로그인이 되어 CSRF 쿠키를 지우면 로그아웃을 재시도할 수 없다.
 				.sessionAuthenticationStrategy(new NullAuthenticatedSessionStrategy())
 				.csrfTokenRequestHandler(new HeaderOnlyCsrfTokenHandler()))
-			.addFilterBefore(new JwtCookieAuthenticationFilter(authenticator, authenticationFailure, logout),
+			.addFilterBefore(new JwtCookieAuthenticationFilter(authenticator, authenticationFailure,
+				new OrRequestMatcher(logout, withdraw)),
 				CsrfFilter.class)
 			.build();
 	}

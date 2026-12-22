@@ -91,7 +91,8 @@ class RoomEndIntegrationTest {
 		triggers.setSeparator(ScriptUtils.EOF_STATEMENT_SEPARATOR);
 		triggers.execute(source);
 		new ResourceDatabasePopulator(
-			new ClassPathResource("db/migration/V9__add_room_end_stream_id.sql")).execute(source);
+			new ClassPathResource("db/migration/V9__add_room_end_stream_id.sql"),
+			new ClassPathResource("db/migration/V17__add_user_withdrawal.sql")).execute(source);
 		// 다른 통합 테스트의 Redis 행사 키와 겹치지 않게 한다.
 		jdbc.execute("ALTER TABLE chat_rooms ALTER COLUMN id RESTART WITH "
 			+ ThreadLocalRandom.current().nextLong(100_000_000_000L, 900_000_000_000L));

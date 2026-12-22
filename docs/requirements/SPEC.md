@@ -235,7 +235,7 @@
 
 초기 핵심 스키마는 Flyway `V2__create_core_schema.sql`(COMMON-31, 12/10)이다. 12/2 팀 ERD(MySQL 문법)를 기준으로 PostgreSQL 타입(`BIGINT GENERATED ALWAYS AS IDENTITY`, `TIMESTAMPTZ`)으로 옮기고, 키·UNIQUE·CHECK 제약과 MVP에 필요한 컬럼을 보강했다. "추가"는 ERD에 없던 항목이다.
 
-현재 구조는 V2와 [후속 마이그레이션](../../backend/src/main/resources/db/migration)을 함께 본다. 6.5에 `room_cursor`(V6), 답변 알림(V7), Web Push 발송 컬럼과 구독(V12), 신규 행사 임베딩 기본값(V13) 등 적용 내역을 기록한다. 랜덤 마감 경계 `giveaways.cutoff_stream_id`(V14)와 대체 경품 계열 `lineage_id`(V15), 사용자별 참여 이력 인덱스(V16)도 적용했다. 변경 시 기존 파일을 유지하고 새 마이그레이션을 추가한다. `effective_capacity`는 두지 않는다(6.1 giveaways 참고).
+현재 구조는 V2와 [후속 마이그레이션](../../backend/src/main/resources/db/migration)을 함께 본다. 6.5에 `room_cursor`(V6), 답변 알림(V7), Web Push 발송 컬럼과 구독(V12), 신규 행사 임베딩 기본값(V13) 등 적용 내역을 기록한다. 랜덤 마감 경계 `giveaways.cutoff_stream_id`(V14)와 대체 경품 계열 `lineage_id`(V15), 사용자별 참여 이력 인덱스(V16), 회원 탈퇴 표시 `users.deleted_at`(V17)도 적용했다. 변경 시 기존 파일을 유지하고 새 마이그레이션을 추가한다. `effective_capacity`는 두지 않는다(6.1 giveaways 참고).
 
 ### 6.1 테이블
 
@@ -245,9 +245,11 @@
 | id | BIGINT PK | |
 | provider | VARCHAR(20) | `google`만 허용 (CHECK). Kakao 로그인은 진행하지 않는다(12/10) |
 | provider_subject | VARCHAR(255) | 업체가 준 사용자 ID |
-| nickname | VARCHAR(50) | |
+| nickname | VARCHAR(50) | 사용자가 수정할 때는 2~20자(AUTH-09) |
 | created_at | TIMESTAMPTZ | |
+| deleted_at | TIMESTAMPTZ | 회원 탈퇴 시각(V17). NULL이면 사용 중인 계정 |
 - UK `(provider, provider_subject)`
+- 탈퇴하면 행을 지우지 않고 익명화한다. `nickname`은 `탈퇴한 사용자`, `provider_subject`는 `withdrawn:{id}`로 바꿔 같은 Google 계정의 다음 로그인은 새 계정을 만든다(8.2 회원 탈퇴, 18장).
 
 **chat_rooms** (방, 행사)
 | 컬럼 | 타입 | 비고 |
@@ -683,6 +685,10 @@ CREATE INDEX idx_notifications_event ON notifications (event_id);
 
 - 인덱스 `idx_chat_room_participants_user (user_id, joined_at DESC, chat_room_id DESC)`: 참여한 행사 목록(`GET /api/me/events`)을 사용자별 최근 입장 순으로 읽는다. 기본 키 `(chat_room_id, user_id)`는 행사 기준이라 사용자 기준 조회에 쓰이지 않는다. 컬럼은 바꾸지 않는다.
 
+**Flyway V17 · 회원 탈퇴 표시 (AUTH-185)**
+
+- `users.deleted_at` TIMESTAMPTZ NULL: 탈퇴한 계정을 표시한다. 행사·참여·채팅·당첨·쿠폰·알림이 `users`를 FK로 참조하고 현황판 기록을 보존해야 하므로(18장) 행은 남긴다. 사용자 조회(`GET /api/me`), 닉네임 수정, 행사 생성은 `deleted_at IS NULL`인 계정만 허용한다.
+
 **후속 마이그레이션 예정**
 
 아래 항목은 후속 기능 작업에서 담당 파트가 새 마이그레이션으로 추가하고, 이 표와 6.1을 함께 갱신한다. 컬럼 정의는 12/4 SPEC 설계를 출발점으로 한다.
@@ -788,6 +794,7 @@ CREATE INDEX idx_notifications_event ON notifications (event_id);
 | 409 | `INVALID_STATE` | 지금 상태에서 할 수 없는 동작 (예: `LIVE` 아닌 행사 시작, 배정된 쿠폰 삭제) |
 | 409 | `ACTIVE_FIRST_COME_EXISTS` | 방에 진행 중 선착순이 이미 있음 |
 | 409 | `DUPLICATE_COUPON` | 같은 입력 코드가 이미 등록됨 |
+| 409 | `ACTIVE_HOSTED_EVENT` | 호스트로 있는 행사가 예정·진행 중이라 회원 탈퇴를 할 수 없음 |
 | 409 | `NO_AVAILABLE_COUPON` | 배정할 수 있는 쿠폰이 없어 선착순을 시작할 수 없음 |
 | 413 | `FILE_TOO_LARGE` | 쿠폰 이미지 장당 5MB 또는 요청 전체 101MB 초과 [가정] |
 | 415 | `UNSUPPORTED_MEDIA_TYPE` | 지원하지 않는 요청 데이터 형식 |
@@ -808,9 +815,10 @@ CREATE INDEX idx_notifications_event ON notifications (event_id);
 | 메서드 · 경로 | 권한 | 요청 | 응답 / 비고 |
 | --- | --- | --- | --- |
 | GET /oauth2/authorization/{google\|kakao} | 누구나 | — | Spring Security OAuth2. Google [MVP], Kakao [추후 구현]. 최초 계정의 공급자 기본 닉네임이 없으면 기본 닉네임을 부여 |
-| GET /api/me | 로그인 | — | `{id, nickname, provider}` [추천 조회 경로]. 로그인 상태 복원에 필요한 응답을 재사용할 수 있음(AUTH-02) |
+| GET /api/me | 로그인 | — | `{id, nickname, provider}` [추천 조회 경로]. 로그인 상태 복원에 필요한 응답을 재사용할 수 있음(AUTH-02). 탈퇴한 계정은 `401` |
 | GET /api/csrf | 로그인 | — | `{headerName, token}`을 반환하고 호스트 전용 CSRF 쿠키를 발급한다. 응답은 캐시하지 않는다. |
-| **[추후 구현 AUTH-09]** PATCH /api/me | 로그인 | `{nickname}` (2~20자) | `{id, nickname}` |
+| PATCH /api/me **[구현, AUTH-185]** | 로그인 + CSRF | `{nickname}` (2~20자) | `{id, nickname}`. 앞뒤 공백을 뺀 코드 포인트 2~20자이고 제어 문자가 없어야 한다. 범위 밖이면 `400 VALIDATION_FAILED`. 경로에 사용자 ID가 없어 JWT의 본인만 바꾼다(AUTH-09). 탈퇴한 계정은 `401` |
+| DELETE /api/me **[구현, AUTH-185]** | 로그인 + CSRF | 본문 없음 | 회원 탈퇴. 아래 회원 탈퇴 처리. `204 No Content`, 로그인·CSRF 쿠키 삭제 |
 | POST /api/logout | 로그인 + CSRF | 본문 없음 | 현재 JWT를 폐기하고 같은 JWT로 연 모든 채팅의 종료를 확인한 뒤 로그인·CSRF 쿠키를 삭제한다. `204 No Content`로 응답한다. 현재 기기의 Web Push 구독은 유지된다. 로그아웃과 연동한 구독 정리는 [추후 구현 NOTI-11]. |
 
 **로그아웃 처리 (AUTH-03·06)**
@@ -819,6 +827,13 @@ CREATE INDEX idx_notifications_event ON notifications (event_id);
 2. 폐기된 JWT로 보호 API와 새 채팅 연결을 요청하면 401이다. 폐기 여부를 확인할 수 없으면 보호 API는 `503 AUTH_UNAVAILABLE`을 반환하고 새 채팅 연결은 업그레이드 전에 HTTP 503으로 거절한다. 핸드셰이크 뒤 실제 연결 등록 시에도 폐기·만료 검사와 등록을 Redis에서 원자적으로 처리한다.
 3. API는 종료 요청 후 50ms 간격으로 연결 목록을 최대 2초간 확인한다. 목록이 비면 두 쿠키를 `Max-Age=0`으로 지우고 `Cache-Control: no-store`로 응답한다. Redis 장애나 확인 시간 초과 시 503을 반환하며 기존 폐기 기록을 되돌리지 않는다.
 4. 503이나 응답 유실 시 프런트는 보관한 CSRF 값으로 같은 요청을 다시 보낸다. JWT가 이미 폐기되면 `GET /api/csrf`도 거절된다. JWT가 만료되면 재시도를 멈추고 로그인 화면으로 이동한다.
+
+**회원 탈퇴 처리 (AUTH-185)**
+
+1. 사용자 행을 `FOR UPDATE`로 잠근 뒤 호스트로 있는 `SCHEDULED`·`LIVE` 행사가 있으면 `409 ACTIVE_HOSTED_EVENT`로 거절한다. 행사 생성은 같은 행을 `FOR SHARE`로 확인하므로 동시에 만든 행사도 빠지지 않고, 탈퇴한 계정의 행사 생성은 `401`이다.
+2. 같은 트랜잭션에서 사용자 행을 익명화하고(6.1 users) 그 사용자의 웹 푸시 구독을 지운다. 행사·참여·채팅·질문·당첨·쿠폰·알림 행은 남긴다(18장).
+3. 커밋 뒤 로그아웃 처리 1~3과 같이 현재 JWT를 폐기하고 같은 JWT로 연 채팅의 종료를 확인한다. 확인하지 못하면 `503 LOGOUT_UNAVAILABLE`이며, 이미 폐기된 JWT로 같은 요청을 다시 보내면 탈퇴한 계정에 한해 폐기와 종료 확인만 다시 한다. 폐기된 JWT로 아직 탈퇴하지 않은 계정을 탈퇴시키는 요청은 `401`이다.
+4. 다른 기기에서 받은 JWT는 토큰 단위 폐기 대상이 아니므로 원래 만료(최대 15분)까지 서명 검증을 통과한다. 이 동안에도 `GET /api/me`·닉네임 수정·행사 생성은 거절된다. 사용자 단위 폐기는 Chat과 공유하는 인증 계약을 바꾸므로 [미정]이다.
 
 **행사**
 | 메서드 · 경로 | 권한 | 요청 | 응답 / 비고 |
@@ -1761,6 +1776,7 @@ then (worker, every 10s):
 | 배정되지 않은 쿠폰 이미지 | 행사 종료 후 7일 | S3 객체 삭제 + `VOID` 처리 |
 | 배정된 쿠폰 이미지 | 만료일 + 30일 (만료일이 없으면 행사 종료 + 1년) | S3 객체 삭제 (행은 남김) |
 | 알림 | 생성 후 90일 | [추후 구현 OPS-09] 배치 삭제 |
+| 탈퇴한 사용자 (`users`) | 행은 유지(FK·현황판) | 탈퇴 즉시 닉네임·공급자 식별자 익명화, `deleted_at` 기록, 웹 푸시 구독 삭제 (8.2 회원 탈퇴 처리) |
 | 웹 푸시 구독 | 404·410 응답 시 | 발송 이후 갱신되지 않은 구독 삭제. 로그아웃·해지 시 해당 기기 구독 삭제는 [추후 구현 NOTI-02·11] |
 | 평가 데이터 | 마스킹 뒤 보관, 팀 내부만 | — |
 
