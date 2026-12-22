@@ -93,8 +93,6 @@ GIF는 실제 시연 영상에서 장면을 발췌해 재생 속도와 호스트
 [![QKok 시스템 아키텍처 — Vercel에서 웹앱을 받은 브라우저가 AWS EC2의 Nginx에 연결하고, API·채팅 서버와 워커가 Redis, PostgreSQL, S3 및 외부 서비스를 이용합니다.](docs/images/readme/aws.png)](docs/images/readme/aws.png)
 
 <p align="center">
-  <a href="docs/images/readme/aws.png">🔎 원본 확대</a> ·
-  <a href="docs/images/readme/architecture.png">🔀 데이터 흐름</a> ·
   <a href="docs/design/auth-01-google-login.md">🔐 로그인</a> ·
   <a href="docs/design/qa-127-semantic-review.md">🧠 AI 워커</a>
 </p>
