@@ -2,6 +2,7 @@ package com.team12.platform.room.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -40,6 +41,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import com.team12.platform.common.exception.ApiExceptionHandler;
 import com.team12.platform.room.api.RoomController;
 import com.team12.platform.room.service.RoomParticipationException.Reason;
+import com.team12.platform.room.service.RoomParticipationService.JoinedRoom;
 import com.team12.platform.room.service.RoomParticipationService.Role;
 import com.team12.platform.room.service.RoomParticipationService.RoomVisit;
 
@@ -265,6 +267,24 @@ class RoomParticipationDatabaseTest {
 
 		updateStatus("ENDED");
 		assertThat(participation.findJoinedRoom(room, attendee).status()).isEqualTo("ENDED");
+	}
+
+	@Test
+	void listsOnlyTheUsersJoinedRoomsNewestFirstWithTheirRoles() {
+		creation.create(host, "입장하지 않은 행사");
+		long hosted = creation.create(attendee, "내가 연 행사").id();
+		participation.join(room, attendee);
+		jdbc.update("""
+			UPDATE chat_room_participants SET joined_at = now() - interval '1 hour'
+			WHERE chat_room_id = ? AND user_id = ?
+			""", room, attendee);
+		updateStatus("ENDED");
+
+		assertThat(participation.findJoinedRooms(attendee))
+			.extracting(JoinedRoom::id, JoinedRoom::title, JoinedRoom::status, JoinedRoom::myRole)
+			.containsExactly(
+				tuple(hosted, "내가 연 행사", "SCHEDULED", Role.HOST),
+				tuple(room, "큐콕 행사", "ENDED", Role.PARTICIPANT));
 	}
 
 	private long insertUser() {

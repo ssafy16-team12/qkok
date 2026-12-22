@@ -11,6 +11,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -33,6 +34,7 @@ import com.team12.platform.room.service.RoomLookupService;
 import com.team12.platform.room.service.RoomParticipationException;
 import com.team12.platform.room.service.RoomParticipationException.Reason;
 import com.team12.platform.room.service.RoomParticipationService;
+import com.team12.platform.room.service.RoomParticipationService.JoinedRoom;
 import com.team12.platform.room.service.RoomParticipationService.Role;
 import com.team12.platform.room.service.RoomParticipationService.RoomVisit;
 
@@ -147,6 +149,29 @@ class RoomControllerTest {
 				""", JsonCompareMode.STRICT));
 
 		verify(participation).join(7L, 42L);
+	}
+
+	@Test
+	void listsTheAuthenticatedUsersJoinedRoomsWithTheirRoles() throws Exception {
+		when(participation.findJoinedRooms(42L)).thenReturn(List.of(
+			new JoinedRoom(9L, "새 행사", "LIVE", Role.HOST, OffsetDateTime.parse("2026-12-22T01:00:00Z")),
+			new JoinedRoom(7L, "지난 행사", "ENDED", Role.PARTICIPANT, OffsetDateTime.parse("2026-12-21T01:00:00Z"))));
+
+		mvc.perform(get("/api/me/events").principal(() -> "42"))
+			.andExpect(status().isOk())
+			.andExpect(content().json("""
+				[{"id":9,"title":"새 행사","status":"LIVE","myRole":"HOST","joinedAt":"2026-12-22T01:00:00Z"},
+				{"id":7,"title":"지난 행사","status":"ENDED","myRole":"PARTICIPANT","joinedAt":"2026-12-21T01:00:00Z"}]
+				""", JsonCompareMode.STRICT));
+	}
+
+	@Test
+	void rejectsAnUnauthenticatedJoinedRoomsRequest() throws Exception {
+		mvc.perform(get("/api/me/events"))
+			.andExpect(status().isUnauthorized())
+			.andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
+
+		verifyNoInteractions(participation);
 	}
 
 	@Test

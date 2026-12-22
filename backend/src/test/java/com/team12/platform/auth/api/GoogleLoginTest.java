@@ -117,6 +117,7 @@ import com.team12.platform.room.repository.RoomRepository.RoomSummary;
 import com.team12.platform.room.service.RoomEndService;
 import com.team12.platform.room.service.RoomEndService.EndedRoom;
 import com.team12.platform.room.service.RoomParticipationService;
+import com.team12.platform.room.service.RoomParticipationService.JoinedRoom;
 import com.team12.platform.room.service.RoomParticipationService.Role;
 import com.team12.platform.room.service.RoomParticipationService.RoomVisit;
 import com.team12.platform.room.service.RoomStartService;
@@ -493,6 +494,22 @@ class GoogleLoginTest {
 				.andExpect(status().is2xxSuccessful());
 		}
 		verify(coupons).delete(42, 11);
+	}
+
+	@Test
+	void servesOnlyTheVerifiedUsersJoinedRooms() throws Exception {
+		var issued = jwtIssuer.issueCookie(42);
+		var access = new Cookie(issued.getName(), issued.getValue());
+		when(participation.findJoinedRooms(42)).thenReturn(List.of(
+			new JoinedRoom(17, "행사", "ENDED", Role.PARTICIPANT, OffsetDateTime.parse("2026-12-21T01:02:03Z"))));
+
+		mvc.perform(get("/api/me/events")).andExpect(status().isUnauthorized());
+		mvc.perform(head("/api/me/events")).andExpect(status().isUnauthorized());
+		mvc.perform(get("/api/me/events").cookie(access)).andExpect(status().isOk())
+			.andExpect(jsonPath("$[0].id").value(17))
+			.andExpect(jsonPath("$[0].myRole").value("PARTICIPANT"))
+			.andExpect(jsonPath("$[0].joinedAt").value("2026-12-21T01:02:03Z"));
+		verify(participation).findJoinedRooms(42);
 	}
 
 	@Test

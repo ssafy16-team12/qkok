@@ -1,6 +1,7 @@
 package com.team12.platform.room.api;
 
 import java.security.Principal;
+import java.util.List;
 import java.util.OptionalLong;
 
 import org.springframework.context.annotation.Profile;
@@ -70,6 +71,14 @@ public class RoomController {
 		long roomId, Principal principal) {
 		return RoomParticipationResponse
 			.from(roomParticipationService.findJoinedRoom(roomId, requireUserId(principal)));
+	}
+
+	@GetMapping("/api/me/events")
+	public List<JoinedRoomResponse> findMyRooms(Principal principal) {
+		return roomParticipationService.findJoinedRooms(requireUserId(principal))
+			.stream()
+			.map(JoinedRoomResponse::from)
+			.toList();
 	}
 
 	@ExceptionHandler(RoomParticipationException.class)

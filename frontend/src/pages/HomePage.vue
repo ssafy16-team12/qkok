@@ -28,6 +28,10 @@ import BellLink from '../components/BellLink.vue'
         <span class="qk-chip">당첨</span>
         <span class="home__row-label">내 당첨 보기</span>
       </RouterLink>
+      <RouterLink :to="{ name: 'my-events' }" class="home__row qk-card">
+        <span class="qk-chip">이력</span>
+        <span class="home__row-label">참여한 행사</span>
+      </RouterLink>
     </main>
   </div>
 </template>

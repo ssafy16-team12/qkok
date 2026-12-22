@@ -1,6 +1,7 @@
 package com.team12.platform.room.repository;
 
 import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.Optional;
 
 import org.springframework.context.annotation.Profile;
@@ -132,7 +133,26 @@ public class RoomRepository {
 			.update();
 	}
 
+	/** 본인이 입장한 행사(직접 연 행사 포함)를 최근 입장 순으로 limit개까지. */
+	public List<JoinedRoomRow> findJoinedRooms(long userId, int limit) {
+		return jdbc.sql("""
+			SELECT r.id, r.title, r.status, r.host_id, p.joined_at
+			FROM chat_room_participants p
+			JOIN chat_rooms r ON r.id = p.chat_room_id
+			WHERE p.user_id = :userId
+			ORDER BY p.joined_at DESC, p.chat_room_id DESC
+			LIMIT :limit
+			""")
+			.param("userId", userId)
+			.param("limit", limit)
+			.query(JoinedRoomRow.class)
+			.list();
+	}
+
 	public record RoomDetails(long id, String title, String status, long hostId) {
+	}
+
+	public record JoinedRoomRow(long id, String title, String status, long hostId, OffsetDateTime joinedAt) {
 	}
 
 	public record RoomSummary(long id, String title, String status) {

@@ -7,6 +7,7 @@ import HomePage from './pages/HomePage.vue'
 import JoinCodePage from './pages/JoinCodePage.vue'
 import JoinEventPage from './pages/JoinEventPage.vue'
 import LoginPage from './pages/LoginPage.vue'
+import MyEventsPage from './pages/MyEventsPage.vue'
 import MyPage from './pages/MyPage.vue'
 import MyQuestionsPage from './pages/MyQuestionsPage.vue'
 import MyWinsPage from './pages/MyWinsPage.vue'
@@ -42,6 +43,12 @@ export const routes = [
   },
   { path: '/me', name: 'me', component: MyPage, meta: auth },
   { path: '/me/wins', name: 'my-wins', component: MyWinsPage, meta: auth },
+  {
+    path: '/me/events',
+    name: 'my-events',
+    component: MyEventsPage,
+    meta: auth,
+  },
   {
     path: '/notifications',
     name: 'notifications',
