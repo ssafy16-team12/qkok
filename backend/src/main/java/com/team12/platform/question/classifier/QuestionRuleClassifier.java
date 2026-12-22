@@ -20,7 +20,10 @@ public final class QuestionRuleClassifier {
 		"(?:방법|절차|조건|자격)(?:(?:을|를|도)?(?:좀)?알려주세요|(?:이|가)?궁금(?:합니다|해요))\\z");
 	private static final Pattern AUDIENCE = Pattern.compile(
 		"다들|여러분|친구야|(?:^|\\s)(?:너|형|누나|오빠|언니)(?:\\s|[,!])|(?:^|\\s)@[\\p{L}\\p{N}]+");
-	private static final Pattern QUESTION_ENDING = Pattern.compile(
+	private static final Pattern AUDIENCE_SMALL_TALK = Pattern.compile(
+		"(?:다들|여러분)[,!]?(?:(?:아침|점심|저녁|밥)(?:은|는)?(?:먹었나요|드셨나요)|(?:잘)?들리세요)"
+			+ "|(?:친구야|너|형|누나|오빠|언니)[,!]?(?:어디쯤왔어|어디서만날까)");
+	private static final Pattern DIRECT_QUESTION_ENDING = Pattern.compile(
 		"(?:[하되있없받주보오끝나가치시리셨됐했]나요|까요|[인은는건한뭔떤]가요|습니까|입니까|합니까|됩니까|는지요|인지요)\\z");
 	private static final Pattern FACT_ENDING = Pattern.compile(
 		"(?:(?:어디|얼마|언제)(?:예요|에요|인가요|죠)|(?:어디서|언제|어떻게)(?:확인|조회|수령|신청)해요|몇명(?:을|이나)?뽑아요)\\z");
@@ -30,7 +33,7 @@ public final class QuestionRuleClassifier {
 	private static final Pattern QUESTION_MARK = Pattern.compile("[?❓❔]");
 	private static final Pattern CONTEXT_FREE = Pattern.compile(
 		"네|저요|응|왜|뭐|헐|진짜|뭐지|뭐야|이게뭐야|왜요|주세요|해줘|부탁해|할까요|이게맞아"
-			+ "|신나요|기억이나요|언제|어디|어디서|어디에|어디에서|누구야|무엇을|얼마예요");
+			+ "|(?:와)?신나요|기억이나요|언제|어디|어디서|어디에|어디에서|누구야|무엇을|얼마예요");
 	private static final Pattern QUESTION_WORD = Pattern.compile(
 		"(?<![\\p{L}\\p{N}])(?:언제(?:부터|까지|쯤|예요|야|요)?"
 			+ "|어디(?:서|에(?:서|는|도)?|로|까지|부터|쯤|야|예요|요)?"
@@ -72,25 +75,26 @@ public final class QuestionRuleClassifier {
 		if (!marked && REACTION.matcher(compact).matches()) {
 			return Decision.DROP;
 		}
-		boolean topic = EVENT_TOPIC.matcher(body).find();
-		boolean audience = AUDIENCE.matcher(message).find();
-		boolean request = REQUEST_PHRASE.matcher(body).find();
-		// 청중에게 말을 걸면서 행사 문의나 조치 요청도 함께 한 경우에는 모델이 구분한다.
-		if (audience && !topic && !request) {
+		// “다들”은 공통 장애를 설명할 때도 쓴다. 문장 전체가 청중 간 안부일 때만 제외한다.
+		if (AUDIENCE_SMALL_TALK.matcher(body).matches()) {
 			return Decision.DROP;
 		}
 
-		boolean ending = QUESTION_ENDING.matcher(body).find();
+		boolean topic = EVENT_TOPIC.matcher(body).find();
+		boolean audience = AUDIENCE.matcher(message).find();
+		boolean request = REQUEST_PHRASE.matcher(body).find();
+		boolean directEnding = DIRECT_QUESTION_ENDING.matcher(body).find();
 		boolean fact = FACT.matcher(body).find();
-		boolean directFact = fact && (ending || FACT_ENDING.matcher(body).find()
+		boolean directFact = fact && (directEnding || FACT_ENDING.matcher(body).find()
 			|| marked && DIRECT_ENDING.matcher(body).find());
 		boolean specificRequest = AVAILABILITY.matcher(body).find() || INFORMATION_REQUEST.matcher(body).find();
 		if (topic && (directFact || specificRequest) && !audience) {
 			return Decision.QUESTION;
 		}
 
-		// 물음표나 길이만으로 분류하지 않는다. 낯선 발표 주제도 의문문이나 요청이면 검토한다.
-		if (fact || ending || QUESTION_WORD.matcher(message).find() || request
+		// “끝났나요”, “정해졌나요” 등 다양한 활용형은 자동 확정하지 않고 모델이 검토한다.
+		boolean reviewEnding = directEnding || body.endsWith("나요");
+		if (fact || reviewEnding || QUESTION_WORD.matcher(message).find() || request
 			|| ENGLISH.matcher(message).find() || marked && DIRECT_ENDING.matcher(body).find()
 			|| topic && QUESTION_MARK.matcher(body).find()) {
 			return Decision.AMBIGUOUS;

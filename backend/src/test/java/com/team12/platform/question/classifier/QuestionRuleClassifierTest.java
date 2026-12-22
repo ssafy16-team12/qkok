@@ -73,6 +73,16 @@ class QuestionRuleClassifierTest {
 	}
 
 	@ParameterizedTest
+	@ValueSource(strings = {
+		"행사 끝났나요", "당첨자가 정해졌나요", "지금 입장해도 괜찮나요", "신청은 언제 닫혔나요",
+		"다들 화면이 안 보이는데 화면 공유 켜져 있나요?", "다들 접속이 끊기는데 복구됐나요",
+		"여러분 들리세요? 마이크 켜져 있나요", "다들 점심 드셨나요? 질문은 어디에 쓰나요"
+	})
+	void routesOtherConjugationsAndSharedProblemsToTheModel(String text) {
+		assertThat(classifier.classify(text)).isEqualTo(Decision.AMBIGUOUS);
+	}
+
+	@ParameterizedTest
 	@ValueSource(strings = {"몇시에", "몇 시에", "2부 몇 시", "접수 언제까지"})
 	void keepsShortInterrogativesWithParticlesOrEndings(String text) {
 		assertThat(classifier.classify(text)).isEqualTo(Decision.AMBIGUOUS);
