@@ -1,6 +1,7 @@
 <script setup>
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 
+import { atBottom, scrollsTo } from '../participant/chatScroll.js'
 import { scrollChange, scrollKey } from '../participant/chatState.js'
 
 // 채팅 목록과 입력창(C5, C6). 상태 관리는 화면(RoomPage)이 하고 여기는 보여 주기만 한다.
@@ -45,25 +46,44 @@ function reasonText(reason) {
   return REASONS[reason] ?? '보내지 못했어요'
 }
 
-// 새 채팅이 오면 사용자가 아래쪽을 보고 있을 때만, 내가 보내거나 내 채팅 상태가 바뀌면 항상 맨 아래로 내린다.
-const NEAR_BOTTOM = 80
+// 새 채팅이 오면 맨 아래를 따라가는 중일 때만, 내가 보내거나 내 채팅 상태가 바뀌면 항상 맨 아래로 내린다.
+// 따라가는 중인지는 사용자의 스크롤로만 정하고, 위에 배너가 생기거나 사라져 목록 크기가 바뀌면 맨 아래를 다시 맞춘다.
 const key = computed(() => scrollKey(props.items))
+let following = true
+let resizes = null
+
+function toBottom() {
+  list.value?.scrollTo({ top: list.value.scrollHeight })
+}
+
+function onScroll() {
+  following = atBottom(list.value)
+}
 
 watch(key, async (after, before) => {
-  const el = list.value
-  const nearBottom =
-    !el || el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_BOTTOM
   const change = scrollChange(before ?? '', after)
   await nextTick()
-  if (change === 'mine' || (change === 'incoming' && nearBottom)) {
-    el?.scrollTo({ top: el.scrollHeight })
+  if (scrollsTo(change, following)) {
+    toBottom()
   }
 })
+
+onMounted(() => {
+  resizes = new ResizeObserver(() => following && toBottom())
+  resizes.observe(list.value)
+})
+
+onUnmounted(() => resizes?.disconnect())
 </script>
 
 <template>
   <section class="chat">
-    <ol ref="list" class="chat__list" aria-live="polite">
+    <ol
+      ref="list"
+      class="chat__list"
+      aria-live="polite"
+      @scroll.passive="onScroll"
+    >
       <li
         v-for="item in items"
         :key="item.seq ?? item.clientMsgId"
