@@ -235,7 +235,7 @@
 
 초기 핵심 스키마는 Flyway `V2__create_core_schema.sql`(COMMON-31, 12/10)이다. 12/2 팀 ERD(MySQL 문법)를 기준으로 PostgreSQL 타입(`BIGINT GENERATED ALWAYS AS IDENTITY`, `TIMESTAMPTZ`)으로 옮기고, 키·UNIQUE·CHECK 제약과 MVP에 필요한 컬럼을 보강했다. "추가"는 ERD에 없던 항목이다.
 
-현재 구조는 V2와 [후속 마이그레이션](../../backend/src/main/resources/db/migration)을 함께 본다. 6.5에 `room_cursor`(V6), 답변 알림(V7), Web Push 발송 컬럼과 구독(V12), 신규 행사 임베딩 기본값(V13) 등 적용 내역을 기록한다. 랜덤 마감 경계 `giveaways.cutoff_stream_id`(V14)와 대체 경품 계열 `lineage_id`(V15)도 적용했다. 변경 시 기존 파일을 유지하고 새 마이그레이션을 추가한다. `effective_capacity`는 두지 않는다(6.1 giveaways 참고).
+현재 구조는 V2와 [후속 마이그레이션](../../backend/src/main/resources/db/migration)을 함께 본다. 6.5에 `room_cursor`(V6), 답변 알림(V7), Web Push 발송 컬럼과 구독(V12), 신규 행사 임베딩 기본값(V13) 등 적용 내역을 기록한다. 랜덤 마감 경계 `giveaways.cutoff_stream_id`(V14)와 대체 경품 계열 `lineage_id`(V15), 사용자별 참여 이력 인덱스(V16)도 적용했다. 변경 시 기존 파일을 유지하고 새 마이그레이션을 추가한다. `effective_capacity`는 두지 않는다(6.1 giveaways 참고).
 
 ### 6.1 테이블
 
@@ -261,7 +261,7 @@
 | end_stream_id | VARCHAR(40) NULL | 종료 시점의 Redis Stream ID(V9). Stream이 없으면 `0-0`. 종료 전에는 NULL |
 | created_at | TIMESTAMPTZ | |
 
-**chat_room_participants** (참여자) — PK `(chat_room_id, user_id)`, `joined_at`. 호스트는 `chat_rooms.host_id`로 확인한다.
+**chat_room_participants** (참여자) — PK `(chat_room_id, user_id)`, `joined_at`. 호스트는 `chat_rooms.host_id`로 확인한다. 사용자별 참여 이력 조회용 인덱스 `(user_id, joined_at DESC, chat_room_id DESC)`(V16).
 
 **chat_messages** (채팅)
 | 컬럼 | 타입 | 비고 |
@@ -679,6 +679,10 @@ CREATE INDEX idx_notifications_event ON notifications (event_id);
 - `giveaways.replaces_giveaway_id` BIGINT UNIQUE FK: 이 경품이 대신하는 진행 중이던 선착순. 원래 경품당 대체 경품은 하나라 복구를 다시 실행해도 새로 만들지 않는다.
 - `giveaways.lineage_id` BIGINT FK: 원래 경품 계열의 첫 경품 ID. 같은 계열의 기존 당첨자는 대체 경품에서 다시 당첨되지 않는다(16.3). 두 컬럼은 함께 채우거나 함께 비운다(CHECK).
 
+**Flyway V16 · 사용자별 참여 이력 (ROOM-05)**
+
+- 인덱스 `idx_chat_room_participants_user (user_id, joined_at DESC, chat_room_id DESC)`: 참여한 행사 목록(`GET /api/me/events`)을 사용자별 최근 입장 순으로 읽는다. 기본 키 `(chat_room_id, user_id)`는 행사 기준이라 사용자 기준 조회에 쓰이지 않는다. 컬럼은 바꾸지 않는다.
+
 **후속 마이그레이션 예정**
 
 아래 항목은 후속 기능 작업에서 담당 파트가 새 마이그레이션으로 추가하고, 이 표와 6.1을 함께 갱신한다. 컬럼 정의는 12/4 SPEC 설계를 출발점으로 한다.
@@ -822,6 +826,7 @@ CREATE INDEX idx_notifications_event ON notifications (event_id);
 | POST /api/events | 로그인 | `{title}` | `201 Created`, `{id, joinCode}`; `joinUrl`은 [추후 구현 ROOM-09]. `SCHEDULED` 상태의 행사와 호스트의 입장 기록을 같은 PostgreSQL 트랜잭션에서 생성한다. Redis 분류 그룹의 초기화 책임과 실행 시점은 QA-12와 연동해 확정한다. [ROOM-01 상세 설계](../design/room-01-event-creation.md) |
 | GET /api/events/by-code/{joinCode} | 누구나 | — | `{id, title, status}` (입장 화면용) |
 | GET /api/events/{id} | 기존 참여자 | — | `200 OK`, `{id, title, status, myRole, activeGiveaways}`. `ENDED` 행사도 입장 기록이 있는 사용자만 이 경로에서 조회할 수 있다. 미입장 사용자는 `403 NOT_JOINED`. 활성 경품은 입장 응답과 같은 기준으로 복원한다. |
+| GET /api/me/events | 로그인 | — | `200 OK`, `[{id, title, status, myRole, joinedAt}]`. 본인이 입장한 행사(직접 연 행사 포함, `myRole`이 `HOST`)를 최근 입장 순(같으면 행사 ID 내림차순)으로 최대 50개. 종료된 행사도 포함하며, 화면은 각 행사의 `GET /api/events/{id}`와 현황판으로 이어진다. 없으면 빈 배열. 비로그인 `401`. 50개를 넘는 이력의 페이지 나누기는 [추후 구현]. 조회 인덱스는 V16(6.5) |
 | **[추후 구현 ROOM-07]** PATCH /api/events/{id} | 호스트 | `{title}` | |
 | POST /api/events/{id}/start | 호스트 | — | `200 OK`, `{id, status, startedAt}`. `SCHEDULED`에서 `LIVE`로 바꿀 때만 서버의 시작 시각을 기록한다. 이미 `LIVE`이면 기존 시작 시각을 반환하고 `ENDED`이면 `409 INVALID_STATE`를 반환한다. |
 | POST /api/events/{id}/end | 호스트 | 본문 없음 | `200 OK`, `{id, status: "ENDED", endedAt}`. 채팅 접수를 차단하고 종료 경계·시각, 진행 중인 답변 자동 완료와 준비·진행 경품 취소를 함께 확정한다. 종료 재요청에는 최초 결과를 반환한다. 상세 규칙은 16.11을 따른다. |

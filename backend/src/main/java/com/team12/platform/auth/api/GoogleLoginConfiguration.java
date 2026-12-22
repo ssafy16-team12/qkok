@@ -120,6 +120,8 @@ class GoogleLoginConfiguration {
 			.securityMatcher(new OrRequestMatcher(logout, ROUTES.matcher(HttpMethod.GET, "/api/me"),
 				ROUTES.matcher(HttpMethod.GET, "/api/me/questions"),
 				ROUTES.matcher(HttpMethod.HEAD, "/api/me/questions"),
+				ROUTES.matcher(HttpMethod.GET, "/api/me/events"),
+				ROUTES.matcher(HttpMethod.HEAD, "/api/me/events"),
 				ROUTES.matcher(HttpMethod.GET, "/api/csrf"),
 				ROUTES.matcher(HttpMethod.GET, "/api/events/{id}"),
 				ROUTES.matcher(HttpMethod.HEAD, "/api/events/{id}"),
