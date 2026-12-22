@@ -1,11 +1,20 @@
 <script setup>
-import { onMounted, ref } from 'vue'
+import { storeToRefs } from 'pinia'
+import { computed, inject, onMounted, onUnmounted, ref } from 'vue'
+import { useRoute } from 'vue-router'
 
-import { ApiError, api } from '../api/http.js'
+import { ApiError } from '../api/http.js'
+import ActionSheet from '../components/ActionSheet.vue'
+import BottomNav from '../components/BottomNav.vue'
+import KokArt from '../components/KokArt.vue'
+import KokScene from '../components/KokScene.vue'
 import PageHeader from '../components/PageHeader.vue'
+import { roomVisitKey } from '../participant/backLinks.js'
+import { useWinsStore } from '../stores/wins.js'
 
 // 내 당첨(GIFT-08), 쿠폰 이미지 열기(GIFT-09), 수령 확인(GIFT-10).
-const wins = ref(null)
+const winsStore = useWinsStore()
+const { all: wins } = storeToRefs(winsStore)
 const error = ref('')
 const coupon = ref(null)
 const busy = ref(null)
@@ -16,11 +25,31 @@ const STATUS = {
   COUPON_PENDING: '지급 대기',
 }
 
+const route = useRoute()
+const visit = inject(roomVisitKey, null)
+const highlight = computed(() =>
+  wins.value?.find((win) => win.status === 'ASSIGNED'),
+)
+let disposed = false
 onMounted(load)
+onUnmounted(() => {
+  disposed = true
+})
 
 async function load() {
   try {
-    wins.value = await api.get('/api/me/wins')
+    const list = await winsStore.load()
+    if (disposed) return
+    const target = list?.find(
+      (win) => String(win.winnerId) === route.query.winnerId,
+    )
+    if (
+      target &&
+      ['ASSIGNED', 'CLAIMED'].includes(target.status) &&
+      !busy.value &&
+      !coupon.value
+    )
+      await openCoupon(target)
   } catch (failure) {
     error.value = failure.message
   }
@@ -30,7 +59,7 @@ async function openCoupon(win) {
   busy.value = win.winnerId
   error.value = ''
   try {
-    const opened = await api.get(`/api/me/wins/${win.winnerId}/coupon`)
+    const opened = await winsStore.openCoupon(win.winnerId)
     coupon.value = { ...opened, win }
   } catch (failure) {
     error.value =
@@ -46,8 +75,7 @@ async function claim(win) {
   busy.value = win.winnerId
   error.value = ''
   try {
-    const claimed = await api.post(`/api/me/wins/${win.winnerId}/claim`)
-    win.status = claimed.status
+    await winsStore.claim(win.winnerId)
   } catch (failure) {
     error.value = failure.message
   } finally {
@@ -64,22 +92,35 @@ function dateText(value) {
       })
     : null
 }
-</script>
 
+const ordered = computed(() =>
+  highlight.value
+    ? [highlight.value, ...wins.value.filter((win) => win !== highlight.value)]
+    : (wins.value ?? []),
+)
+</script>
 <template>
-  <div class="wins">
-    <PageHeader title="내 당첨" back="/" />
-    <main class="wins__main">
+  <div class="qk-screen">
+    <PageHeader
+      title="당첨함"
+      :back="visit ? `/events/${visit.eventId}` : '/'"
+    />
+    <main class="qk-stack">
       <p v-if="error" class="qk-error" role="alert">{{ error }}</p>
-      <p v-if="wins && wins.length === 0" class="qk-muted wins__empty">
-        아직 당첨된 경품이 없어요.
-      </p>
+      <section v-if="wins?.length === 0" class="qk-stage empty">
+        <h1 class="qk-stage__title">아직 받은<br />경품이 없어요</h1>
+        <KokScene scene="empty" />
+        <RouterLink to="/" class="qk-btn qk-btn--ink qk-btn--block"
+          >행사 참여하기</RouterLink
+        >
+      </section>
       <article
-        v-for="win in wins ?? []"
+        v-for="win in ordered"
         :key="win.winnerId"
         class="qk-card wins__card"
-        :class="{ 'wins__card--new': win.status === 'ASSIGNED' }"
+        :class="{ 'qk-stage qk-stage--green': win === highlight }"
       >
+        <KokArt v-if="win !== highlight" :prize="win.prizeName" :size="68" />
         <div class="wins__top">
           <span
             class="wins__status"
@@ -95,11 +136,18 @@ function dateText(value) {
         <span v-if="win.couponExpiresAt" class="qk-muted wins__meta">
           {{ dateText(win.couponExpiresAt) }}까지 사용
         </span>
+        <KokScene
+          v-if="win === highlight"
+          :prize="win.prizeName"
+          scene="ticket"
+        />
         <div v-if="win.status !== 'COUPON_PENDING'" class="wins__actions">
           <button
             class="qk-btn"
-            :class="{ 'qk-btn--secondary': win.status === 'CLAIMED' }"
-            :disabled="busy === win.winnerId"
+            :class="
+              win.status === 'CLAIMED' ? 'qk-btn--secondary' : 'qk-btn--ink'
+            "
+            :disabled="busy !== null"
             @click="openCoupon(win)"
           >
             {{ win.status === 'CLAIMED' ? '다시 열기' : '쿠폰 열기' }}
@@ -107,7 +155,7 @@ function dateText(value) {
           <button
             v-if="win.status === 'ASSIGNED'"
             class="qk-btn qk-btn--secondary"
-            :disabled="busy === win.winnerId"
+            :disabled="busy !== null"
             @click="claim(win)"
           >
             수령 확인
@@ -119,12 +167,11 @@ function dateText(value) {
       </p>
     </main>
 
-    <div
+    <BottomNav /><ActionSheet
       v-if="coupon"
       class="coupon"
-      role="dialog"
-      aria-modal="true"
       aria-label="쿠폰"
+      @dismiss="coupon = null"
     >
       <div class="coupon__card">
         <span class="qk-chip">당첨 쿠폰</span>
@@ -137,128 +184,81 @@ function dateText(value) {
           {{ dateText(coupon.expiresAt) }}까지 사용
         </span>
       </div>
-      <button
-        class="qk-btn qk-btn--secondary qk-btn--block"
-        @click="coupon = null"
-      >
+      <button class="qk-btn qk-btn--ink qk-btn--block" @click="coupon = null">
         닫기
       </button>
-    </div>
+    </ActionSheet>
   </div>
 </template>
-
 <style scoped>
-.wins__main {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 16px;
-}
-
-.wins__empty {
-  padding: 40px 0;
-  text-align: center;
-}
-
-.wins__card {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 16px;
-}
-
-.wins__card--new {
-  border: 1px solid var(--qk-accent-tint);
-}
-
 .wins__status {
-  padding: 1px 10px;
-  border: 1px solid var(--qk-line);
-  border-radius: 24px;
-  color: var(--qk-text-muted);
-  font-size: 12px;
+  font-weight: 650;
+  font-size: 14px;
 }
-
 .wins__status--on {
-  border-color: var(--qk-accent-text);
-  background: var(--qk-accent);
-  color: var(--qk-on-accent);
-  font-weight: 600;
+  background: var(--qk-yellow);
+  color: var(--qk-ink);
+  padding: 5px 10px;
+  display: inline-flex;
+  border-radius: 10px;
 }
-
 .wins__prize {
-  margin-top: 6px;
-  font-size: 18px;
+  display: block;
+  font-size: 21px;
+  letter-spacing: -0.04em;
+  margin: 8px 0;
 }
-
 .wins__meta {
-  font-size: 13px;
+  display: block;
 }
-
 .wins__actions {
   display: flex;
   gap: 8px;
-  margin-top: 8px;
+  margin-top: 14px;
 }
-
-.wins__actions .qk-btn {
-  flex-grow: 1;
-  height: 46px;
-  font-size: 15px;
+.wins__actions button {
+  flex: 1;
+  padding: 0 8px;
 }
-
-.wins__note {
-  font-size: 13px;
-  text-align: center;
-  line-height: 1.5;
+.wins__card .kok {
+  float: right;
 }
-
-.coupon {
-  position: fixed;
-  inset: 0;
-  z-index: 10;
-  max-width: 480px;
-  margin: 0 auto;
-  padding: 56px 20px 24px;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: 16px;
-  background: var(--qk-bg);
+.qk-stage--green .wins__prize {
+  font-size: 32px;
+  line-height: 1.1;
 }
-
-/* 쿠폰 카드는 쿠폰 이미지가 잘 보이도록 두 모드 모두 밝은 카드로 둔다. */
+.qk-stage--green .qk-muted {
+  color: var(--qk-forest);
+}
+.scene {
+  aspect-ratio: 390/238;
+}
+.qk-stage--green .wins__actions {
+  border-top: 2px dashed #1c803e;
+  padding-top: 16px;
+}
+.empty {
+  padding: 24px 16px;
+  border-radius: 24px;
+}
+.empty h1 {
+  padding-left: 6px;
+}
+.empty .scene {
+  aspect-ratio: 390/444;
+}
 .coupon__card {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
+  display: grid;
   gap: 14px;
-  padding: 20px;
-  border-radius: var(--qk-radius);
-  background: #effdf2;
-  color: #323232;
   text-align: center;
+  justify-items: center;
+  margin-bottom: 16px;
 }
-
-.coupon__card .qk-chip {
-  border-color: #1f8f3c;
-  color: #1f8f3c;
-}
-
-.coupon__card h2 {
-  margin: 0;
-  font-size: 20px;
-}
-
 .coupon__card img {
-  width: 100%;
   max-height: 55dvh;
+  width: 100%;
   object-fit: contain;
-  border-radius: var(--qk-radius);
-}
-
-.coupon__expiry {
-  color: #666666;
-  font-size: 13px;
+  border-radius: 16px;
+  background: white;
 }
 </style>

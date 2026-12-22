@@ -1,17 +1,22 @@
 <script setup>
+import { storeToRefs } from 'pinia'
 import { onMounted, ref } from 'vue'
 
-import { api } from '../api/http.js'
+import BottomNav from '../components/BottomNav.vue'
+import EventCard from '../components/EventCard.vue'
+import KokArt from '../components/KokArt.vue'
 import PageHeader from '../components/PageHeader.vue'
-import { eventEntry } from '../participant/myEvents.js'
+import { useMyEventsStore } from '../stores/myEvents.js'
 
 // 참여한 행사(ROOM-05 재방문): 입장한 행사를 최근 입장 순으로 보이고, 행사방과 경품 현황으로 보낸다.
-const events = ref(null)
+const myEvents = useMyEventsStore()
+const { events } = storeToRefs(myEvents)
 const error = ref('')
 
+// 전에 읽은 목록이 있으면 먼저 보이고 새로 읽어 바꾼다.
 onMounted(async () => {
   try {
-    events.value = (await api.get('/api/me/events')).map(eventEntry)
+    await myEvents.load()
   } catch (failure) {
     error.value = failure.message
   }
@@ -26,18 +31,30 @@ function dateText(value) {
     minute: '2-digit',
   })
 }
-</script>
 
+import { computed } from 'vue'
+import { currentEvent } from '../participant/myEvents.js'
+const current = computed(() => currentEvent(events.value))
+const others = computed(() =>
+  events.value?.filter((item) => item !== current.value),
+)
+</script>
 <template>
-  <div class="events">
+  <div class="qk-screen">
     <PageHeader title="참여한 행사" back="/" />
-    <main class="events__main">
+    <main class="qk-stack">
       <p v-if="error" class="qk-error" role="alert">{{ error }}</p>
       <p v-if="events && events.length === 0" class="qk-muted events__empty">
-        아직 참여한 행사가 없어요.
+        <KokArt name="empty" :size="160" /><br />아직 참여한 행사가 없어요.
       </p>
+      <EventCard v-if="current" :event="current" history>
+        <p>
+          {{ dateText(current.joinedAt) }} 입장 ·
+          <RouterLink :to="current.board"><u>경품 현황</u></RouterLink>
+        </p>
+      </EventCard>
       <article
-        v-for="event in events ?? []"
+        v-for="event in others"
         :key="event.id"
         class="qk-card events__card"
       >
@@ -67,79 +84,47 @@ function dateText(value) {
         최근 입장한 행사 50개까지 보여요
       </p>
     </main>
+    <BottomNav />
   </div>
 </template>
-
 <style scoped>
-.events__main {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 16px;
+article p {
+  font-size: 14px;
+  font-weight: 600;
+  position: relative;
+  z-index: 1;
 }
-
-.events__empty {
-  padding: 40px 0;
-  text-align: center;
-}
-
 .events__card {
   display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 16px;
+  align-items: center;
+  gap: 8px;
 }
-
 .events__open {
-  display: flex;
-  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  display: grid;
   gap: 6px;
 }
-
 .events__tags {
   display: flex;
   gap: 6px;
-}
-
-.events__status,
-.events__host {
-  padding: 1px 10px;
-  border: 1px solid var(--qk-line);
-  border-radius: 24px;
+  font-size: 13px;
+  font-weight: 650;
   color: var(--qk-text-muted);
-  font-size: 12px;
 }
-
 .events__status--live {
-  border-color: var(--qk-accent-text);
-  background: var(--qk-accent);
-  color: var(--qk-on-accent);
-  font-weight: 600;
+  color: var(--qk-danger);
 }
-
-.events__host {
-  color: var(--qk-accent-text, var(--qk-accent));
-}
-
 .events__title {
-  margin-top: 4px;
-  font-size: 18px;
+  font-size: 20px;
 }
-
-.events__meta {
-  font-size: 13px;
-}
-
 .events__board {
-  height: 44px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 15px;
+  font-size: 14px;
+  padding: 0 12px;
+  min-height: 44px;
 }
-
+.events__empty,
 .events__note {
-  font-size: 13px;
   text-align: center;
 }
 </style>

@@ -80,8 +80,12 @@ record QuestionExpression(Intent intent, String subject, List<String> conditions
 		return !conditions.equals(other.conditions) || conflictsOnTopicOrIntent(other);
 	}
 
+	boolean differentTopic(QuestionExpression other) {
+		return !topics.isEmpty() && !other.topics.isEmpty() && !topics.equals(other.topics);
+	}
+
 	boolean conflictsOnTopicOrIntent(QuestionExpression other) {
-		if (!topics.isEmpty() && !other.topics.isEmpty() && !topics.equals(other.topics)) {
+		if (differentTopic(other)) {
 			return true;
 		}
 		if (intent == null || other.intent == null || intent == other.intent) {

@@ -2,12 +2,17 @@
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 
+import ActionSheet from '../../components/ActionSheet.vue'
+import BottomNav from '../../components/BottomNav.vue'
+import KokArt from '../../components/KokArt.vue'
+import KokScene from '../../components/KokScene.vue'
 import HostHeader from '../../components/host/HostHeader.vue'
-import { hostApi } from '../../host/api.js'
 import { errorMessage, useHostEvent } from '../../host/event.js'
-import { recallJoinCode } from '../../host/joinCodes.js'
 import { useLiveRefresh } from '../../host/live.js'
 import { availableCouponTotal, giveawaySummary } from '../../host/model.js'
+import { useHostEventStore } from '../../stores/hostEvent.js'
+import { useHostGiveawaysStore } from '../../stores/hostGiveaways.js'
+import { useHostQuestionsStore } from '../../stores/hostQuestions.js'
 
 // C16 대시보드 시작 전, C17 대시보드 진행 중(ROOM-03·04)
 const props = defineProps({ eventId: { type: String, required: true } })
@@ -20,9 +25,12 @@ const {
   live,
   ended,
 } = useHostEvent(props.eventId)
-const joinCode = recallJoinCode(props.eventId)
-const giveaways = ref([])
-const questionGroups = ref([])
+const hostEvents = useHostEventStore()
+const hostGiveaways = useHostGiveawaysStore()
+const hostQuestions = useHostQuestionsStore()
+const joinCode = hostEvents.joinCode(props.eventId)
+const giveaways = computed(() => hostGiveaways.list(props.eventId))
+const questionGroups = computed(() => hostQuestions.activeOf(props.eventId))
 const error = ref('')
 const busy = ref(false)
 const copied = ref(false)
@@ -51,12 +59,10 @@ async function load() {
     return
   }
   try {
-    const [cards, groups] = await Promise.all([
-      hostApi.findGiveaways(props.eventId),
-      hostApi.findQuestionGroups(props.eventId, ['OPEN', 'ANSWERING']),
+    await Promise.all([
+      hostGiveaways.load(props.eventId),
+      hostQuestions.loadActive(props.eventId),
     ])
-    giveaways.value = cards
-    questionGroups.value = groups
   } catch (failure) {
     error.value = errorMessage(failure)
   }
@@ -75,18 +81,13 @@ async function copyCode() {
 }
 
 async function start() {
-  await run(() => hostApi.startEvent(props.eventId))
+  await run(() => hostEvents.start(props.eventId))
 }
 
+const confirming = ref(false)
 async function end() {
-  if (
-    !window.confirm(
-      '행사를 종료할까요? 채팅이 닫히고 진행 중인 경품과 답변도 함께 끝나요.',
-    )
-  ) {
-    return
-  }
-  await run(() => hostApi.endEvent(props.eventId))
+  confirming.value = false
+  await run(() => hostEvents.end(props.eventId))
 }
 
 async function run(action) {
@@ -105,266 +106,209 @@ async function run(action) {
   }
 }
 </script>
-
 <template>
-  <div class="host-page">
-    <HostHeader :back="{ name: 'home' }">
-      <template #title>
-        <div v-if="event" class="dash__title">
-          <span v-if="live" class="host-badge host-badge--live">LIVE</span>
-          <span v-else-if="ended" class="host-badge">종료</span>
-          <span v-else class="host-badge">준비 중</span>
-          <span class="dash__name">{{ event.title }}</span>
-        </div>
-      </template>
-    </HostHeader>
-
-    <main v-if="problem" class="host-main">
+  <div class="qk-screen">
+    <HostHeader :back="{ name: 'home' }" title="행사 관리" />
+    <main v-if="problem" class="qk-stack">
       <p class="qk-error" role="alert">{{ problem }}</p>
     </main>
-
-    <main v-else-if="event" class="host-main">
-      <section
-        class="qk-card dash__code"
-        :class="{ 'dash__code--compact': live }"
-      >
-        <div class="dash__code-text">
-          <span class="dash__label">참여 코드</span>
-          <span v-if="joinCode" class="dash__code-value">{{ joinCode }}</span>
-          <span v-else class="qk-muted dash__code-missing">
-            행사를 만든 기기에서 볼 수 있어요
-          </span>
-        </div>
-        <div v-if="joinCode" class="dash__code-actions">
-          <button class="qk-btn qk-btn--secondary dash__copy" @click="copyCode">
-            {{ copied ? '복사됨' : live ? '복사' : '코드 복사' }}
-          </button>
-          <button v-if="!live && !ended" class="host-btn-ghost" disabled>
-            QR, 링크 곧 제공
-          </button>
-        </div>
-      </section>
-
-      <template v-if="live">
-        <RouterLink v-if="chatRoute" :to="chatRoute" class="dash__chat">
-          <svg
-            width="22"
-            height="22"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
+    <template v-else-if="event">
+      <main :class="live ? 'qk-stack' : 'qk-screen'">
+        <section class="qk-stage qk-stage--green" :class="{ compact: live }">
+          <div class="heading">
+            <span v-if="live" class="qk-live">LIVE</span>
+            <strong v-else>{{ ended ? '행사 종료' : '시작 전' }}</strong>
+            <h1>{{ event.title }}</h1>
+          </div>
+          <KokArt v-if="live" name="host" size="38%" motion="float" />
+          <div v-if="!ended" class="code">
+            <span>참여 코드</span>
+            <strong v-if="joinCode">{{ joinCode }}</strong>
+            <p v-else>행사를 만든 기기에서 볼 수 있어요</p>
+            <button
+              v-if="joinCode"
+              class="qk-btn qk-btn--ink"
+              @click="copyCode"
+            >
+              {{ copied ? '복사됨' : '코드 복사' }}
+            </button>
+          </div>
+          <KokScene v-if="!live" :scene="ended ? 'hostEnd' : 'ready'" />
+        </section>
+        <p v-if="error" class="qk-error" role="alert">{{ error }}</p>
+        <template v-if="live">
+          <div class="qk-card">
+            <RouterLink
+              :to="{ name: 'host-questions', params: { eventId } }"
+              class="qk-row"
+              ><KokArt name="kok" />
+              <div>
+                질문 목록<small>{{ questionSummary }}</small>
+              </div></RouterLink
+            >
+            <RouterLink
+              :to="{ name: 'host-giveaways', params: { eventId } }"
+              class="qk-row"
+              ><KokArt />
+              <div>
+                경품 운영<small>{{ giveawaySummary(giveaways) }}</small>
+              </div></RouterLink
+            >
+            <RouterLink
+              :to="{ name: 'host-giveaways', params: { eventId } }"
+              class="qk-row"
+              ><KokArt name="ticket" />
+              <div>
+                쿠폰 관리<small
+                  >배정 가능 {{ availableCouponTotal(giveaways) }}장</small
+                >
+              </div></RouterLink
+            >
+          </div>
+          <RouterLink
+            v-if="chatRoute"
+            :to="chatRoute"
+            class="qk-btn qk-btn--ink"
+            >채팅방 들어가기</RouterLink
           >
-            <path
-              d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"
-            />
-          </svg>
-          <span class="dash__link-body">
-            <strong>채팅방 들어가기</strong>
-            <span>공지와 답변을 채팅으로 보내요</span>
-          </span>
-        </RouterLink>
-        <RouterLink
-          :to="{ name: 'host-questions', params: { eventId } }"
-          class="host-link-card host-link-card--tint"
-        >
-          <span class="dash__link-body">
-            <strong>질문 목록</strong>
-            <span class="host-accent">{{ questionSummary }}</span>
-          </span>
-          <span class="host-chevron" aria-hidden="true" />
-        </RouterLink>
-        <RouterLink
-          :to="{ name: 'host-giveaways', params: { eventId } }"
-          class="host-link-card"
-        >
-          <span class="dash__link-body">
-            <strong>경품 운영</strong>
-            <span>{{ giveawaySummary(giveaways) }}</span>
-          </span>
-          <span class="host-chevron" aria-hidden="true" />
-        </RouterLink>
-        <RouterLink
-          :to="{ name: 'host-giveaways', params: { eventId } }"
-          class="host-link-card"
-        >
-          <span class="dash__link-body">
-            <strong>쿠폰 관리</strong>
-            <span>배정 가능 {{ availableCouponTotal(giveaways) }}장</span>
-          </span>
-          <span class="host-chevron" aria-hidden="true" />
-        </RouterLink>
-      </template>
-
-      <section v-else-if="!ended" class="host-note">
-        <strong>시작한 뒤에 준비해요</strong>
-        <span
-          >경품 만들기와 쿠폰 등록은 행사를 시작하면 열려요. 시작하기 전에는
-          참여자가 입장만 할 수 있고 채팅은 보낼 수 없어요.</span
-        >
-      </section>
-
-      <section v-else class="host-note">
-        <strong>종료된 행사예요</strong>
-        <span
-          >채팅과 경품, 답변이 모두 끝났어요. 확정된 당첨과 쿠폰은 그대로
-          남아요.</span
-        >
-      </section>
-
-      <p v-if="error" class="qk-error" role="alert">{{ error }}</p>
-      <div class="host-spacer" />
-
-      <template v-if="live">
-        <button class="host-btn-danger" :disabled="busy" @click="end">
-          행사 종료
-        </button>
-        <p class="dash__hint">
-          종료하면 채팅이 닫히고 진행 중인 경품과 답변도 함께 끝나요
-        </p>
-      </template>
-      <button
-        v-else-if="!ended"
-        class="qk-btn qk-btn--block dash__start"
-        :disabled="busy"
-        @click="start"
-      >
-        {{ busy ? '시작하는 중…' : '행사 시작하기' }}
-      </button>
-    </main>
+          <button
+            class="host-btn-danger"
+            :disabled="busy"
+            @click="confirming = true"
+          >
+            행사 종료
+          </button>
+          <ActionSheet
+            v-if="confirming"
+            aria-labelledby="end-title"
+            @dismiss="confirming = false"
+          >
+            <KokArt name="goodbye" motion="nod" :size="100" />
+            <h2 id="end-title">행사를 종료할까요?</h2>
+            <p class="qk-muted">
+              채팅이 닫히고 진행 중인 경품과 답변도 함께 끝나요.
+            </p>
+            <div class="actions">
+              <button
+                class="qk-btn qk-btn--secondary"
+                autofocus
+                @click="confirming = false"
+              >
+                취소
+              </button>
+              <button class="host-btn-danger" @click="end">종료하기</button>
+            </div></ActionSheet
+          >
+        </template>
+        <section v-else-if="ended" class="qk-sheet">
+          <h2>행사가 끝났어요</h2>
+          <p class="qk-muted">확정된 당첨과 쿠폰은 그대로 남아요.</p>
+          <RouterLink
+            class="qk-row"
+            :to="{ name: 'board', params: { eventId } }"
+            ><KokArt />경품 결과</RouterLink
+          >
+          <RouterLink
+            class="qk-row"
+            :to="{ name: 'host-questions', params: { eventId } }"
+            ><KokArt name="mic" />질문 기록</RouterLink
+          >
+          <RouterLink class="qk-btn qk-btn--ink qk-btn--block" to="/"
+            >홈으로</RouterLink
+          >
+        </section>
+        <section v-else class="qk-sheet">
+          <h2>참여 코드를 공유해 주세요</h2>
+          <p class="qk-muted">
+            지금은 입장만 할 수 있어요. 행사를 시작하면 채팅이 열리고 경품과
+            쿠폰을 등록할 수 있어요.
+          </p>
+          <button
+            class="qk-btn qk-btn--ink qk-btn--block"
+            :disabled="busy"
+            @click="start"
+          >
+            {{ busy ? '시작하는 중…' : '행사 시작하기' }}
+          </button>
+        </section>
+      </main>
+      <BottomNav v-if="live" group="host" />
+    </template>
   </div>
 </template>
-
 <style scoped>
-.dash__title {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-}
-
-.dash__name {
-  font-size: 16px;
-  font-weight: 600;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.dash__code {
-  padding: 18px 16px;
+.qk-stage {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  flex: 1;
+  gap: 16px;
+  padding-top: 24px;
+  container-type: inline-size;
 }
-
-.dash__code--compact {
-  padding: 16px;
-  flex-direction: row;
-  align-items: center;
-  justify-content: space-between;
+.heading {
+  margin: 0 20px;
 }
-
-.dash__code-text {
+h1 {
+  margin-top: 8px;
+}
+.code {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-}
-
-.dash__label {
-  font-size: 13px;
-  color: var(--qk-text-sub);
-}
-
-.dash__code-value {
-  font-size: 32px;
+  align-items: center;
+  gap: 8px;
+  background: white;
+  margin: 0 20px;
+  padding: 20px;
+  border-radius: 24px;
   font-weight: 700;
-  letter-spacing: 4px;
-  font-variant-numeric: tabular-nums;
 }
-
-.dash__code--compact .dash__code-value {
-  font-size: 24px;
-  letter-spacing: 3px;
+.code strong {
+  font-size: 11cqw;
+  letter-spacing: 0.03em;
+  font-weight: 850;
 }
-
-.dash__code-missing {
-  font-size: 14px;
+.code button {
+  min-height: 42px;
 }
-
-.dash__code-actions {
+.scene {
+  aspect-ratio: 390/254;
+  margin-top: auto;
+}
+.compact {
+  flex: none;
+  border-radius: 24px;
+  padding-bottom: 22px;
+}
+.compact .kok {
+  position: absolute;
+  bottom: 0;
+  right: -2%;
+}
+.compact .code {
+  align-items: flex-start;
+  padding: 0;
+  background: none;
+  width: 60%;
+}
+.compact .code strong {
+  font-size: 9cqw;
+  letter-spacing: -0.04em;
+}
+.qk-muted {
+  margin: 10px 0 16px;
+  font-size: 16px;
+}
+.qk-card {
+  padding: 8px 18px;
+}
+.actions {
   display: flex;
   gap: 8px;
 }
-
-.dash__code:not(.dash__code--compact) .dash__code-actions > * {
-  flex-grow: 1;
+.actions button {
+  flex: 1;
 }
-
-.dash__copy {
-  height: 42px;
-  font-size: 14px;
-}
-
-.dash__code--compact .dash__copy {
-  height: 40px;
-  padding: 0 14px;
-}
-
-.dash__chat {
-  background: var(--qk-accent);
-  color: var(--qk-on-accent);
-  border-radius: var(--qk-radius);
-  padding: 16px;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.dash__chat .dash__link-body strong {
-  font-weight: 700;
-}
-
-.dash__chat .dash__link-body span {
-  font-weight: 500;
-  color: inherit;
-}
-
-.dash__link-body {
-  flex-grow: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-
-.dash__link-body strong {
-  font-size: 16px;
-  font-weight: 600;
-}
-
-.dash__link-body span {
-  font-size: 13px;
-  color: var(--qk-text-sub);
-}
-
-.dash__link-body span.host-accent {
-  color: var(--qk-accent-text, var(--qk-accent));
-}
-
-.dash__start {
-  height: 54px;
-  font-size: 17px;
-  font-weight: 700;
-}
-
-.dash__hint {
-  margin: 0;
-  font-size: 13px;
-  color: var(--qk-text-muted);
-  text-align: center;
-  line-height: 1.45;
+.qk-error {
+  margin: 24px;
 }
 </style>

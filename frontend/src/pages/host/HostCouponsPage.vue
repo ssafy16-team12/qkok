@@ -1,8 +1,8 @@
 <script setup>
 import { computed, onBeforeUnmount, ref } from 'vue'
 
+import KokArt from '../../components/KokArt.vue'
 import HostHeader from '../../components/host/HostHeader.vue'
-import { couponForm, hostApi } from '../../host/api.js'
 import { errorMessage, useHostEvent } from '../../host/event.js'
 import { useLiveRefresh } from '../../host/live.js'
 import {
@@ -11,6 +11,8 @@ import {
   earliestExpiry,
   localDateInput,
 } from '../../host/model.js'
+import { useCouponsStore } from '../../stores/coupons.js'
+import { useHostGiveawaysStore } from '../../stores/hostGiveaways.js'
 
 // C21 쿠폰 등록(GIFT-01·02·03)
 const props = defineProps({
@@ -21,8 +23,12 @@ const props = defineProps({
 const ACCEPT = 'image/png,image/jpeg'
 
 const { problem, load: loadEvent } = useHostEvent(props.eventId)
-const giveaway = ref(null)
-const stock = ref({ availableCount: 0, coupons: [] })
+const hostGiveaways = useHostGiveawaysStore()
+const coupons = useCouponsStore()
+const giveaway = computed(() =>
+  hostGiveaways.find(props.eventId, props.giveawayId),
+)
+const stock = computed(() => coupons.stock(props.giveawayId))
 const file = ref(null)
 const preview = ref('')
 const code = ref('')
@@ -60,13 +66,10 @@ async function load() {
     return
   }
   try {
-    const [cards, found] = await Promise.all([
-      hostApi.findGiveaways(props.eventId),
-      hostApi.findCoupons(props.giveawayId),
+    await Promise.all([
+      hostGiveaways.load(props.eventId),
+      coupons.load(props.giveawayId),
     ])
-    giveaway.value =
-      cards.find((card) => String(card.id) === props.giveawayId) ?? null
-    stock.value = found
   } catch (failure) {
     error.value = errorMessage(failure)
   }
@@ -103,9 +106,10 @@ async function register() {
   error.value = ''
   notice.value = ''
   try {
-    const result = await hostApi.registerCoupons(
+    const result = await coupons.register(
       props.giveawayId,
-      couponForm([{ file: file.value, code: code.value }], expiresOn.value),
+      [{ file: file.value, code: code.value }],
+      expiresOn.value,
     )
     if (result.duplicates.length > 0) {
       error.value = '이미 등록된 쿠폰 코드예요.'
@@ -129,7 +133,7 @@ async function remove(row) {
   error.value = ''
   notice.value = ''
   try {
-    await hostApi.deleteCoupon(row.id)
+    await coupons.remove(row.id)
     await refresh()
   } catch (failure) {
     error.value = errorMessage(failure)
@@ -144,17 +148,21 @@ onBeforeUnmount(() => {
   }
 })
 </script>
-
 <template>
   <div class="host-page">
     <HostHeader
       :back="{ name: 'host-giveaways', params: { eventId } }"
       title="쿠폰 등록"
-      :subtitle="giveaway?.prizeName ?? ''"
     />
     <main class="host-main coupons">
       <p v-if="problem" class="qk-error" role="alert">{{ problem }}</p>
 
+      <section v-if="giveaway" class="qk-stage">
+        <KokArt :prize="giveaway.prizeName" size="40%" motion="float" />
+        <h2>{{ giveaway.prizeName }}</h2>
+        <p>등록한 쿠폰</p>
+        <strong>{{ rows.length }}장</strong> / 정원 {{ giveaway.capacity }}명
+      </section>
       <div class="coupons__stats">
         <span class="coupons__stat coupons__stat--accent">
           <strong>{{ stock.availableCount }}</strong><span>배정 가능</span>
@@ -210,7 +218,7 @@ onBeforeUnmount(() => {
           </div>
         </div>
         <button
-          class="qk-btn qk-btn--block coupons__submit"
+          class="qk-btn qk-btn--ink qk-btn--block coupons__submit"
           type="submit"
           :disabled="!valid || submitting || locked"
         >
@@ -231,7 +239,7 @@ onBeforeUnmount(() => {
       <span class="coupons__count">등록된 쿠폰 {{ rows.length }}장</span>
       <ul class="coupons__list">
         <li v-for="row in rows" :key="row.id" class="coupons__row">
-          <span class="coupons__thumb" aria-hidden="true" />
+          <KokArt :prize="giveaway?.prizeName" :size="48" />
           <span class="coupons__row-body">
             <strong :class="{ 'host-accent': row.available }">{{
               row.label
@@ -385,14 +393,6 @@ onBeforeUnmount(() => {
   border-bottom: 1px solid var(--qk-divider, #1b1c1f);
 }
 
-.coupons__thumb {
-  width: 36px;
-  height: 36px;
-  flex-shrink: 0;
-  border-radius: 4px;
-  background: var(--qk-line);
-}
-
 .coupons__row-body {
   flex-grow: 1;
   min-width: 0;
@@ -427,5 +427,28 @@ onBeforeUnmount(() => {
 .coupons__fixed {
   font-size: 12px;
   color: var(--qk-text-muted);
+}
+
+.qk-stage {
+  flex: none;
+  border-radius: 24px;
+  padding: 20px;
+  font-weight: 650;
+}
+.qk-stage .kok {
+  float: right;
+  margin-right: -10px;
+}
+.qk-stage p {
+  font-size: 14px;
+  margin: 16px 0 2px;
+}
+.qk-stage strong {
+  font-weight: 850;
+  font-size: 34px;
+  letter-spacing: -0.05em;
+}
+.coupons__image:focus-within {
+  outline: 3px solid #5378ff;
 }
 </style>

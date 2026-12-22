@@ -8,6 +8,8 @@ import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 import javax.sql.DataSource;
 
@@ -25,6 +27,8 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
+import io.micrometer.core.instrument.MeterRegistry;
+
 @ActiveProfiles("classifier")
 @EnabledIfEnvironmentVariable(named = "TEAM12_RUN_INFRA_TESTS", matches = "true")
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE, properties = {
@@ -36,6 +40,9 @@ class GmsQuestionClassificationIntegrationTest {
 
 	@Autowired
 	private JdbcTemplate jdbc;
+
+	@Autowired
+	private MeterRegistry metrics;
 
 	@Autowired
 	private StoredChatQuestionService storedChat;
@@ -104,11 +111,12 @@ class GmsQuestionClassificationIntegrationTest {
 		assertThat(storedChat.register(room, 1)).isFalse();
 		long first = saveAndRegister(1, participant, "문의 sample@example.com 행사 일정 확인해 주세요");
 		long second = saveAndRegister(2, otherParticipant, "행사 일정은 언제인가요?");
-		long rejected = saveAndRegister(3, participant, "응원합니다 오늘도 최고");
+		long rejected = saveAndRegister(3, participant, "다들 응원해 주세요!");
 		long repeatedAsker = saveAndRegister(4, participant, "행사 일정을 알려주세요");
 		long unrelated = saveAndRegister(5, participant, "주차는 가능한가요?");
 		long hostChat = saveAndRegister(6, host, "호스트 채팅인가요?");
 		long ignored = saveAndRegister(7, participant, "ㅋㅋㅋ");
+		long statement = saveAndRegister(8, participant, "응원합니다 오늘도 최고");
 
 		classifier.processRoom(room);
 
@@ -122,6 +130,7 @@ class GmsQuestionClassificationIntegrationTest {
 		assertThat(source(second)).isEqualTo("RULE");
 		assertThat(stage(hostChat)).isNull();
 		assertThat(stage(ignored)).isNull();
+		assertThat(stage(statement)).isNull();
 		assertThat(jdbc.queryForMap("""
 			SELECT asker_count, representative_text FROM question_groups WHERE id = ?
 			""", group)).containsEntry("asker_count", 2)
@@ -253,6 +262,97 @@ class GmsQuestionClassificationIntegrationTest {
 	}
 
 	@Test
+	void basesParallelReviewsOnlyOnConfirmedRepresentatives() {
+		String dated = "오늘 발표 자료는 어디서 받을 수 있나요?";
+		String plain = "발표 자료는 어디서 받을 수 있나요?";
+		String slides = "발표 슬라이드는 어디서 받을 수 있나요?";
+		for (var texts : List.of(List.of(dated, plain, slides), List.of(dated, plain, plain),
+			List.of(plain, slides, dated), List.of(dated, plain, plain, slides, slides))) {
+			GMS.reset();
+			room = insertRoom();
+			useLarge();
+			GMS.respondToReview(body -> {
+				var inputs = chatInputs(body);
+				return IntStream.rangeClosed(1, inputs.size())
+					.mapToObj(i -> "\"q" + i + "\":1").collect(Collectors.joining(",", "{", "}"));
+			});
+			for (int i = 0; i < texts.size(); i++) {
+				saveAndRegister(i + 1, i == 0 ? participant : otherParticipant, texts.get(i));
+			}
+			classifier.processRoom(room);
+			assertThat(jdbc.queryForList("SELECT asker_count FROM question_groups WHERE chat_room_id=?",
+				Integer.class, room)).containsExactly(2);
+			assertThat(jdbc.queryForObject("""
+				SELECT count(*) FROM questions WHERE chat_room_id=? AND stage='GROUPED' AND claim_token IS NULL
+				""", Integer.class, room)).isEqualTo(texts.size());
+			assertThat(GMS.requests()).hasSize(2);
+			var reviews = chatInputs(GMS.requests().getLast().body());
+			assertThat(reviews).hasSize(texts.getFirst().equals(dated) ? texts.size() - 1 : 1);
+			assertThat(reviews).allSatisfy(item -> assertThat(item.path("후보").path("1").stringValue())
+				.isEqualTo(texts.getFirst()));
+		}
+	}
+
+	@Test
+	void comparesIndependentNewTopicsWithinOneReviewBatch() {
+		useLarge();
+		long first = saveAndRegister(1, participant, "오늘 발표 자료는 어디서 받을 수 있나요?");
+		long second = saveAndRegister(2, otherParticipant, "발표 자료는 어디서 받을 수 있나요?");
+		long third = saveAndRegister(3, participant, "내일 발표 자료는 어디서 받을 수 있나요?");
+		long fourth = saveAndRegister(4, otherParticipant, "내일 발표 자료를 어떻게 받을 수 있나요?");
+		GMS.respondToReview(body -> "{\"q1\":1,\"q2\":1}");
+		classifier.processRoom(room);
+
+		assertThat(questionGroupId(first)).isEqualTo(questionGroupId(second));
+		assertThat(questionGroupId(third)).isNotEqualTo(questionGroupId(first));
+		assertThat(questionGroupId(fourth)).isEqualTo(questionGroupId(third));
+		assertThat(GMS.requests()).hasSize(2);
+		assertThat(chatInputs(GMS.requests().getLast().body())).hasSize(2);
+	}
+
+	@Test
+	void replansUnaskedQuestionWhenAnEarlierMemberAddsADayWithoutEmbeddingAgain() {
+		useLarge();
+		long first = saveAndRegister(1, participant, "발표 자료는 어디서 받을 수 있나요?");
+		long second = saveAndRegister(2, otherParticipant, "오늘 발표 자료는 어디서 받을 수 있나요?");
+		long third = saveAndRegister(3, participant, "발표 자료는 어디서 받을 수 있나요?");
+		double before = countDecisions("REPLAN", "REVIEW_ONLY");
+
+		classifier.processRoom(room);
+
+		assertThat(questionGroupId(first)).isEqualTo(questionGroupId(second));
+		assertThat(stage(third)).isEqualTo("PENDING_EMBED");
+		assertThat(countDecisions("REPLAN", "REVIEW_ONLY")).isEqualTo(before + 1);
+		assertThat(jdbc.queryForObject("SELECT claim_token FROM questions WHERE chat_message_id=?",
+			UUID.class, third)).isNull();
+		classifier.processRoom(room);
+		assertThat(questionGroupId(third)).isEqualTo(questionGroupId(first));
+		assertThat(GMS.requests()).hasSize(3);
+		assertThat(GMS.requests().stream().filter(r -> r.body().has("input"))).hasSize(1);
+	}
+
+	@Test
+	void rechecksNewCandidateEvenWhenPreviousReviewDeclined() {
+		useLarge();
+		long first = saveAndRegister(1, participant, "오늘 발표 자료는 어디서 받을 수 있나요?");
+		long second = saveAndRegister(2, participant, "발표 자료는 어디서 받을 수 있나요?");
+		long third = saveAndRegister(3, otherParticipant, "발표 자료를 어떻게 받을 수 있나요?");
+		GMS.respondToReview(body -> "{\"q1\":0,\"q2\":0}");
+		double before = countDecisions("REVIEW_DECLINED", "REVIEW_ONLY");
+		classifier.processRoom(room);
+		assertThat(countDecisions("REVIEW_DECLINED", "REVIEW_ONLY")).isEqualTo(before + 1);
+		assertThat(questionGroupId(second)).isNotEqualTo(questionGroupId(first));
+		assertThat(stage(third)).isEqualTo("PENDING_EMBED");
+		GMS.respondToReview(body -> "{\"q1\":2}");
+		classifier.processRoom(room);
+		assertThat(questionGroupId(third)).isEqualTo(questionGroupId(second));
+	}
+
+	private double countDecisions(String reason, String nearest) {
+		return metrics.counter("qkok.question.placement", "reason", reason, "nearest", nearest).count();
+	}
+
+	@Test
 	void reviewsMissingDayInBothOrdersInsteadOfAutomaticallyMergingEvenIdenticalVectors() {
 		String dated = "오늘 발표 슬라이드는 어디에서 내려받을 수 있나요?";
 		String undated = "방금 보던 발표 자료 다운로드 링크가 궁금해요";
@@ -311,9 +411,11 @@ class GmsQuestionClassificationIntegrationTest {
 		long first = saveAndRegister(1, participant, "오늘 발표 자료 다운로드 링크가 있나요?");
 		long second = saveAndRegister(2, otherParticipant, "발표 자료 다운로드 링크가 있나요?");
 		GMS.setChatStatus(429);
+		double before = countDecisions("REVIEW_FAILED", "REVIEW_ONLY");
 
 		classifier.processRoom(room);
 
+		assertThat(countDecisions("REVIEW_FAILED", "REVIEW_ONLY")).isEqualTo(before + 1);
 		assertThat(GMS.requests()).hasSize(2);
 		assertThat(questionGroupId(first)).isNotEqualTo(questionGroupId(second));
 	}

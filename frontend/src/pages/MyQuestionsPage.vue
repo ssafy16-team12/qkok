@@ -1,15 +1,18 @@
 <script setup>
-import { onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 
-import { api } from '../api/http.js'
+import BottomNav from '../components/BottomNav.vue'
+import KokScene from '../components/KokScene.vue'
 import PageHeader from '../components/PageHeader.vue'
 import { startPolling } from '../participant/polling.js'
+import { useMyQuestionsStore } from '../stores/myQuestions.js'
 
 // 내 질문(C7, QA-11): 내가 쓴 질문과 묶음의 답변 상태.
 const route = useRoute()
 const id = Number(route.params.eventId)
-const questions = ref(null)
+const myQuestions = useMyQuestionsStore()
+const questions = computed(() => myQuestions.byEvent[id] ?? null)
 const error = ref('')
 
 const STATUS = {
@@ -26,9 +29,8 @@ let stopPolling = () => {}
 
 async function load() {
   try {
-    const loaded = await api.get(`/api/me/questions?eventId=${id}`)
+    await myQuestions.load(id)
     if (!disposed) {
-      questions.value = loaded
       error.value = ''
     }
   } catch (failure) {
@@ -58,12 +60,17 @@ function timeText(value) {
     minute: '2-digit',
   })
 }
-</script>
 
+const ordered = computed(() => {
+  const list = questions.value ?? []
+  const answering = list.find((q) => q.groupStatus === 'ANSWERING')
+  return answering ? [answering, ...list.filter((q) => q !== answering)] : list
+})
+</script>
 <template>
-  <div>
+  <div class="qk-screen">
     <PageHeader title="내 질문" :back="`/events/${id}`" />
-    <main class="questions">
+    <main class="qk-stack">
       <p class="qk-muted questions__intro">
         채팅 중 질문으로 보이는 말은 비슷한 질문끼리 묶여 호스트에게 전달돼요
       </p>
@@ -72,43 +79,41 @@ function timeText(value) {
         v-if="questions && questions.length === 0"
         class="qk-muted questions__empty"
       >
-        아직 질문으로 전달된 채팅이 없어요.
+        <KokScene scene="question" /><br />아직 질문으로 전달된 채팅이 없어요.
       </p>
-      <article
-        v-for="question in questions ?? []"
+      <section
+        v-for="(question, index) in ordered"
         :key="question.questionId"
-        class="qk-card questions__card"
-        :class="`questions__card--${state(question).tone}`"
+        :class="{ 'qk-stage': index === 0 }"
       >
-        <div class="questions__top">
-          <span class="questions__status">{{ state(question).label }}</span>
-          <span class="qk-muted questions__time">{{
-            timeText(question.askedAt)
-          }}</span>
-        </div>
-        <strong>{{ question.text }}</strong>
-        <span
-          v-if="
-            question.representativeText &&
-            question.representativeText !== question.text
-          "
-          class="qk-muted questions__rep"
+        <article
+          class="qk-card questions__card"
+          :class="`questions__card--${state(question).tone}`"
         >
-          대표 질문: {{ question.representativeText }}
-        </span>
-      </article>
+          <div class="questions__top">
+            <span class="questions__status">{{ state(question).label }}</span>
+            <span class="qk-muted questions__time">{{
+              timeText(question.askedAt)
+            }}</span>
+          </div>
+          <strong>{{ question.text }}</strong>
+          <span
+            v-if="
+              question.representativeText &&
+              question.representativeText !== question.text
+            "
+            class="qk-muted questions__rep"
+          >
+            대표 질문: {{ question.representativeText }}
+          </span>
+        </article>
+        <KokScene v-if="index === 0" scene="question" />
+      </section>
     </main>
+    <BottomNav group="room" />
   </div>
 </template>
-
 <style scoped>
-.questions {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 16px;
-}
-
 .questions__intro {
   margin: 0 0 4px;
   font-size: 13px;
@@ -174,5 +179,32 @@ function timeText(value) {
 .questions__time,
 .questions__rep {
   font-size: 12px;
+}
+
+.scene {
+  aspect-ratio: 390/180;
+}
+.qk-stage {
+  border-radius: 26px;
+  padding: 16px 0 0;
+}
+.qk-stage article {
+  background: white;
+  color: var(--qk-ink);
+  margin: 0 16px 8px;
+  border: none;
+  border-bottom-left-radius: 4px;
+  --qk-text-muted: #555e57;
+  --qk-accent-text: #116532;
+}
+.qk-stage strong {
+  font-weight: 780;
+  font-size: 24px;
+  line-height: 1.27;
+  color: inherit;
+}
+.questions__status {
+  padding: 5px 10px;
+  font-size: 14px;
 }
 </style>

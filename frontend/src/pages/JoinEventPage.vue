@@ -2,15 +2,21 @@
 import { onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
-import { ApiError, api } from '../api/http.js'
-import { session, startLogin } from '../auth/session.js'
+import { ApiError } from '../api/http.js'
+import { startLogin } from '../auth/session.js'
+import JoinCodeForm from '../components/JoinCodeForm.vue'
+import KokArt from '../components/KokArt.vue'
+import KokScene from '../components/KokScene.vue'
 import PageHeader from '../components/PageHeader.vue'
-import QkokLogo from '../components/QkokLogo.vue'
 import { isCode } from '../participant/joinCode.js'
+import { useMyEventsStore } from '../stores/myEvents.js'
+import { useSessionStore } from '../stores/session.js'
 
 // 참여 코드로 행사를 확인하고 입장한다(ROOM-02, ROOM-05).
 const route = useRoute()
 const router = useRouter()
+const session = useSessionStore()
+const myEvents = useMyEventsStore()
 const code = String(route.params.code ?? '')
 const event = ref(null)
 const error = ref('')
@@ -22,7 +28,7 @@ onMounted(async () => {
     return
   }
   try {
-    event.value = await api.get(`/api/events/by-code/${code}`)
+    event.value = await myEvents.findByCode(code)
   } catch (failure) {
     error.value =
       failure instanceof ApiError && failure.status === 404
@@ -39,7 +45,7 @@ async function join() {
   joining.value = true
   error.value = ''
   try {
-    const joined = await api.post(`/api/events/${event.value.id}/join`)
+    const joined = await myEvents.join(event.value.id)
     router.replace({ name: 'room', params: { eventId: joined.id } })
   } catch (failure) {
     error.value =
@@ -51,138 +57,90 @@ async function join() {
   }
 }
 </script>
-
 <template>
-  <div class="join">
-    <PageHeader back="/join" />
-    <main class="join__main">
-      <span class="join__ring">
-        <span class="join__mark"
-          ><QkokLogo :size="62" background="var(--qk-line)"
-        /></span>
-      </span>
+  <div class="qk-screen">
+    <main class="qk-stage" :class="{ 'qk-stage--green': event }">
+      <PageHeader back="/join" />
       <template v-if="event">
-        <span v-if="event.status === 'LIVE'" class="join__live">LIVE</span>
-        <span v-else-if="event.status === 'SCHEDULED'" class="qk-chip"
-          >시작 전</span
-        >
-        <span v-else class="join__ended">종료</span>
-        <h1>{{ event.title }}</h1>
+        <div class="label">
+          <span v-if="event.status === 'LIVE'" class="qk-live">LIVE</span
+          ><strong v-else>{{
+            event.status === 'SCHEDULED' ? '시작 전' : '종료'
+          }}</strong>
+        </div>
+        <h1 class="qk-stage__title">{{ event.title }}</h1>
+        <KokScene scene="join" />
       </template>
-      <p v-if="error" class="qk-error" role="alert">{{ error }}</p>
+      <template v-else-if="error">
+        <h1 class="qk-stage__title">행사에 들어갈 수<br />없어요</h1>
+        <KokArt name="error" size="74%" motion="nod" />
+      </template>
+      <p v-else role="status">행사를 찾고 있어요…</p>
     </main>
-    <footer class="join__footer">
-      <template v-if="event && event.status !== 'ENDED'">
-        <button
-          v-if="session.user"
-          class="qk-btn qk-btn--block"
-          :disabled="joining"
-          @click="join"
-        >
-          입장하기
-        </button>
-        <template v-else>
-          <button class="qk-btn qk-btn--block join__google" @click="join">
-            Google로 로그인하고 입장
+    <footer class="qk-sheet">
+      <p v-if="error" class="qk-error" role="alert">{{ error }}</p>
+      <JoinCodeForm v-if="!event && error" />
+      <template v-if="event">
+        <div class="qk-row"><KokArt name="kok" />채팅으로 질문을 남겨요</div>
+        <div class="qk-row">
+          <KokArt name="gift" />응모 중에 채팅하면 경품에 응모돼요
+        </div>
+        <div class="qk-row">
+          <KokArt name="bell" />당첨 소식은 알림에서 확인해요
+        </div>
+
+        <template v-if="event.status !== 'ENDED'">
+          <button
+            v-if="session.user"
+            class="qk-btn qk-btn--ink qk-btn--block"
+            :disabled="joining"
+            @click="join"
+          >
+            입장하기
           </button>
-          <p class="qk-muted join__hint">
-            처음이면 닉네임이 자동으로 만들어져요.
-          </p>
+          <template v-else>
+            <button
+              class="qk-btn qk-btn--ink qk-btn--block join__google"
+              @click="join"
+            >
+              Google로 로그인하고 입장
+            </button>
+            <p class="qk-muted join__hint">
+              처음이면 닉네임이 자동으로 만들어져요.
+            </p>
+          </template>
         </template>
+        <RouterLink
+          v-else
+          to="/join"
+          class="qk-btn qk-btn--secondary qk-btn--block"
+        >
+          다른 코드 입력
+        </RouterLink>
       </template>
-      <RouterLink
-        v-else
-        to="/join"
-        class="qk-btn qk-btn--secondary qk-btn--block"
-      >
-        다른 코드 입력
-      </RouterLink>
     </footer>
   </div>
 </template>
-
 <style scoped>
-.join {
-  flex-grow: 1;
+main {
+  flex: 1;
   display: flex;
   flex-direction: column;
+  padding-bottom: 28px;
 }
-
-.join__main {
-  flex-grow: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 18px;
-  padding: 0 20px;
+.label,
+main p {
+  margin: 12px 24px;
+}
+.scene {
+  aspect-ratio: 390/240;
+  margin-top: auto;
+}
+main .kok {
+  margin: auto auto 0;
+}
+footer p {
   text-align: center;
-}
-
-.join__main h1 {
-  margin: 0;
-  font-size: 27px;
-  line-height: 1.35;
-}
-
-.join__ring {
-  width: 112px;
-  height: 112px;
-  padding: 4px;
-  border-radius: 50%;
-  background: conic-gradient(
-    var(--qk-ring-a),
-    var(--qk-ring-b),
-    var(--qk-ring-a)
-  );
-}
-
-.join__mark {
-  width: 100%;
-  height: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border: 4px solid var(--qk-bg);
-  border-radius: 50%;
-  background: var(--qk-line);
-}
-
-.join__live {
-  padding: 3px 8px;
-  border-radius: 4px;
-  background: var(--qk-accent);
-  color: var(--qk-on-accent);
-  font-size: 12px;
-  font-weight: 700;
-}
-
-.join__ended {
-  padding: 3px 8px;
-  border-radius: 4px;
-  background: var(--qk-secondary-bg);
-  color: var(--qk-text-muted);
-  font-size: 12px;
-  font-weight: 700;
-}
-
-.join__footer {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 0 20px 24px;
-}
-
-/* Google 로그인 버튼은 두 모드 모두 흰 바탕에 짙은 글자로 둔다(LoginPage와 같다). */
-.join__google {
-  background: #ffffff;
-  color: #1f1f1f;
-  border: 1px solid var(--qk-line);
-}
-
-.join__hint {
-  margin: 0;
-  font-size: 13px;
-  text-align: center;
+  margin: 12px 0;
 }
 </style>

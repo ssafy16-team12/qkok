@@ -4,10 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -15,6 +17,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.head;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -59,6 +62,7 @@ import org.springframework.security.oauth2.client.registration.ClientRegistratio
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
 import org.springframework.security.oauth2.client.registration.InMemoryClientRegistrationRepository;
 import org.springframework.security.oauth2.core.AuthorizationGrantType;
+import org.springframework.security.oauth2.jwt.BadJwtException;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -83,7 +87,10 @@ import com.nimbusds.jwt.SignedJWT;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import com.team12.platform.auth.repository.AuthUserRepository.UserAccount;
+import com.team12.platform.auth.service.ActiveHostedEventException;
 import com.team12.platform.auth.service.AuthAccountService;
+import com.team12.platform.auth.service.AuthAccountService.Withdrawal;
+import com.team12.platform.auth.service.InvalidNicknameException;
 import com.team12.platform.common.security.CsrfCookie;
 import com.team12.platform.common.security.JwtChatConnections;
 import com.team12.platform.common.security.JwtCookieAuthenticator;
@@ -352,6 +359,91 @@ class GoogleLoginTest {
 	}
 
 	@Test
+	void updatesOnlyTheVerifiedUsersNicknameWithCsrf() throws Exception {
+		var access = accessCookie(42);
+		var csrf = csrf(access);
+		mvc.perform(patch("/api/me").contentType(MediaType.APPLICATION_JSON).content("{\"nickname\":\"새 이름\"}"))
+			.andExpect(status().isUnauthorized());
+		mvc.perform(patch("/api/me").cookie(access).contentType(MediaType.APPLICATION_JSON)
+			.content("{\"nickname\":\"새 이름\"}")).andExpect(status().isForbidden());
+		verifyNoInteractions(accounts);
+
+		when(accounts.updateNickname(42L, "새 이름")).thenReturn(Optional.of(new UserAccount(42, "새 이름", "google")));
+		mvc.perform(patch("/api/me").cookie(access, csrf).header(CsrfCookie.HEADER, csrf.getValue())
+			.contentType(MediaType.APPLICATION_JSON).content("{\"id\":7,\"nickname\":\"새 이름\"}"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.id").value(42))
+			.andExpect(jsonPath("$.nickname").value("새 이름"));
+
+		when(accounts.updateNickname(42L, "가")).thenThrow(new InvalidNicknameException());
+		mvc.perform(patch("/api/me").cookie(access, csrf).header(CsrfCookie.HEADER, csrf.getValue())
+			.contentType(MediaType.APPLICATION_JSON).content("{\"nickname\":\"가\"}"))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
+	}
+
+	@Test
+	void withdrawalRequiresCsrfAndClearsCookiesAfterClosingTheSession() throws Exception {
+		var access = accessCookie(42);
+		var csrf = csrf(access);
+		mvc.perform(delete("/api/me")).andExpect(status().isUnauthorized());
+		mvc.perform(delete("/api/me").cookie(access)).andExpect(status().isForbidden());
+		verifyNoInteractions(accounts, connections);
+
+		when(accounts.withdraw(42L)).thenReturn(Withdrawal.WITHDRAWN);
+		when(connections.allClosed(any())).thenReturn(true);
+		var response = mvc.perform(delete("/api/me").cookie(access, csrf).header(CsrfCookie.HEADER, csrf.getValue()))
+			.andExpect(status().isNoContent())
+			.andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
+			.andReturn().getResponse();
+		assertThat(response.getHeaders(HttpHeaders.SET_COOKIE)).hasSize(2)
+			.allSatisfy(cookie -> assertThat(cookie).contains("Max-Age=0"));
+		verify(revocations).revoke(any());
+	}
+
+	@Test
+	void hostOfAnActiveEventKeepsTheSession() throws Exception {
+		var access = accessCookie(42);
+		var csrf = csrf(access);
+		when(accounts.withdraw(42L)).thenThrow(new ActiveHostedEventException());
+		mvc.perform(delete("/api/me").cookie(access, csrf).header(CsrfCookie.HEADER, csrf.getValue()))
+			.andExpect(status().isConflict())
+			.andExpect(jsonPath("$.code").value("ACTIVE_HOSTED_EVENT"))
+			.andExpect(header().doesNotExist(HttpHeaders.SET_COOKIE));
+		verify(revocations, never()).revoke(any());
+	}
+
+	@Test
+	void revokedTokenOnlyRetriesTheCleanupOfAWithdrawnAccount() throws Exception {
+		var access = accessCookie(42);
+		var csrf = csrf(access);
+		doThrow(new BadJwtException("revoked")).when(revocations).requireActive(any());
+		when(accounts.currentUser(42L)).thenReturn(Optional.of(new UserAccount(42, "남은 사용자", "google")));
+		mvc.perform(delete("/api/me").cookie(access, csrf).header(CsrfCookie.HEADER, csrf.getValue()))
+			.andExpect(status().isUnauthorized());
+		verify(accounts, never()).withdraw(anyLong());
+		verify(revocations, never()).revoke(any());
+
+		when(accounts.currentUser(42L)).thenReturn(Optional.empty());
+		when(connections.allClosed(any())).thenReturn(true);
+		mvc.perform(delete("/api/me").cookie(access, csrf).header(CsrfCookie.HEADER, csrf.getValue()))
+			.andExpect(status().isNoContent());
+		verify(accounts, never()).withdraw(anyLong());
+		verify(revocations).revoke(any());
+	}
+
+	private Cookie accessCookie(long userId) {
+		var issued = jwtIssuer.issueCookie(userId);
+		return new Cookie(issued.getName(), issued.getValue());
+	}
+
+	private MockCookie csrf(Cookie access) throws Exception {
+		var response = mvc.perform(get("/api/csrf").cookie(access))
+			.andExpect(status().isOk()).andReturn().getResponse();
+		return MockCookie.parse(response.getHeader(HttpHeaders.SET_COOKIE));
+	}
+
+	@Test
 	void endUsesOnlyTheSignedInHostAndDoesNotExposeTheStreamBoundary() throws Exception {
 		var issued = jwtIssuer.issueCookie(42);
 		var access = new Cookie(issued.getName(), issued.getValue());
@@ -600,6 +692,7 @@ class GoogleLoginTest {
 			.contentType(MediaType.APPLICATION_JSON).content("{\"title\":\"" + "가".repeat(201) + "\"}"))
 			.andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
 		verifyNoInteractions(rooms);
+		when(rooms.lockActiveHost(42L)).thenReturn(true);
 		when(rooms.insertRoom(eq(42L), eq("행사"), anyString())).thenReturn(Optional.of(17L));
 		mvc.perform(post("/api/events").cookie(access, csrf).header(CsrfCookie.HEADER, csrf.getValue())
 			.contentType(MediaType.APPLICATION_JSON).content("{\"title\":\"  행사  \"}"))

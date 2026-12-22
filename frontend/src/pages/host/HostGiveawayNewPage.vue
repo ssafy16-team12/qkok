@@ -2,9 +2,10 @@
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 
+import KokArt from '../../components/KokArt.vue'
 import HostHeader from '../../components/host/HostHeader.vue'
-import { hostApi } from '../../host/api.js'
 import { errorMessage } from '../../host/event.js'
+import { useHostGiveawaysStore } from '../../stores/hostGiveaways.js'
 
 // C20 경품 만들기(PRIZE-01·03)
 const props = defineProps({ eventId: { type: String, required: true } })
@@ -13,6 +14,7 @@ const MAX_NAME = 100
 const MAX_CAPACITY = 10000
 
 const router = useRouter()
+const hostGiveaways = useHostGiveawaysStore()
 const type = ref('FIRST_COME')
 const prizeName = ref('')
 const capacity = ref(10)
@@ -40,7 +42,7 @@ async function create() {
   submitting.value = true
   error.value = ''
   try {
-    const created = await hostApi.createGiveaway(props.eventId, {
+    const created = await hostGiveaways.create(props.eventId, {
       type: type.value,
       prizeName: prizeName.value.trim(),
       capacity: capacity.value,
@@ -56,7 +58,6 @@ async function create() {
   }
 }
 </script>
-
 <template>
   <div class="host-page">
     <HostHeader
@@ -75,7 +76,11 @@ async function create() {
             :aria-pressed="type === 'FIRST_COME'"
             @click="type = 'FIRST_COME'"
           >
-            <strong>선착순</strong>
+            <KokArt
+              name="bell"
+              :size="84"
+              :motion="type === 'FIRST_COME' ? 'float' : 'none'"
+            /><strong>선착순</strong>
             <span>시작 뒤 먼저 채팅한 순서대로 바로 당첨</span>
           </button>
           <button
@@ -85,7 +90,10 @@ async function create() {
             :aria-pressed="type === 'RANDOM'"
             @click="type = 'RANDOM'"
           >
-            <strong>랜덤 추첨</strong>
+            <KokArt
+              :size="84"
+              :motion="type === 'RANDOM' ? 'float' : 'none'"
+            /><strong>랜덤 추첨</strong>
             <span>응모를 마감하면 그 안에서 무작위로 뽑기</span>
           </button>
         </div>
@@ -148,7 +156,7 @@ async function create() {
       <p v-if="error" class="qk-error" role="alert">{{ error }}</p>
       <div class="host-spacer" />
       <button
-        class="qk-btn qk-btn--block"
+        class="qk-btn qk-btn--ink qk-btn--block"
         type="submit"
         :disabled="!valid || submitting"
       >
@@ -173,7 +181,8 @@ async function create() {
 .new__types legend {
   padding: 0;
   margin-bottom: 10px;
-  font-size: 13px;
+  font-size: 17px;
+  font-weight: 700;
   color: var(--qk-text-sub);
 }
 
@@ -198,26 +207,26 @@ async function create() {
 }
 
 .new__type strong {
-  font-size: 16px;
+  font-size: 21px;
 }
 
 .new__type span {
-  font-size: 12px;
+  font-size: 14px;
   color: var(--qk-text-muted);
   line-height: 1.4;
 }
 
 .new__type--on {
-  background: var(--qk-accent-tint);
-  border-color: var(--qk-accent-text, var(--qk-accent));
+  background: var(--qk-green);
+  border-color: var(--qk-ink);
 }
 
 .new__type--on strong {
-  color: var(--qk-accent-text, var(--qk-accent));
+  color: var(--qk-ink);
 }
 
 .new__type--on span {
-  color: var(--qk-text-sub);
+  color: var(--qk-forest);
 }
 
 .new__stepper {
@@ -245,5 +254,14 @@ async function create() {
   font-size: 18px;
   font-weight: 700;
   text-align: center;
+}
+.kok {
+  align-self: center;
+}
+.new__type {
+  border-radius: 22px;
+}
+.new__types {
+  min-width: 0;
 }
 </style>

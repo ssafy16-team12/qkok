@@ -1,9 +1,11 @@
 package com.team12.platform.room.service;
 
 import org.springframework.context.annotation.Profile;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.team12.platform.common.exception.ApiException;
 import com.team12.platform.room.repository.RoomRepository;
 
 import lombok.AccessLevel;
@@ -24,6 +26,10 @@ public class RoomCreationService {
 		String trimmedTitle = title == null ? "" : title.strip();
 		if (trimmedTitle.isEmpty() || trimmedTitle.codePointCount(0, trimmedTitle.length()) > MAX_TITLE_LENGTH) {
 			throw new InvalidRoomTitleException();
+		}
+		if (!repository.lockActiveHost(hostId)) {
+			// 탈퇴한 계정의 JWT가 아직 만료되지 않았을 수 있다.
+			throw new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHENTICATED", "로그인이 필요합니다.");
 		}
 
 		for (int attempt = 0; attempt < MAX_JOIN_CODE_ATTEMPTS; attempt++) {

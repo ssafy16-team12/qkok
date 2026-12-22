@@ -11,7 +11,7 @@
 
 <p align="center">
   <a href="#-주요-기능">🎬 시연</a> ·
-  <a href="#-서비스-아키텍처">🏗️ 아키텍처</a> ·
+  <a href="#-서비스-아키텍처">🌐 아키텍처</a> ·
   <a href="#-기술-스택">🧰 기술 스택</a> ·
   <a href="#-성능과-트러블슈팅">📊 성능</a> ·
   <a href="#-팀-소개">👥 팀</a>
@@ -25,64 +25,107 @@
 
 ## 🎬 주요 기능
 
+### 🎟️ 행사 개설과 입장
+
+호스트가 행사를 열고 코드를 공유하면 참여자는 Google 로그인 후 코드로 입장합니다.
+
+<p align="center">
+  <img src="docs/images/readme/entry.gif" width="620" alt="호스트가 Qkok Talk를 시작하고 참여자가 코드를 입력해 행사에 입장합니다.">
+</p>
+
+> **[행사별 역할](docs/design/room-01-event-creation.md)** · 행사를 만들 때 개설자의 입장 기록도 저장합니다. 같은 계정으로 다른 행사에 들어가면 그 행사에서는 참여자로 활동할 수 있습니다.
+
 ### 💬 실시간 채팅
 
-참여 코드로 행사에 입장하면 호스트와 참여자가 같은 채팅방에서 대화할 수 있습니다.
+**내 질문 · 경품 · 알림**을 확인하고 돌아와도 대화와 읽던 위치가 유지됩니다.
 
 <p align="center">
-  <img src="docs/images/readme/chat.gif" width="620" alt="왼쪽 호스트가 보낸 환영 인사와 오른쪽 참여자들의 채팅이 두 화면에 함께 표시됩니다.">
+  <img src="docs/images/readme/chat.gif" width="620" alt="행사에 참여한 사람들의 인사와 질문이 두 화면에 같은 순서로 도착합니다.">
 </p>
 
-> **[채팅 순서 유지](backend/src/main/java/com/team12/platform/chat/ws/ChatBroadcaster.java)** · 채팅 서버는 방마다 접수 순번을 매겨 Redis Streams에 기록합니다. 같은 방의 참여자에게는 여러 메시지를 순서대로 묶어 WebSocket으로 보냅니다.
+> **[실시간 전파](backend/src/main/java/com/team12/platform/chat/ws/ChatBroadcaster.java) · [화면 전환](frontend/src/pages/RoomPage.vue)** · 서버는 Redis에 접수한 채팅을 순번대로 묶어 WebSocket으로 보냅니다. 참여자가 같은 행사 안에서 탭을 옮겨도 웹앱은 채팅 구독을 유지합니다.
 
-### 🧩 AI 질문 묶기
+### 🧩 질문 판별과 유사 질문 묶기
 
-AI가 소스 코드 공개를 물은 **4명의 질문을 하나로 묶고**, 개발 언어에 관한 질문은 따로 보여 줍니다.
+소스 코드 공개를 물은 **4명**의 질문이 한곳에 모입니다. 개발 언어를 묻는 질문은 따로 남습니다.
 
 <p align="center">
-  <img src="docs/images/readme/grouping.gif" width="620" alt="오른쪽 채팅에서 소스 코드 공개 질문이 이어지자 왼쪽 대표 질문의 질문자 수가 1명에서 4명으로 늘어납니다.">
+  <img src="docs/images/readme/grouping.gif" width="620" alt="오른쪽의 여러 질문이 왼쪽에서 소스 코드 공개와 개발 언어 두 묶음으로 정리됩니다.">
 </p>
 
-> **[질문 비교](docs/design/qa-127-semantic-review.md)** · 채팅에서 질문을 골라 임베딩으로 문장의 의미가 얼마나 비슷한지 계산합니다. 판단이 애매한 후보는 GPT-4o mini가 한 번의 답변으로 해결할 수 있는지 다시 확인합니다.
+> **[판별 기준](docs/troubleshooting/question-intent.md) · [의미 비교](docs/design/qa-127-semantic-review.md)** · 물음표만으로 질문을 확정하지 않습니다. 호스트에게 묻는 내용이 있는지 먼저 살핀 뒤 임베딩으로 후보를 찾고, 애매한 조합은 AI가 같은 답변으로 해결할 수 있는지 다시 확인합니다.
 
-### 🔔 답변 알림
+### ✍️ 호스트용 AI 답변 초안
 
-호스트가 **답변 시작**을 누르면 참여자는 알림을 받고 **내 질문**에서 답변 상태를 확인합니다.
+호스트는 말투나 강조할 내용을 입력하고, AI가 작성한 초안을 검토한 뒤 직접 답변합니다.
 
 <p align="center">
-  <img src="docs/images/readme/answers.gif" width="620" alt="호스트가 답변을 시작하고 완료하면 참여자의 내 질문에서도 같은 상태가 표시됩니다.">
+  <img src="docs/images/readme/draft.gif" width="620" alt="호스트가 개발 언어에 관한 답변 초안을 만드는 동안 참여자의 내 질문은 답변 대기 상태입니다.">
 </p>
 
-> **[질문자별 알림](docs/design/qa-99-answers.md)** · 답변을 시작하면 서버가 해당 묶음에 질문을 남긴 계정마다 알림을 한 건씩 저장합니다. 발송 워커가 각 계정의 구독 기기에 Web Push를 보냅니다.
+> **[초안 생성](backend/src/main/java/com/team12/platform/question/draft/AnswerDraftService.java)** · 행사 제목, 대표 질문, 요청 내용에서 개인정보를 가린 뒤 GMS에 보냅니다. 초안은 호스트만 보며 생성만으로 답변 상태가 바뀌지 않습니다.
 
-### 🎁 선착순 경품
+### 🔔 답변 알림과 내 질문
 
-경품이 열리면 채팅 한 번으로 응모합니다. 서버에 접수된 순서로 당첨자를 정하고 **내 당첨**에 쿠폰을 지급합니다.
+**답변 시작**을 누르면 해당 질문을 한 참여자에게 알림이 갑니다. **내 질문**에서 답변 중과 완료 상태를 확인합니다.
 
 <p align="center">
-  <img src="docs/images/readme/first-come.gif" width="620" alt="아이스 아메리카노 선착순 이벤트에서 참여자가 저요!를 보내고 당첨 안내를 받습니다.">
+  <img src="docs/images/readme/answers.gif" width="620" alt="참여자가 앱 내 알림을 열고 내 질문에서 답변 상태를 확인합니다.">
 </p>
 
-> **[당첨과 쿠폰 지급](backend/src/main/java/com/team12/platform/giveaway/selection/FirstComeJudge.java)** · 경품 시작 이후의 채팅을 접수 순번대로 확인해 계정당 한 번만 집계합니다. 당첨 기록과 쿠폰 배정을 한 트랜잭션에 저장해 둘 중 하나만 처리되는 일을 막습니다.
+> **[질문자별 알림](docs/design/qa-99-answers.md)** · 같은 묶음에 여러 번 질문해도 계정마다 알림 한 건을 저장합니다. 푸시를 구독한 기기에는 발송 워커가 Web Push를 보냅니다.
+
+### 🎁 선착순 경품과 당첨함
+
+경품이 열리면 채팅 한 번으로 응모합니다. 당첨 화면에서 쿠폰을 받고 **당첨함**에서 다시 열 수 있습니다.
+
+<p align="center">
+  <img src="docs/images/readme/first-come.gif" width="620" alt="참여자가 아이스 아메리카노 경품에 응모하고 당첨 화면에서 쿠폰 받기 버튼을 확인합니다.">
+</p>
+
+> **[당첨과 쿠폰 지급](backend/src/main/java/com/team12/platform/giveaway/selection/FirstComeJudge.java)** · 접수 순번대로 계정당 한 번만 응모를 인정합니다. 당첨과 쿠폰 배정을 함께 저장하고, 참여자가 수령하면 경품 현황에 반영합니다.
 
 ### 🎲 랜덤 추첨
 
-응모 기간에 채팅을 여러 번 보내도 추첨 기회는 한 번입니다. 결과는 **경품 현황**에서 바로 확인할 수 있습니다.
+호스트가 응모를 마감하고 추첨하면 참여자는 **경품 현황**에서 결과를 확인합니다.
 
 <p align="center">
-  <img src="docs/images/readme/draw.gif" width="620" alt="호스트가 응모를 마감하고 추첨하면 참여자의 경품 현황에 당첨자가 표시됩니다.">
+  <img src="docs/images/readme/draw.gif" width="620" alt="호스트가 치킨 교환권 응모를 마감하고 추첨한 뒤 참여자 화면에 당첨 결과가 표시됩니다.">
 </p>
 
-> **[응모자 확정과 추첨](backend/src/main/java/com/team12/platform/giveaway/selection/RandomDrawService.java)** · 마감 순번까지 채팅이 모두 저장되면 호스트와 중복 계정을 제외해 응모자 명단을 확정합니다. 서버는 `SecureRandom`으로 명단을 섞어 당첨자를 뽑습니다.
+> **[응모자 확정과 추첨](backend/src/main/java/com/team12/platform/giveaway/selection/RandomDrawService.java)** · 마감 순번까지 채팅이 저장되면 호스트와 중복 계정을 제외합니다. 서버는 `SecureRandom`으로 명단을 섞어 당첨자를 뽑습니다.
+
+### 🗓️ 참여한 행사와 재입장
+
+진행 중인 행사에는 코드 없이 돌아갑니다. 종료된 행사도 **참여한 행사**에서 경품 결과를 다시 볼 수 있습니다.
+
+<p align="center">
+  <img src="docs/images/readme/history.gif" width="620" alt="참여한 행사 목록에서 지난 경품 현황을 확인한 후 진행 중인 Qkok Talk에 돌아갑니다.">
+</p>
+
+> **[행사 목록과 이동](frontend/src/participant/myEvents.js)** · 서버가 로그인한 사용자의 입장 기록을 최근 순으로 최대 50건 돌려줍니다. 웹앱은 행사별 역할에 따라 운영 화면이나 참여자 화면을 엽니다.
 
 <details>
-<summary>📱 화면별 이미지와 시연 정보</summary>
+<summary>📱 주요 화면과 영상 구간 보기</summary>
 
-| 행사 운영과 채팅 | 질문 목록과 내 질문 | 경품 운영과 내 당첨 |
+| 실시간 채팅 | 답변 중인 질문 | 경품 당첨 |
 | :---: | :---: | :---: |
-| [![행사 운영과 채팅](docs/images/readme/live.png)](docs/images/readme/live.png) | [![질문 목록과 내 질문](docs/images/readme/questions.png)](docs/images/readme/questions.png) | [![경품 운영과 내 당첨](docs/images/readme/prizes.png)](docs/images/readme/prizes.png) |
+| [![실시간 채팅](docs/images/readme/live.png)](docs/images/readme/live.png) | [![질문 목록과 내 질문](docs/images/readme/questions.png)](docs/images/readme/questions.png) | [![경품 운영과 당첨 화면](docs/images/readme/prizes.png)](docs/images/readme/prizes.png) |
 
-GIF는 실제 시연 영상에서 장면을 발췌해 재생 속도와 호스트 화면 색상을 조정했습니다. 표지와 정지 화면은 실제 Vue 화면에 예시 데이터를 넣었습니다.
+GIF는 6분 46초 분량의 녹화본에서 두 화면을 함께 발췌하고 재생 속도를 조정했습니다.
+
+| 구간 | 주요 장면 |
+| --- | --- |
+| 00:00–00:35 | 로그인 · 개설 · 참여 코드 · 입장 |
+| 00:35–01:08 | 실시간 채팅 · 질문 판별 · 유사 질문 묶기 |
+| 01:08–01:31 | 답변 시작 · 앱 내 알림 · 완료 |
+| 01:31–02:13 | 가상 참여자 1만 명 입장과 구독 · 평시 채팅 |
+| 02:13–02:57 | 선착순 응모 · 2,500명 집중 전송과 수신 확인 · 당첨 연출 |
+| 02:57–03:29 | 쿠폰 수령 · 당첨함 재열람 · 지급 상태 갱신 |
+| 03:29–04:24 | 랜덤 경품 생성 · 이미지와 코드 등록 · 마감 · 추첨 · 배정 |
+| 04:24–05:14 | 행사 종료 · 경품 결과와 내 당첨 조회 |
+| 05:14–05:46 | 행사 이력 · 종료된 행사 경품 조회 · 진행 중인 행사 재입장 |
+| 05:46–06:46 | 내 질문 · AI 초안 요청과 검토 · 답변 시작과 완료 |
 
 [시연 환경 구성](https://github.com/ssafy16-team12/qkok-traffic-generator/blob/main/tools/local/README.md) · [촬영 안내](https://github.com/ssafy16-team12/qkok-traffic-generator/blob/main/docs/filming.md)
 
@@ -97,11 +140,13 @@ GIF는 실제 시연 영상에서 장면을 발췌해 재생 속도와 호스트
   <a href="docs/design/qa-127-semantic-review.md">🧠 AI 워커</a>
 </p>
 
+호스트용 AI 답변 초안은 API 서버가 GMS에 요청합니다. 초안 기록은 MyBatis로 별도 MySQL에 저장합니다.
+
 ## 🧰 기술 스택
 
 <p align="center">
   <strong>프론트엔드</strong><br>
-  <img src="docs/images/readme/stack/web.svg" width="640" alt="Vue 3, Vite, JavaScript, WebSocket STOMP, Web Push">
+  <img src="docs/images/readme/stack/web.svg" width="640" alt="Vue 3, Pinia, Vite, JavaScript, WebSocket STOMP, Web Push">
 </p>
 
 <p align="center">
@@ -111,7 +156,7 @@ GIF는 실제 시연 영상에서 장면을 발췌해 재생 속도와 호스트
 
 <p align="center">
   <strong>데이터 · AI</strong><br>
-  <img src="docs/images/readme/stack/data.svg" width="640" alt="PostgreSQL 16, Redis 7, Flyway, pgvector, SSAFY GMS">
+  <img src="docs/images/readme/stack/data.svg" width="640" alt="PostgreSQL 16, MySQL 8.4, Redis 7, Flyway, pgvector, SSAFY GMS">
 </p>
 
 <p align="center">
@@ -119,7 +164,11 @@ GIF는 실제 시연 영상에서 장면을 발췌해 재생 속도와 호스트
   <img src="docs/images/readme/stack/infra.svg" width="640" alt="Vercel, Nginx, Docker, Amazon EC2, Amazon S3">
 </p>
 
+웹 화면은 Vue Router로 이동하고 Pinia로 로그인과 행사 정보를 공유합니다. 로컬에서는 Docker Compose와 MinIO를 사용하며 GitHub Actions로 변경 사항을 검증합니다.
+
 ## 📊 성능과 트러블슈팅
+
+아래 수치는 별도 시험 기록입니다. 영상에서 2,500명이 집중 전송한 장면과 시험 조건이 다릅니다.
 
 | 로컬 시험 | 결과 | 측정 근거 |
 | --- | --- | --- |
@@ -127,6 +176,7 @@ GIF는 실제 시연 영상에서 장면을 발췌해 재생 속도와 호스트
 | ⚡ 1만 명 중 5,000명이 3초 안에 전송 | DB **5,000건** 저장 · **2,877건** 전원 수신 확인 후 관측 중단 | [STOMP 연결이 끊긴 이유](docs/troubleshooting/chat-stomp-timeout.md) |
 | 🧠 실제 GMS 질문 묶기 · Redis 접수부터 DB 반영까지 | 평시 p95 **2.815초** · 대규모 5회 합산 p95 **8.357초** | [시험 조건과 편입 정확도](docs/troubleshooting/question-clustering.md#qa-127-운영-코드-검증) |
 
+- 🔎 [응모나 잡담이 질문 목록에 올라오는 문제를 어떻게 줄였을까?](docs/troubleshooting/question-intent.md)
 - 🧩 [유사도가 0.9256인데 왜 ‘2부’ 질문이 나뉘었을까?](docs/troubleshooting/question-session-particles.md)
 - 🚦 [한 행사에 질문이 몰려도 다른 행사를 처리하려면?](docs/troubleshooting/question-classifier-performance.md)
 - 🔎 [표현이 다른 질문을 언제 AI로 다시 비교할까?](docs/adr/0007-semantic-placement.md)

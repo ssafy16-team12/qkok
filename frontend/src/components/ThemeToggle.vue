@@ -1,8 +1,10 @@
 <script setup>
-import { PREFERENCES, setThemePreference, theme } from '../theme/theme.js'
+import { useThemeStore } from '../stores/theme.js'
+import { PREFERENCES } from '../theme/theme.js'
 
 // 테마 선택(시스템·라이트·다크). 마이페이지 등 설정 화면에 둔다.
 const LABELS = { system: '시스템', light: '라이트', dark: '다크' }
+const theme = useThemeStore()
 </script>
 
 <template>
@@ -15,7 +17,7 @@ const LABELS = { system: '시스템', light: '라이트', dark: '다크' }
       class="theme-toggle__option"
       :class="{ 'theme-toggle__option--on': theme.preference === preference }"
       :aria-checked="theme.preference === preference"
-      @click="setThemePreference(preference)"
+      @click="theme.choose(preference)"
     >
       {{ LABELS[preference] }}
     </button>

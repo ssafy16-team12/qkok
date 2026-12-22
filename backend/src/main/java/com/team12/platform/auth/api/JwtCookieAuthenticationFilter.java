@@ -26,14 +26,14 @@ import lombok.RequiredArgsConstructor;
 final class JwtCookieAuthenticationFilter extends OncePerRequestFilter {
 	private final JwtCookieAuthenticator authenticator;
 	private final AuthenticationEntryPoint authenticationEntryPoint;
-	private final RequestMatcher logout;
+	private final RequestMatcher revocationExempt;
 
 	@Override
 	protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
 		throws ServletException, IOException {
 		JwtPrincipal principal;
 		try {
-			principal = logout.matches(request) ? authenticator.verifyForLogout(request)
+			principal = revocationExempt.matches(request) ? authenticator.verifyForLogout(request)
 				: authenticator.authenticate(request);
 		} catch (AuthenticationServiceException ex) {
 			authenticationEntryPoint.commence(request, response, ex);

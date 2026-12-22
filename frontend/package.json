@@ -15,6 +15,7 @@
   },
   "dependencies": {
     "@stomp/stompjs": "7.5.0",
+    "pinia": "4.1.0",
     "vue": "3.5.47",
     "vue-router": "4.6.5"
   },
@@ -25,6 +26,7 @@
     "eslint-config-prettier": "10.1.9",
     "eslint-plugin-vue": "10.13.0",
     "globals": "17.15.0",
+    "jsdom": "31.3.0",
     "prettier": "3.10.2",
     "vite": "7.3.8",
     "vitest": "4.1.12"

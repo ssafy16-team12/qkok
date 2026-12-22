@@ -1,7 +1,7 @@
+import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { createMemoryHistory } from 'vue-router'
 
-import { session } from '../auth/session.js'
 import { createAppRouter } from '../router.js'
 
 function meReplies(status, body) {
@@ -11,8 +11,7 @@ function meReplies(status, body) {
 }
 
 beforeEach(() => {
-  session.user = null
-  session.checked = false
+  setActivePinia(createPinia())
   vi.stubGlobal('fetch', vi.fn())
   vi.stubGlobal('sessionStorage', {
     getItem: () => null,

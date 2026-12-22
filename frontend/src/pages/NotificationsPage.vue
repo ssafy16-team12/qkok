@@ -1,21 +1,27 @@
 <script setup>
+import { storeToRefs } from 'pinia'
 import { onMounted, ref } from 'vue'
+import { useRoute } from 'vue-router'
 
-import { api } from '../api/http.js'
+import KokArt from '../components/KokArt.vue'
 import PageHeader from '../components/PageHeader.vue'
 import PushBanner from '../components/PushBanner.vue'
+import { notificationsBack } from '../participant/backLinks.js'
+import { useNotificationsStore } from '../stores/notifications.js'
 
 // 알림 목록(C11, NOTI-03): 본인 알림을 최신순으로, 다음 쪽은 nextBefore로.
-const items = ref([])
-const nextBefore = ref(null)
+// 뒤로가기는 종 아이콘을 누른 화면(from)으로 돌아간다.
+const route = useRoute()
+const notifications = useNotificationsStore()
+const { items, nextBefore } = storeToRefs(notifications)
 const loaded = ref(false)
 const busy = ref(false)
 const error = ref('')
 
 const KINDS = {
-  WON: { title: '경품에 당첨됐어요', icon: 'trophy' },
+  WON: { title: '경품에 당첨됐어요', icon: 'win' },
   COUPON_ASSIGNED: { title: '기프티콘이 도착했어요', icon: 'gift' },
-  ANSWER_STARTED: { title: '내 질문에 답변을 시작했어요', icon: 'chat' },
+  ANSWER_STARTED: { title: '내 질문에 답변을 시작했어요', icon: 'kok' },
 }
 
 onMounted(() => load())
@@ -24,10 +30,7 @@ async function load(before = null) {
   busy.value = true
   error.value = ''
   try {
-    const query = before === null ? '' : `?before=${encodeURIComponent(before)}`
-    const page = await api.get(`/api/me/notifications${query}`)
-    items.value = before === null ? page.items : [...items.value, ...page.items]
-    nextBefore.value = page.nextBefore ?? null
+    await notifications.load(before)
   } catch (failure) {
     error.value = failure.message
   } finally {
@@ -37,7 +40,7 @@ async function load(before = null) {
 }
 
 function kind(item) {
-  return KINDS[item.type] ?? { title: '새 알림', icon: 'chat' }
+  return KINDS[item.type] ?? { title: '새 알림', icon: 'kok' }
 }
 
 function link(item) {
@@ -65,13 +68,19 @@ function timeText(value) {
     day: 'numeric',
   })
 }
-</script>
 
+function day(value) {
+  const date = new Date(value)
+  return date.toDateString() === new Date().toDateString()
+    ? '오늘'
+    : date.toLocaleDateString('ko-KR')
+}
+</script>
 <template>
   <div>
-    <PageHeader title="알림" back="/" />
-    <PushBanner />
-    <main class="notices">
+    <PageHeader title="알림" :back="notificationsBack(route.query.from)" />
+    <main class="notices qk-stack">
+      <PushBanner />
       <p v-if="error" class="qk-error notices__error" role="alert">
         {{ error }}
       </p>
@@ -79,55 +88,37 @@ function timeText(value) {
         v-if="loaded && items.length === 0 && !error"
         class="qk-muted notices__empty"
       >
-        아직 받은 알림이 없어요.
+        <KokArt name="bell" :size="124" /><br />아직 받은 알림이 없어요.
       </p>
-      <RouterLink
-        v-for="item in items"
-        :key="item.id"
-        :to="link(item)"
-        class="notices__item"
-      >
-        <span
-          class="notices__icon"
-          :class="{ 'notices__icon--on': item.type !== 'ANSWER_STARTED' }"
-          aria-hidden="true"
+      <template v-for="(item, index) in items" :key="item.id">
+        <h2
+          v-if="
+            !index || day(items[index - 1].createdAt) !== day(item.createdAt)
+          "
+          class="qk-subtitle"
         >
-          <svg
-            width="20"
-            height="20"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-          >
-            <template v-if="kind(item).icon === 'gift'">
-              <rect x="3" y="8" width="18" height="4" rx="1" />
-              <path d="M12 8v13M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7" />
-            </template>
-            <template v-else-if="kind(item).icon === 'trophy'">
-              <path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4z" />
-            </template>
-            <path
-              v-else
-              d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"
-            />
-          </svg>
-        </span>
-        <span class="notices__body">
-          <strong>{{ kind(item).title }}</strong>
-          <span v-if="detail(item)" class="notices__detail">{{
-            detail(item)
-          }}</span>
-          <span class="qk-muted notices__meta">
-            <template v-if="item.payload?.eventTitle"
-              >{{ item.payload.eventTitle }},
-            </template>
-            {{ timeText(item.createdAt) }}
+          {{ day(item.createdAt) }}
+        </h2>
+        <RouterLink :to="link(item)" class="qk-card qk-row">
+          <KokArt
+            :name="kind(item).icon"
+            :prize="item.type === 'COUPON_ASSIGNED' ? detail(item) : ''"
+            :size="62"
+          />
+          <span class="notices__body">
+            <strong>{{ kind(item).title }}</strong>
+            <span v-if="detail(item)" class="notices__detail">{{
+              detail(item)
+            }}</span>
+            <span class="qk-muted notices__meta">
+              <template v-if="item.payload?.eventTitle"
+                >{{ item.payload.eventTitle }},
+              </template>
+              {{ timeText(item.createdAt) }}
+            </span>
           </span>
-        </span>
-      </RouterLink>
+        </RouterLink></template
+      >
       <button
         v-if="nextBefore !== null"
         class="qk-btn qk-btn--secondary notices__more"
@@ -139,71 +130,24 @@ function timeText(value) {
     </main>
   </div>
 </template>
-
 <style scoped>
-.notices {
-  display: flex;
-  flex-direction: column;
-  padding: 4px 0 16px;
+h2 {
+  margin-top: 10px;
 }
-
-.notices__error,
-.notices__empty {
-  padding: 16px;
+.qk-row {
+  padding: 14px;
+  border: none;
 }
-
-.notices__empty {
-  padding-top: 40px;
-  text-align: center;
-}
-
-.notices__item {
-  display: flex;
-  gap: 12px;
-  padding: 16px;
-  border-bottom: 1px solid var(--qk-divider);
-}
-
-.notices__icon {
-  width: 40px;
-  height: 40px;
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 50%;
-  background: var(--qk-surface);
-  color: var(--qk-text-sub);
-}
-
-.notices__icon--on {
-  background: var(--qk-accent-tint);
-  color: var(--qk-accent-text);
-}
-
 .notices__body {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  min-width: 0;
+  display: grid;
+  gap: 5px;
 }
-
-.notices__body strong {
-  font-size: 15px;
-  font-weight: 600;
-}
-
 .notices__detail {
-  color: var(--qk-text-sub);
-  font-size: 14px;
-  overflow-wrap: anywhere;
+  font-size: 15px;
+  font-weight: 500;
 }
-
-.notices__meta {
-  font-size: 12px;
-}
-
-.notices__more {
-  margin: 16px;
+.notices__empty {
+  text-align: center;
+  margin-top: 48px;
 }
 </style>

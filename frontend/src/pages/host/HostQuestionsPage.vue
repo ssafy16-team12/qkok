@@ -1,8 +1,10 @@
 <script setup>
 import { computed, ref } from 'vue'
 
+import BottomNav from '../../components/BottomNav.vue'
+import KokArt from '../../components/KokArt.vue'
+import AnswerDraftPanel from '../../components/host/AnswerDraftPanel.vue'
 import HostHeader from '../../components/host/HostHeader.vue'
-import { hostApi } from '../../host/api.js'
 import { errorMessage, useHostEvent } from '../../host/event.js'
 import { useLiveRefresh } from '../../host/live.js'
 import {
@@ -10,19 +12,23 @@ import {
   formatTime,
   questionCounts,
   sortQuestionGroups,
-  unassignedGroups,
 } from '../../host/model.js'
+import { useHostQuestionsStore } from '../../stores/hostQuestions.js'
 
 // C18 질문 목록(QA-05·07·08·09·10)
 const props = defineProps({ eventId: { type: String, required: true } })
 
 const { problem, load: loadEvent, live } = useHostEvent(props.eventId)
+const hostQuestions = useHostQuestionsStore()
 const filter = ref('ALL')
-const groups = ref([])
-const unassigned = ref([])
-const loaded = ref(false)
+const groups = computed(() => hostQuestions.groupsOf(props.eventId))
+const unassigned = computed(() => hostQuestions.unassignedOf(props.eventId))
+// 다른 탭에서 이미 읽었으면 그 목록을 먼저 보인다.
+const loaded = ref(hostQuestions.loaded(props.eventId))
 const error = ref('')
 const busyGroup = ref(null)
+// AI 답변 초안 패널을 펼친 묶음(F1310). 한 번에 하나만 연다
+const draftGroup = ref(null)
 // 묶이지 않은 채팅 중 원문을 펼쳐 볼 단계(QA-07·08, 읽기 전용)
 const openStage = ref(null)
 
@@ -45,13 +51,7 @@ async function load() {
     return
   }
   try {
-    const [all, unverified, ungrouped] = await Promise.all([
-      hostApi.findQuestionGroups(props.eventId, QUESTION_FILTERS[0].statuses),
-      hostApi.findUnverifiedQuestions(props.eventId),
-      hostApi.findUngroupedQuestions(props.eventId),
-    ])
-    groups.value = all
-    unassigned.value = unassignedGroups([...unverified, ...ungrouped])
+    await hostQuestions.load(props.eventId)
     loaded.value = true
   } catch (failure) {
     error.value = errorMessage(failure)
@@ -74,9 +74,9 @@ async function answer(group) {
   error.value = ''
   try {
     if (group.status === 'ANSWERING') {
-      await hostApi.endAnswer(group.groupId)
+      await hostQuestions.endAnswer(group.groupId)
     } else {
-      await hostApi.startAnswer(group.groupId)
+      await hostQuestions.startAnswer(group.groupId)
     }
     await refresh()
   } catch (failure) {
@@ -86,7 +86,6 @@ async function answer(group) {
   }
 }
 </script>
-
 <template>
   <div class="host-page">
     <HostHeader
@@ -114,7 +113,7 @@ async function answer(group) {
         v-if="loaded && visibleGroups.length === 0"
         class="qk-muted questions__empty"
       >
-        아직 이 상태의 질문이 없어요
+        <KokArt name="empty" :size="138" /><br />아직 이 상태의 질문이 없어요
       </p>
       <article
         v-for="group in visibleGroups"
@@ -134,26 +133,44 @@ async function answer(group) {
             class="questions__askers"
             :class="{ 'host-accent': group.status === 'ANSWERING' }"
           >
-            {{ group.askerCount }}명
+            {{ group.askerCount }}명이 질문
           </span>
         </div>
         <span class="questions__text">{{ group.representativeText }}</span>
-        <button
-          v-if="group.status === 'ANSWERING'"
-          class="qk-btn qk-btn--block questions__action"
-          :disabled="busyGroup !== null || !live"
-          @click="answer(group)"
-        >
-          답변 완료
-        </button>
-        <button
-          v-else-if="group.status === 'OPEN'"
-          class="qk-btn qk-btn--secondary qk-btn--block questions__action"
-          :disabled="busyGroup !== null || !live"
-          @click="answer(group)"
-        >
-          답변 시작
-        </button>
+        <div v-if="group.status !== 'ANSWERED'" class="actions">
+          <button
+            v-if="group.status === 'ANSWERING'"
+            class="qk-btn qk-btn--block questions__action"
+            :disabled="busyGroup !== null || !live"
+            @click="answer(group)"
+          >
+            답변 완료
+          </button>
+          <button
+            v-else-if="group.status === 'OPEN'"
+            class="qk-btn qk-btn--secondary qk-btn--block questions__action"
+            :disabled="busyGroup !== null || !live"
+            @click="answer(group)"
+          >
+            답변 시작
+          </button>
+
+          <button
+            type="button"
+            class="questions__draft-toggle"
+            :aria-expanded="draftGroup === group.groupId"
+            @click="
+              draftGroup = draftGroup === group.groupId ? null : group.groupId
+            "
+          >
+            {{ draftGroup === group.groupId ? 'AI 초안 닫기' : 'AI 답변 초안' }}
+          </button>
+        </div>
+        <AnswerDraftPanel
+          v-if="group.status !== 'ANSWERED' && draftGroup === group.groupId"
+          :group-id="group.groupId"
+          :disabled="!live"
+        />
       </article>
     </main>
 
@@ -194,6 +211,7 @@ async function answer(group) {
         </li>
       </ul>
     </section>
+    <BottomNav group="host" />
   </div>
 </template>
 
@@ -226,10 +244,6 @@ async function answer(group) {
   border: 1px solid transparent;
 }
 
-.questions__card--answering {
-  border-color: var(--qk-accent-text, var(--qk-accent));
-}
-
 .questions__meta {
   display: flex;
   align-items: center;
@@ -243,20 +257,60 @@ async function answer(group) {
 }
 
 .questions__text {
-  font-size: 16px;
-  font-weight: 600;
+  font-size: 19px;
+  font-weight: 700;
   line-height: 1.4;
   overflow-wrap: anywhere;
 }
 
-.questions__action {
-  height: 42px;
-  font-size: 15px;
+.questions__card--answering {
+  background: var(--qk-forest);
+  color: white;
+  border: 0;
+  padding: 20px;
 }
-
+.questions__card--answering .questions__text {
+  font-size: 27px;
+  font-weight: 780;
+  line-height: 1.24;
+  margin: 6px 0 12px;
+  letter-spacing: -0.045em;
+}
+.questions__card--answering .host-accent {
+  color: var(--qk-green);
+}
+.actions {
+  display: flex;
+  gap: 8px;
+}
+.actions button {
+  flex: 1;
+  padding: 0 6px;
+  font-size: 15px;
+  min-height: 48px;
+  width: auto;
+}
+.questions__draft-toggle {
+  border: 1px solid var(--qk-line);
+  background: transparent;
+  color: inherit;
+  border-radius: 16px;
+  font-weight: 700;
+}
+.questions__card--answering .questions__draft-toggle {
+  border-color: #ffffff77;
+}
+@media (max-height: 650px) {
+  .host-page {
+    overflow: auto;
+  }
+  .questions__list {
+    min-height: 280px;
+  }
+}
 .questions__unassigned {
   flex-shrink: 0;
-  padding: 12px 16px 16px;
+  padding: 12px 12px 16px;
   background: var(--qk-surface-low);
   display: flex;
   flex-direction: column;
@@ -271,7 +325,7 @@ async function answer(group) {
 
 .questions__grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 8px;
 }
 
@@ -285,14 +339,15 @@ async function answer(group) {
   background: var(--qk-surface);
   border: 1px solid transparent;
   border-radius: var(--qk-radius);
-  padding: 10px 12px;
+  padding: 8px 4px;
+  text-align: center;
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
+  align-items: center;
   gap: 2px;
   color: var(--qk-text);
   font: inherit;
-  text-align: left;
+
   cursor: pointer;
 }
 
@@ -304,7 +359,7 @@ async function answer(group) {
   margin: 0;
   padding: 0;
   list-style: none;
-  max-height: 30vh;
+  max-height: min(20dvh, 172px);
   overflow-y: auto;
   display: flex;
   flex-direction: column;
@@ -332,7 +387,7 @@ async function answer(group) {
 }
 
 .questions__stat strong {
-  font-size: 18px;
+  font-size: 22px;
 }
 
 .questions__stat span {

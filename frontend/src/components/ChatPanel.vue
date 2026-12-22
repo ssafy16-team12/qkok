@@ -1,10 +1,22 @@
 <script setup>
-import { computed, nextTick, ref, watch } from 'vue'
+import {
+  computed,
+  nextTick,
+  onActivated,
+  onMounted,
+  onUnmounted,
+  ref,
+  watch,
+} from 'vue'
+import { onBeforeRouteLeave } from 'vue-router'
 
+import { atBottom, scrollsTo } from '../participant/chatScroll.js'
 import { scrollChange, scrollKey } from '../participant/chatState.js'
+import KokArt from './KokArt.vue'
 
 // 채팅 목록과 입력창(C5, C6). 상태 관리는 화면(RoomPage)이 하고 여기는 보여 주기만 한다.
 const props = defineProps({
+  quick: Boolean,
   items: { type: Array, required: true },
   disabled: { type: Boolean, default: false },
   cooldown: { type: Number, default: 0 },
@@ -45,25 +57,81 @@ function reasonText(reason) {
   return REASONS[reason] ?? '보내지 못했어요'
 }
 
-// 새 채팅이 오면 사용자가 아래쪽을 보고 있을 때만, 내가 보내거나 내 채팅 상태가 바뀌면 항상 맨 아래로 내린다.
-const NEAR_BOTTOM = 80
+// 새 채팅이 오면 맨 아래를 따라가는 중일 때만, 내가 보내거나 내 채팅 상태가 바뀌면 항상 맨 아래로 내린다.
+// 따라가는 중인지는 사용자의 스크롤로만 정하고, 위에 배너가 생기거나 사라져 목록 크기가 바뀌면 맨 아래를 다시 맞춘다.
 const key = computed(() => scrollKey(props.items))
+let following = true
+let resizes = null
 
-watch(key, async (after, before) => {
-  const el = list.value
-  const nearBottom =
-    !el || el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_BOTTOM
-  const change = scrollChange(before ?? '', after)
-  await nextTick()
-  if (change === 'mine' || (change === 'incoming' && nearBottom)) {
-    el?.scrollTo({ top: el.scrollHeight })
+function toBottom() {
+  list.value?.scrollTo({ top: list.value.scrollHeight })
+}
+
+function onScroll() {
+  if (!list.value?.isConnected) return
+  following = atBottom(list.value)
+}
+
+// KeepAlive가 목록을 DOM에서 떼면 스크롤 위치가 초기화된다.
+// 앞쪽 채팅이 300건 한도로 밀려나도 같은 줄을 찾도록, 떠날 때만 보이는 첫 행을 기억한다.
+let reading = null
+onBeforeRouteLeave(() => {
+  if (following) return
+  const top = list.value.getBoundingClientRect().top
+  for (const row of list.value.children) {
+    const rect = row.getBoundingClientRect()
+    if (rect.bottom > top) {
+      reading = { row, offset: rect.top - top }
+      break
+    }
   }
 })
-</script>
 
+onActivated(() => {
+  if (reading) {
+    const { row, offset } = reading
+    const el = list.value
+    el.scrollTop = el.contains(row)
+      ? el.scrollTop +
+        row.getBoundingClientRect().top -
+        el.getBoundingClientRect().top -
+        offset
+      : 0
+    reading = null
+  } else if (following) {
+    toBottom()
+  }
+})
+
+watch(key, async (after, before) => {
+  const change = scrollChange(before ?? '', after)
+  await nextTick()
+  if (scrollsTo(change, following)) {
+    toBottom()
+  }
+})
+
+onMounted(() => {
+  resizes = new ResizeObserver(() => following && toBottom())
+  resizes.observe(list.value)
+})
+
+onUnmounted(() => resizes?.disconnect())
+
+function nameColor(name) {
+  let hash = 0
+  for (const char of name ?? '') hash = (hash * 31 + char.codePointAt(0)) % 360
+  return { '--hue': hash }
+}
+</script>
 <template>
   <section class="chat">
-    <ol ref="list" class="chat__list" aria-live="polite">
+    <ol
+      ref="list"
+      class="chat__list"
+      aria-live="polite"
+      @scroll.passive="onScroll"
+    >
       <li
         v-for="item in items"
         :key="item.seq ?? item.clientMsgId"
@@ -84,7 +152,7 @@ watch(key, async (after, before) => {
             v-else-if="item.status === 'failed'"
             class="chat__meta qk-error"
           >
-            {{ reasonText(item.reason) }}
+            <KokArt name="offline" :size="44" />{{ reasonText(item.reason) }}
             <button
               class="chat__retry"
               :disabled="disabled || cooldown > 0"
@@ -95,11 +163,10 @@ watch(key, async (after, before) => {
           </span>
         </template>
         <template v-else>
-          <span class="chat__avatar" aria-hidden="true">
-            {{ item.nickname?.slice(0, 1) }}
-          </span>
           <span class="chat__body">
-            <span class="chat__name">{{ item.nickname }}</span>
+            <span class="chat__name" :style="nameColor(item.nickname)">{{
+              item.nickname
+            }}</span>
             <span class="chat__text">{{ item.text }}</span>
           </span>
         </template>
@@ -119,8 +186,35 @@ watch(key, async (after, before) => {
         :placeholder="disabled ? '연결하는 중이에요' : '채팅을 입력하세요'"
         :disabled="disabled"
       />
-      <button class="qk-btn chat__send" :disabled="!canSend">
-        {{ cooldown > 0 ? `${cooldown}초` : '보내기' }}
+      <button
+        class="qk-btn qk-btn--ink chat__send"
+        :disabled="!canSend"
+        aria-label="보내기"
+      >
+        <template v-if="cooldown > 0">{{ cooldown }}초</template>
+        <svg
+          v-else
+          width="24"
+          height="24"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.3"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M12 20V4m-7 7 7-7 7 7" />
+        </svg>
+      </button>
+      <button
+        v-if="quick"
+        type="button"
+        class="qk-btn qk-btn--yellow"
+        :disabled="disabled || cooldown > 0"
+        @click="emit('send', '저요!')"
+      >
+        저요!
       </button>
     </form>
     <p v-if="length > MAX_LENGTH" class="chat__limit qk-error">
@@ -165,32 +259,23 @@ watch(key, async (after, before) => {
   gap: 4px;
 }
 
-.chat__avatar {
-  width: 36px;
-  height: 36px;
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 50%;
-  background: var(--qk-secondary-bg);
-  color: var(--qk-text-sub);
-  font-size: 13px;
-  font-weight: 600;
-}
-
 .chat__body {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
   min-width: 0;
+  line-height: 1.55;
 }
-
 .chat__name {
-  color: var(--qk-text-muted);
-  font-size: 13px;
+  font-weight: 750;
+  color: hsl(var(--hue) 65% 32%);
+  margin-right: 8px;
 }
-
+:global(:root[data-theme='dark'] .chat__name) {
+  color: hsl(var(--hue) 75% 76%);
+}
+@media (prefers-color-scheme: dark) {
+  :global(:root:not([data-theme='light']) .chat__name) {
+    color: hsl(var(--hue) 75% 76%);
+  }
+}
 .chat__text {
   font-size: 15px;
   line-height: 1.4;
@@ -201,7 +286,7 @@ watch(key, async (after, before) => {
   max-width: 75%;
   padding: 9px 14px;
   border-radius: 16px 16px 4px 16px;
-  background: var(--qk-accent);
+  background: var(--qk-mint);
   color: var(--qk-on-accent);
   font-size: 15px;
   line-height: 1.4;
@@ -249,8 +334,8 @@ watch(key, async (after, before) => {
 .chat__form {
   display: flex;
   gap: 8px;
-  padding: 10px 16px 16px;
-  background: var(--qk-surface-low);
+  padding: 10px 12px;
+  background: var(--qk-surface);
 }
 
 .chat__sr {
@@ -266,9 +351,9 @@ watch(key, async (after, before) => {
   min-width: 0;
   height: 50px;
   padding: 0 14px;
-  border: 1px solid var(--qk-line);
+  border: 0;
   border-radius: var(--qk-radius);
-  background: var(--qk-surface);
+  background: var(--qk-secondary-bg);
   color: var(--qk-text);
   font: inherit;
   font-size: 16px;
@@ -281,5 +366,26 @@ watch(key, async (after, before) => {
 .chat__limit {
   margin: 0 16px 10px;
   font-size: 12px;
+}
+.chat__form button {
+  padding: 0 12px;
+  min-height: 50px;
+  flex: none;
+}
+.chat__meta.qk-error {
+  background: var(--qk-ink);
+  color: white;
+  padding: 6px 10px;
+  border-radius: 14px;
+  font-size: 14px;
+}
+.chat__retry {
+  flex: none;
+  height: 40px;
+  border-radius: 10px;
+  font-size: 13px;
+}
+.chat__list {
+  min-height: 48px;
 }
 </style>
