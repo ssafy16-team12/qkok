@@ -21,6 +21,20 @@ public final class QuestionRuleClassifier {
 			+ "|어느|어떤|무슨)(?![\\p{L}\\p{N}])");
 	private static final Pattern REQUEST_PHRASE = Pattern.compile("주세요|해줘|알려줘|보여줘|부탁");
 
+	private static final Pattern SPACING = Pattern.compile("[\\s\\p{Z}]+");
+	// NFKC 변환 후의 ㅋ·ㅎ, 이모지와 문장 부호는 반응 끝에서만 무시한다.
+	private static final String REACTION_SUFFIX = "[!~.。…ᄏᄒ\\p{So}\\p{Sk}\\p{M}\\u200D]*";
+	private static final Pattern ENTRY = Pattern.compile(
+		"(?:(?:제발)?(?:저요)+|(?:저도|저는|나도)?(?:케이크|커피|쿠폰|경품|선착순|랜덤)?"
+			+ "(?:응모(?:요|합니다|할게요|해요|해봅니다)?|(?:참여|도전)(?:합니다|할게요|해요|해봅니다)|받고싶어요))"
+			+ REACTION_SUFFIX);
+	private static final Pattern REACTION = Pattern.compile(
+		"(?:(?:오늘|다음)?(?:발표|강연|행사|세션)(?:가|이|도)?기대(?:돼요|됩니다)"
+			+ "|(?:소리|목소리|음성)(?:가|이)?잘들(?:려요|립니다)|화면(?:이)?잘보(?:여요|입니다)"
+			+ "|잘(?:보고|듣고)있(?:어요|습니다)|집중하고있어요|저왔어요|(?:와)?신기하다"
+			+ "|오늘사람많네요|(?:다들)?(?:안녕하세요|반가워요|반갑습니다)|(?:오늘도)?감사합니다)"
+			+ REACTION_SUFFIX);
+
 	public Decision classify(String text) {
 		String normalized = Normalizer.normalize(text, Normalizer.Form.NFKC);
 		String message = removeUrls(normalized).strip();
@@ -29,8 +43,14 @@ public final class QuestionRuleClassifier {
 		if (!MEANINGFUL_CHARACTER.matcher(message).find()) {
 			return Decision.DROP;
 		}
-		if (message.contains("?") || QUESTION_ENDING.matcher(message).find()) {
+		if (message.contains("?") || message.contains("❓") || message.contains("❔")
+			|| QUESTION_ENDING.matcher(message).find()) {
 			return Decision.QUESTION;
+		}
+		// 단어가 겹치는 문의나 자료 요청까지 버리지 않도록 문장 전체만 비교한다.
+		String compact = SPACING.matcher(message).replaceAll("");
+		if (ENTRY.matcher(compact).matches() || REACTION.matcher(compact).matches()) {
+			return Decision.DROP;
 		}
 		if (message.codePointCount(0, message.length()) >= MIN_AMBIGUOUS_LENGTH
 			|| QUESTION_WORD.matcher(message).find() || REQUEST_PHRASE.matcher(message).find()) {

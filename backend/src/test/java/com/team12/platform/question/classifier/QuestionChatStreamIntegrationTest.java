@@ -360,6 +360,24 @@ class QuestionChatStreamIntegrationTest {
 	}
 
 	@Test
+	void acknowledgesRepeatedEntriesWithoutHidingRequestsOrRecreatingNoiseDuringRecovery() {
+		var texts = List.of("받고 싶어요", "응모합니다", "응모합니다", "오늘 발표 기대돼요", "소리 잘 들려요",
+			"저도 응모할 수 있나요?", "발표 자료 받고 싶어요");
+		for (int index = 0; index < texts.size(); index++) {
+			saveChat(index + 1, participant, texts.get(index));
+			publish(Integer.toString(index + 1));
+		}
+
+		consumer.readNew(room);
+
+		assertThat(pendingCount()).isZero();
+		assertThat(stages()).containsExactly("PENDING_EMBED", "CANDIDATE");
+		var page = storedChat.recoverPage(room.id(), 1, texts.size());
+		assertThat(page.scanned()).isEqualTo(texts.size());
+		assertThat(page.inserted()).isZero();
+	}
+
+	@Test
 	void acknowledgesIgnoredStoredChatsAndMalformedSequence() {
 		saveChat(1, host, "호스트 질문인가요?");
 		saveChat(2, participant, "ㅋㅋㅋ");
