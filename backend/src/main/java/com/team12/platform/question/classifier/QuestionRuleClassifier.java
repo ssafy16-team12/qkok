@@ -122,7 +122,8 @@ public final class QuestionRuleClassifier {
 			// 특정 참여자의 경험을 묻는 구어체는 행사 단어만으로 후보에 추가하지 않는다.
 			boolean topicHint = EVENT_TOPIC.matcher(clause).find() && !PEER_EXPERIENCE.matcher(clause).matches();
 			if (!isStandaloneNonQuestion(clause)
-				&& (topicHint || DIRECT_ENDING.matcher(clause).find() || SHORT_INQUIRY.matcher(clause).find() || ENGLISH_PHRASE.matcher(original).find())) {
+				&& (topicHint || DIRECT_ENDING.matcher(clause).find() || SHORT_INQUIRY.matcher(clause).find()
+					|| ENGLISH_PHRASE.matcher(original).find())) {
 				return true;
 			}
 			start = marks.end();
