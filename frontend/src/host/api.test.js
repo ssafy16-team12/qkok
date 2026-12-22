@@ -110,3 +110,20 @@ test('유효기간은 고른 날짜의 지역 시간 하루 끝으로 보낸다'
   )
   expect(endOfLocalDay('2027-01-31').getDate()).toBe(31)
 })
+
+test('AI 답변 초안은 CSRF 토큰과 함께 지시문을 묶음 경로로 보낸다', async () => {
+  fetch
+    .mockReturnValueOnce(reply(200, { token: 'csrf-1' }))
+    .mockReturnValueOnce(
+      reply(200, { draftId: 5, draft: '초안', saved: true, createdAt: 'x' }),
+    )
+
+  const draft = await hostApi.createAnswerDraft(9, '짧게')
+
+  expect(draft.saved).toBe(true)
+  const [path, init] = fetch.mock.calls[1]
+  expect(path).toBe('/api/question-groups/9/answer-drafts')
+  expect(init.method).toBe('POST')
+  expect(init.headers['X-XSRF-TOKEN']).toBe('csrf-1')
+  expect(JSON.parse(init.body)).toEqual({ instruction: '짧게' })
+})

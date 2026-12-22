@@ -1,6 +1,7 @@
 <script setup>
 import { computed, ref } from 'vue'
 
+import AnswerDraftPanel from '../../components/host/AnswerDraftPanel.vue'
 import HostHeader from '../../components/host/HostHeader.vue'
 import { errorMessage, useHostEvent } from '../../host/event.js'
 import { useLiveRefresh } from '../../host/live.js'
@@ -24,6 +25,8 @@ const unassigned = computed(() => hostQuestions.unassignedOf(props.eventId))
 const loaded = ref(hostQuestions.loaded(props.eventId))
 const error = ref('')
 const busyGroup = ref(null)
+// AI 답변 초안 패널을 펼친 묶음(F1310). 한 번에 하나만 연다
+const draftGroup = ref(null)
 // 묶이지 않은 채팅 중 원문을 펼쳐 볼 단계(QA-07·08, 읽기 전용)
 const openStage = ref(null)
 
@@ -149,6 +152,23 @@ async function answer(group) {
         >
           답변 시작
         </button>
+        <template v-if="group.status !== 'ANSWERED'">
+          <button
+            type="button"
+            class="questions__draft-toggle"
+            :aria-expanded="draftGroup === group.groupId"
+            @click="
+              draftGroup = draftGroup === group.groupId ? null : group.groupId
+            "
+          >
+            {{ draftGroup === group.groupId ? 'AI 초안 닫기' : 'AI 답변 초안' }}
+          </button>
+          <AnswerDraftPanel
+            v-if="draftGroup === group.groupId"
+            :group-id="group.groupId"
+            :disabled="!live"
+          />
+        </template>
       </article>
     </main>
 
@@ -247,6 +267,18 @@ async function answer(group) {
 .questions__action {
   height: 42px;
   font-size: 15px;
+}
+
+.questions__draft-toggle {
+  align-self: flex-start;
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: var(--qk-accent-text);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
 }
 
 .questions__unassigned {
