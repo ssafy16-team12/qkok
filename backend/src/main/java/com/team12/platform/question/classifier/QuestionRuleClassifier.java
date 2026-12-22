@@ -49,8 +49,11 @@ public final class QuestionRuleClassifier {
 	private static final Pattern REQUEST_PHRASE = Pattern.compile(
 		"주(?:세요|실|시면|시기|시길|시겠|십시오|셨으면|셨음|길바|기를바)|해줘|알려줘|보여줘|부탁|요청|궁금|알고싶|받고싶"
 			+ "|하는지|확인요|확인해|방법|조건|문의|가능한지");
-	private static final Pattern ENGLISH = Pattern.compile(
-		"(?i)^(?:how|where|when|why|what|who|can|could|is|are|do|does|will|please)\\s+");
+	private static final Pattern ENGLISH_REQUEST = Pattern.compile(
+		"(?i)^(?:(?:hi|hello|hey|excuse me|sorry|thanks?)[\\h,!:.]+)?"
+			+ "(?:how|where|when|why|what|who|which|whose|can|could|may|might|would|should|shall|will|"
+			+ "is|are|am|was|were|do|does|did|have|has|please)\\h+");
+	private static final Pattern ENGLISH_PHRASE = Pattern.compile("(?i)[a-z]+[\\h,]+[a-z]+");
 
 	private static final Pattern SPACING = Pattern.compile("[\\s\\p{Z}]+");
 	// NFKC 변환 후의 ㅋ·ㅎ, 이모지와 문장 부호는 반응 끝에서만 무시한다.
@@ -96,7 +99,7 @@ public final class QuestionRuleClassifier {
 		// “끝났나요”, “정해졌나요” 등 다양한 활용형은 자동 확정하지 않고 모델이 검토한다.
 		boolean reviewEnding = directEnding || body.endsWith("나요");
 		if (fact || reviewEnding || QUESTION_WORD.matcher(message).find() || request
-			|| ENGLISH.matcher(message).find() || hasMarkedQuestion(compact)) {
+			|| ENGLISH_REQUEST.matcher(message).find() || hasMarkedQuestion(message)) {
 			return Decision.AMBIGUOUS;
 		}
 		return Decision.DROP;
@@ -108,16 +111,18 @@ public final class QuestionRuleClassifier {
 			|| CONTEXT_FREE.matcher(text).matches() || AUDIENCE_SMALL_TALK.matcher(text).matches();
 	}
 
-	private static boolean hasMarkedQuestion(String body) {
+	private static boolean hasMarkedQuestion(String message) {
 		// 물음표가 문장 끝에 있든 인사말 앞에 있든 같은 기준으로 모델 검토 여부를 정한다.
-		Matcher marks = QUESTION_MARK.matcher(body);
+		Matcher marks = QUESTION_MARK.matcher(message);
 		int start = 0;
 		while (marks.find()) {
-			String clause = TRAILING.matcher(body.substring(start, marks.start())).replaceFirst("");
+			String original = message.substring(start, marks.start());
+			String compact = SPACING.matcher(original).replaceAll("");
+			String clause = TRAILING.matcher(compact).replaceFirst("");
 			// 특정 참여자의 경험을 묻는 구어체는 행사 단어만으로 후보에 추가하지 않는다.
 			boolean topicHint = EVENT_TOPIC.matcher(clause).find() && !PEER_EXPERIENCE.matcher(clause).matches();
 			if (!isStandaloneNonQuestion(clause)
-				&& (topicHint || DIRECT_ENDING.matcher(clause).find() || SHORT_INQUIRY.matcher(clause).find())) {
+				&& (topicHint || DIRECT_ENDING.matcher(clause).find() || SHORT_INQUIRY.matcher(clause).find() || ENGLISH_PHRASE.matcher(original).find())) {
 				return true;
 			}
 			start = marks.end();
