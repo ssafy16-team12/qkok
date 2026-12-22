@@ -1,5 +1,16 @@
+<script setup>
+import { useRoute } from 'vue-router'
+
+// 알림 화면의 뒤로가기가 지금 화면으로 돌아오도록 주소를 넘긴다.
+const route = useRoute()
+</script>
+
 <template>
-  <RouterLink to="/notifications" class="bell" aria-label="알림 목록">
+  <RouterLink
+    :to="{ path: '/notifications', query: { from: route.fullPath } }"
+    class="bell"
+    aria-label="알림 목록"
+  >
     <svg
       width="22"
       height="22"

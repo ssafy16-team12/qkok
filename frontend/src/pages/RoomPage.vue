@@ -29,6 +29,7 @@ import {
   reconcile,
   refreshesGiveaways,
 } from '../participant/giveaways.js'
+import { roomBack } from '../participant/backLinks.js'
 import { loadFailure } from '../participant/roomLoad.js'
 
 // 행사방(C5, C6, C13, C14). 행사 상태 복원(ROOM-06), 채팅(CHAT-01, 02, 12), 경품 배너(PRIZE-04, 05).
@@ -321,7 +322,7 @@ function bannerText(giveaway) {
 
 <template>
   <div class="room">
-    <PageHeader back="/">
+    <PageHeader :back="roomBack(event, id)">
       <template #title>
         <div class="room__title">
           <span v-if="event?.status === 'LIVE'" class="room__live">LIVE</span>
