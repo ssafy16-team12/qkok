@@ -50,7 +50,7 @@ class QuestionRuleClassifierTest {
 	@ParameterizedTest
 	@ValueSource(strings = {
 		"친구야, 어디쯤 왔어?", "여러분 들리세요?", "다들 점심 드셨나요?",
-		"왜?", "네？", "3?", "할까요🙂", "와 신나요", "기억이 나요", "뭐지?", "이게 맞아?",
+		"저요? ㅋㅋㅋ", "여러분 들리세요? ㅎㅎ", "네? 감사합니다", "왜?", "네？", "3?", "할까요🙂", "와 신나요", "기억이 나요", "뭐지?", "이게 맞아?",
 		"저도 응모요❔", "받고 싶어요?", "저요?", "응모합니다?", "응모합니다 ㅋㅋ?", "가나다라마", "어디에", "어디에서", "누구야", "얼마예요", "무엇을",
 		"오늘 강연 정말 기대됩니다!", "진짜 좋은 발표였어요", "행사 일정 확인", "발표는 두 시라고 들었어요",
 		"뭐", "왜요", "주세요", "해줘", "부탁해", "𐐀𐐀𐐀𐐀𐐀",
@@ -79,6 +79,15 @@ class QuestionRuleClassifierTest {
 		"여러분 들리세요? 마이크 켜져 있나요", "다들 점심 드셨나요? 질문은 어디에 쓰나요"
 	})
 	void routesOtherConjugationsAndSharedProblemsToTheModel(String text) {
+		assertThat(classifier.classify(text)).isEqualTo(Decision.AMBIGUOUS);
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {
+		"마이크 켜져 있나요 ㅠㅠ", "마이크 켜져 있어요? 감사합니다", "마이크 켜져 있나요? ㅠㅠ", "마이크 켜져 있어요？ 감사합니다",
+		"네? 마이크 켜져 있나요❓ ㅠㅠ", "마이크 작동하죠?! 고맙습니다", "녹화 영상? 감사합니다"
+	})
+	void reviewsQuestionsFollowedByOtherText(String text) {
 		assertThat(classifier.classify(text)).isEqualTo(Decision.AMBIGUOUS);
 	}
 

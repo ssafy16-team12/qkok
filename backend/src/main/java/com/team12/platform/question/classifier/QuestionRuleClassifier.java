@@ -29,7 +29,7 @@ public final class QuestionRuleClassifier {
 		"(?:(?:어디|얼마|언제)(?:예요|에요|인가요|죠)|(?:어디서|언제|어떻게)(?:확인|조회|수령|신청)해요|몇명(?:을|이나)?뽑아요)\\z");
 	private static final Pattern DIRECT_ENDING = Pattern.compile(
 		"(?:요|죠|까|언제|어디|몇[시분명개번일]|얼마(?!나)|어떻게|무엇)\\z");
-	private static final Pattern TRAILING = Pattern.compile("[\\p{P}\\p{S}\\p{M}\\s]+\\z");
+	private static final Pattern TRAILING = Pattern.compile("[ᄏ후ᅲ\\p{P}\\p{S}\\p{M}\\s]+\\z");
 	private static final Pattern QUESTION_MARK = Pattern.compile("[?❓❔]");
 	private static final Pattern CONTEXT_FREE = Pattern.compile(
 		"네|저요|응|왜|뭐|헐|진짜|뭐지|뭐야|이게뭐야|왜요|주세요|해줘|부탁해|할까요|이게맞아"
@@ -66,17 +66,12 @@ public final class QuestionRuleClassifier {
 
 		String compact = SPACING.matcher(message).replaceAll("");
 		String body = TRAILING.matcher(compact).replaceFirst("");
-		if (!MEANINGFUL_CHARACTER.matcher(body).find() || ENTRY.matcher(body).matches()
-			|| CONTEXT_FREE.matcher(body).matches()) {
+		if (isStandaloneNonQuestion(body)) {
 			return Decision.DROP;
 		}
 
 		boolean marked = QUESTION_MARK.matcher(compact.substring(body.length())).find();
 		if (!marked && REACTION.matcher(compact).matches()) {
-			return Decision.DROP;
-		}
-		// “다들”은 공통 장애를 설명할 때도 쓴다. 문장 전체가 청중 간 안부일 때만 제외한다.
-		if (AUDIENCE_SMALL_TALK.matcher(body).matches()) {
 			return Decision.DROP;
 		}
 
@@ -96,10 +91,31 @@ public final class QuestionRuleClassifier {
 		boolean reviewEnding = directEnding || body.endsWith("나요");
 		if (fact || reviewEnding || QUESTION_WORD.matcher(message).find() || request
 			|| ENGLISH.matcher(message).find() || marked && DIRECT_ENDING.matcher(body).find()
-			|| topic && QUESTION_MARK.matcher(body).find()) {
+			|| hasEmbeddedQuestion(body)) {
 			return Decision.AMBIGUOUS;
 		}
 		return Decision.DROP;
+	}
+
+	private static boolean isStandaloneNonQuestion(String text) {
+		// “다들”은 공통 장애를 설명할 때도 쓴다. 문장 전체가 청중 간 안부일 때만 제외한다.
+		return !MEANINGFUL_CHARACTER.matcher(text).find() || ENTRY.matcher(text).matches()
+			|| CONTEXT_FREE.matcher(text).matches() || AUDIENCE_SMALL_TALK.matcher(text).matches();
+	}
+
+	private static boolean hasEmbeddedQuestion(String body) {
+		// 감사 인사나 이모티콘이 뒤따라도 물음표 앞 문장의 문의 단서를 확인한다.
+		Matcher marks = QUESTION_MARK.matcher(body);
+		int start = 0;
+		while (marks.find()) {
+			String clause = TRAILING.matcher(body.substring(start, marks.start())).replaceFirst("");
+			if (!isStandaloneNonQuestion(clause)
+				&& (DIRECT_ENDING.matcher(clause).find() || EVENT_TOPIC.matcher(clause).find())) {
+				return true;
+			}
+			start = marks.end();
+		}
+		return false;
 	}
 
 	static String removeUrls(String text) {
