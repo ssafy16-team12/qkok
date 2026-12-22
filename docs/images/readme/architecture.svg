@@ -1,0 +1,172 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1090" viewBox="0 0 1600 1090" role="img" aria-labelledby="title desc">
+<title id="title">큐콕의 주요 데이터 흐름</title>
+<desc id="desc">웹은 API와 Chat에 연결된다. Redis Streams를 읽은 Persister와 Classifier가 PostgreSQL에 저장하며, Classifier는 GMS를 이용한다. Push는 저장된 알림을 발송한다.</desc>
+<defs>
+<pattern id="grid" width="64" height="36" patternUnits="userSpaceOnUse"><path d="M0 0L64 36M0 36L64 0" stroke="#deebe6" stroke-width="1.1"/></pattern>
+<marker id="arrow" markerWidth="5" markerHeight="5" refX="4.5" refY="2.5" orient="auto-start-reverse"><path d="M0 0L5 2.5L0 5L1 2.5Z" fill="#27554d"/></marker>
+</defs>
+<rect width="1600" height="1090" rx="32" fill="#f8fcfa"/>
+<rect y="96" width="1600" height="994" fill="url(#grid)" />
+<g font-family="Noto Sans CJK KR,Malgun Gothic,sans-serif">
+<rect x="36" y="31" width="11" height="39" rx="5" fill="#23d762"/>
+<text x="66" y="63" text-anchor="start" font-size="35" font-weight="700" fill="#103629">QKok   /   서비스 아키텍처</text>
+<circle cx="924" cy="53" r="9" fill="#11845c"/>
+<text x="944" y="61" text-anchor="start" font-size="23" font-weight="700" fill="#335146">웹 · 서버</text>
+<circle cx="1088" cy="53" r="9" fill="#2670c2"/>
+<text x="1108" y="61" text-anchor="start" font-size="23" font-weight="700" fill="#335146">데이터</text>
+<circle cx="1252" cy="53" r="9" fill="#7547cc"/>
+<text x="1272" y="61" text-anchor="start" font-size="23" font-weight="700" fill="#335146">워커</text>
+<circle cx="1416" cy="53" r="9" fill="#c46a18"/>
+<text x="1436" y="61" text-anchor="start" font-size="23" font-weight="700" fill="#335146">외부 연동</text>
+<path d="M0 96H1600" stroke="#bbe0cf" stroke-width="2"/>
+<g id="regions" opacity=".59">
+<path d="M30 539 L480 284 626 365 312 545 312 905 172 986 30 905Z" fill="#cef4dd"/>
+<path d="M645 541L645 185 800 106 955 185 955 541 800 632Z" fill="#d1e9ff"/>
+<path d="M634 906L800 813 966 906 800 999Z" fill="#cde8ff"/>
+<path d="M317 725L480 633 643 725 480 817Z M957 725L1120 633 1283 725 1120 817Z M957 365L1120 273 1283 365 1120 457Z" fill="#e9dbff"/>
+<path d="M34 185L172 107 310 185 172 263Z M1290 185L1428 107 1566 185 1428 263Z M1290 905L1428 827 1566 905 1428 983Z" fill="#ffeac1"/>
+</g>
+<g id="routes">
+<path id="web-to-api" d="M240 506 L412 404" fill="none" stroke="#27554d" stroke-width="4" stroke-linejoin="round" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+<path id="api-to-auth" d="M412 326 L240 224" fill="none" stroke="#27554d" stroke-width="4" stroke-linejoin="round" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+<path id="api-to-store" d="M548 326 L732 224" fill="none" stroke="#27554d" stroke-width="4" stroke-linejoin="round" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+<path id="api-to-db" d="M548 404 L732 506" fill="none" stroke="#27554d" stroke-width="4" stroke-linejoin="round" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+<path id="stream-to-save" d="M732 866 L548 764" fill="none" stroke="#27554d" stroke-width="4" stroke-linejoin="round"  marker-end="url(#arrow)"/>
+<path id="stream-to-ai" d="M868 866 L1052 764" fill="none" stroke="#27554d" stroke-width="4" stroke-linejoin="round"  marker-end="url(#arrow)"/>
+<path id="save-to-db" d="M548 686 L732 584" fill="none" stroke="#27554d" stroke-width="4" stroke-linejoin="round"  marker-end="url(#arrow)"/>
+<path id="ai-to-db" d="M1052 686 L868 584" fill="none" stroke="#27554d" stroke-width="4" stroke-linejoin="round" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+<path id="ai-to-gms" d="M1188 764 L1360 866" fill="none" stroke="#27554d" stroke-width="4" stroke-linejoin="round" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+<path id="db-to-push" d="M868 506 L1052 404" fill="none" stroke="#27554d" stroke-width="4" stroke-linejoin="round"  marker-end="url(#arrow)"/>
+<path id="push-to-bell" d="M1188 326 L1360 224" fill="none" stroke="#27554d" stroke-width="4" stroke-linejoin="round"  marker-end="url(#arrow)"/>
+<path id="web-chat" d="M76 555 L46 572 V837 L135 888" fill="none" stroke="#27554d" stroke-width="4" stroke-linejoin="round" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+<path id="chat-redis" d="M278 905H690" fill="none" stroke="#27554d" stroke-width="4" stroke-linejoin="round" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+</g>
+<rect x="279" y="430" width="88" height="42" rx="14" fill="#ffffff" stroke="#abc9bd" stroke-width="1.5"/>
+<text x="323" y="459" text-anchor="middle" font-size="21" font-weight="700" fill="#255749">REST</text>
+<rect x="60" y="729" width="158" height="42" rx="14" fill="#ffffff" stroke="#abc9bd" stroke-width="1.5"/>
+<text x="139" y="758" text-anchor="middle" font-size="21" font-weight="700" fill="#255749">WebSocket</text>
+<rect x="89" y="779" width="100" height="42" rx="14" fill="#ffffff" stroke="#abc9bd" stroke-width="1.5"/>
+<text x="139" y="808" text-anchor="middle" font-size="21" font-weight="700" fill="#255749">STOMP</text>
+<rect x="390.5" y="883" width="173" height="42" rx="14" fill="#ffffff" stroke="#abc9bd" stroke-width="1.5"/>
+<text x="477" y="912" text-anchor="middle" font-size="21" font-weight="700" fill="#255749">XADD · XREAD</text>
+<g id="web" transform="translate(172 545)">
+<path d="M-95 15L0-38 95 15 0 68Z" fill="#184036" opacity=".11"/>
+<g stroke="#11845c" stroke-width="2.8" stroke-linejoin="round"><path d="M-92-9L0 39 92-9V9L0 58-92 9Z" fill="#fff"/>
+<path d="M-92-9L0 39V58L-92 9Z" fill="#11845c" fill-opacity=".19"/>
+<path d="M92-9L0 39V58L92 9Z" fill="#11845c" fill-opacity=".42"/>
+<path d="M-92-9L0-58 92-9 0 40Z" fill="#fff"/></g>
+<g transform="translate(0 -9) scale(.92 .82)"><path d="M-42-30H-10L0-12L10-30H42L0 39Z" fill="#42b883"/><path d="M-26-30H-10L0-12L10-30H26L0 13Z" fill="#263d50"/></g>
+<text x="0" y="93" text-anchor="middle" font-size="30" font-weight="700" fill="#15362c">Vue 3</text>
+<text x="0" y="124" text-anchor="middle" font-size="23" font-weight="500" fill="#3f5955">호스트 · 참여자</text>
+</g>
+<g id="api" transform="translate(480 365)">
+<path d="M-95 15L0-38 95 15 0 68Z" fill="#184036" opacity=".11"/>
+<g stroke="#11845c" stroke-width="2.8" stroke-linejoin="round"><path d="M-92-9L0 39 92-9V9L0 58-92 9Z" fill="#fff"/>
+<path d="M-92-9L0 39V58L-92 9Z" fill="#11845c" fill-opacity=".19"/>
+<path d="M92-9L0 39V58L92 9Z" fill="#11845c" fill-opacity=".42"/>
+<path d="M-92-9L0-58 92-9 0 40Z" fill="#fff"/></g>
+<g transform="translate(0 -9) scale(.92 .82)"><rect x="-39" y="-29" width="78" height="58" rx="13" fill="#14865d"/><path d="M-18-11L-29 0 -18 11M6-16L-6 16M18-11L29 0 18 11" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></g>
+<text x="0" y="93" text-anchor="middle" font-size="30" font-weight="700" fill="#15362c">API</text>
+<text x="0" y="124" text-anchor="middle" font-size="23" font-weight="500" fill="#3f5955">행사 · 질문 · 경품</text>
+</g>
+<g id="chat" transform="translate(172 905)">
+<path d="M-95 15L0-38 95 15 0 68Z" fill="#184036" opacity=".11"/>
+<g stroke="#11845c" stroke-width="2.8" stroke-linejoin="round"><path d="M-92-9L0 39 92-9V9L0 58-92 9Z" fill="#fff"/>
+<path d="M-92-9L0 39V58L-92 9Z" fill="#11845c" fill-opacity=".19"/>
+<path d="M92-9L0 39V58L92 9Z" fill="#11845c" fill-opacity=".42"/>
+<path d="M-92-9L0-58 92-9 0 40Z" fill="#fff"/></g>
+<g transform="translate(0 -9) scale(.92 .82)"><path d="M-33-24H32Q41-24 41-14V12Q41 21 31 21H-9L-29 35V21H-33Q-42 21-42 12V-14Q-42-24-33-24Z" fill="#12a86b"/><path d="M-19-1h1M0-1h1M19-1h1" stroke="white" stroke-linecap="round" stroke-width="10"/></g>
+<text x="0" y="93" text-anchor="middle" font-size="30" font-weight="700" fill="#15362c">Chat</text>
+<text x="0" y="124" text-anchor="middle" font-size="23" font-weight="500" fill="#3f5955">채팅 접수 · 전파</text>
+</g>
+<g id="auth" transform="translate(172 185)">
+<path d="M-95 15L0-38 95 15 0 68Z" fill="#184036" opacity=".11"/>
+<g stroke="#c46a18" stroke-width="2.8" stroke-linejoin="round"><path d="M-92-9L0 39 92-9V9L0 58-92 9Z" fill="#fff"/>
+<path d="M-92-9L0 39V58L-92 9Z" fill="#c46a18" fill-opacity=".19"/>
+<path d="M92-9L0 39V58L92 9Z" fill="#c46a18" fill-opacity=".42"/>
+<path d="M-92-9L0-58 92-9 0 40Z" fill="#fff"/></g>
+<g transform="translate(0 -9) scale(.92 .82)"><circle r="30" stroke="#4185f4" stroke-width="14" fill="none"/><path d="M-26 15A30 30 0 0 0 20 22" stroke="#34a853" fill="none" stroke-width="14"/><path d="M-26 15A30 30 0 0 1-26-15" stroke="#fbbc04" stroke-width="14" fill="none"/><path d="M-26-15A30 30 0 0 1 20-22" stroke="#ea4335" stroke-width="14" fill="none"/><path d="M18-19L40-35V-4H18Z" fill="white"/><path d="M0 0H35" stroke="#4185f4" stroke-width="13"/></g>
+<text x="0" y="93" text-anchor="middle" font-size="30" font-weight="700" fill="#15362c">Google</text>
+<text x="0" y="124" text-anchor="middle" font-size="23" font-weight="500" fill="#3f5955">OAuth 2.0</text>
+</g>
+<g id="store" transform="translate(800 185)">
+<path d="M-95 15L0-38 95 15 0 68Z" fill="#184036" opacity=".11"/>
+<g stroke="#2670c2" stroke-width="2.8" stroke-linejoin="round"><path d="M-92-9L0 39 92-9V9L0 58-92 9Z" fill="#fff"/>
+<path d="M-92-9L0 39V58L-92 9Z" fill="#2670c2" fill-opacity=".19"/>
+<path d="M92-9L0 39V58L92 9Z" fill="#2670c2" fill-opacity=".42"/>
+<path d="M-92-9L0-58 92-9 0 40Z" fill="#fff"/></g>
+<g transform="translate(0 -9) scale(.92 .82)"><path d="M-37-24H37L29 29Q0 40-29 29Z" fill="#c62a4b"/><ellipse cy="-24" rx="37" ry="10" fill="#fc7391"/><path d="M-19 19V-9L0 5 19-9V19" fill="none" stroke="white" stroke-width="6"/></g>
+<text x="0" y="93" text-anchor="middle" font-size="30" font-weight="700" fill="#15362c">MinIO</text>
+<text x="0" y="124" text-anchor="middle" font-size="23" font-weight="500" fill="#3f5955">쿠폰 이미지</text>
+</g>
+<g id="db" transform="translate(800 545)">
+<path d="M-95 15L0-38 95 15 0 68Z" fill="#184036" opacity=".11"/>
+<g stroke="#2670c2" stroke-width="2.8" stroke-linejoin="round"><path d="M-92-9L0 39 92-9V9L0 58-92 9Z" fill="#fff"/>
+<path d="M-92-9L0 39V58L-92 9Z" fill="#2670c2" fill-opacity=".19"/>
+<path d="M92-9L0 39V58L92 9Z" fill="#2670c2" fill-opacity=".42"/>
+<path d="M-92-9L0-58 92-9 0 40Z" fill="#fff"/></g>
+<g transform="translate(0 -9) scale(.92 .82)"><g transform="translate(0 12)"><path d="M-34 0V13C-34 30 34 30 34 13V0Z" fill="#285b9e" stroke="white" stroke-width="2"/><ellipse rx="34" ry="12" fill="#509bee"/></g><g transform="translate(0 -4)"><path d="M-34 0V13C-34 30 34 30 34 13V0Z" fill="#285b9e" stroke="white" stroke-width="2"/><ellipse rx="34" ry="12" fill="#509bee"/></g><g transform="translate(0 -20)"><path d="M-34 0V13C-34 30 34 30 34 13V0Z" fill="#285b9e" stroke="white" stroke-width="2"/><ellipse rx="34" ry="12" fill="#509bee"/></g></g>
+<text x="0" y="93" text-anchor="middle" font-size="30" font-weight="700" fill="#15362c">PostgreSQL</text>
+<text x="0" y="124" text-anchor="middle" font-size="23" font-weight="500" fill="#3f5955">pgvector</text>
+</g>
+<g id="stream" transform="translate(800 905)">
+<path d="M-95 15L0-38 95 15 0 68Z" fill="#184036" opacity=".11"/>
+<g stroke="#2670c2" stroke-width="2.8" stroke-linejoin="round"><path d="M-92-9L0 39 92-9V9L0 58-92 9Z" fill="#fff"/>
+<path d="M-92-9L0 39V58L-92 9Z" fill="#2670c2" fill-opacity=".19"/>
+<path d="M92-9L0 39V58L92 9Z" fill="#2670c2" fill-opacity=".42"/>
+<path d="M-92-9L0-58 92-9 0 40Z" fill="#fff"/></g>
+<g transform="translate(0 -9) scale(.92 .82)"><g transform="translate(0 9)"><path d="M-46 0L0-19 46 0V8L0 28-46 8Z" fill="#b52330"/><path d="M-46 0L0-19 46 0 0 20Z" fill="#f24c49"/></g><g transform="translate(0 -5)"><path d="M-46 0L0-19 46 0V8L0 28-46 8Z" fill="#b52330"/><path d="M-46 0L0-19 46 0 0 20Z" fill="#f24c49"/></g><g transform="translate(0 -19)"><path d="M-46 0L0-19 46 0V8L0 28-46 8Z" fill="#b52330"/><path d="M-46 0L0-19 46 0 0 20Z" fill="#f24c49"/><circle cx="-14" r="6" fill="white"/><path d="M0-8L18-3 5 5Z" fill="white"/></g></g>
+<text x="0" y="93" text-anchor="middle" font-size="30" font-weight="700" fill="#15362c">Redis Streams</text>
+<text x="0" y="124" text-anchor="middle" font-size="23" font-weight="500" fill="#3f5955">채팅 순번 · 스트림</text>
+</g>
+<g id="save" transform="translate(480 725)">
+<path d="M-95 15L0-38 95 15 0 68Z" fill="#184036" opacity=".11"/>
+<g stroke="#7547cc" stroke-width="2.8" stroke-linejoin="round"><path d="M-92-9L0 39 92-9V9L0 58-92 9Z" fill="#fff"/>
+<path d="M-92-9L0 39V58L-92 9Z" fill="#7547cc" fill-opacity=".19"/>
+<path d="M92-9L0 39V58L92 9Z" fill="#7547cc" fill-opacity=".42"/>
+<path d="M-92-9L0-58 92-9 0 40Z" fill="#fff"/></g>
+<g transform="translate(0 -9) scale(.92 .82)"><rect x="-33" y="-32" width="66" height="67" rx="10" fill="#7346c7"/><path d="M-19-18H19M-19-4H5M-17 14L-5 24 19 5" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></g>
+<text x="0" y="93" text-anchor="middle" font-size="30" font-weight="700" fill="#15362c">Persister</text>
+<text x="0" y="124" text-anchor="middle" font-size="23" font-weight="500" fill="#3f5955">채팅 저장 · 추첨</text>
+</g>
+<g id="ai" transform="translate(1120 725)">
+<path d="M-95 15L0-38 95 15 0 68Z" fill="#184036" opacity=".11"/>
+<g stroke="#7547cc" stroke-width="2.8" stroke-linejoin="round"><path d="M-92-9L0 39 92-9V9L0 58-92 9Z" fill="#fff"/>
+<path d="M-92-9L0 39V58L-92 9Z" fill="#7547cc" fill-opacity=".19"/>
+<path d="M92-9L0 39V58L92 9Z" fill="#7547cc" fill-opacity=".42"/>
+<path d="M-92-9L0-58 92-9 0 40Z" fill="#fff"/></g>
+<g transform="translate(0 -9) scale(.92 .82)"><path d="M-6-38Q-2-4 29 1Q-2 4-6 37Q-12 5-42 1Q-12-4-6-38M26-40Q27-25 43-23Q27-21 26-6Q25-21 9-23Q25-25 26-40M27 13L32 23 42 27 32 31 27 41 23 31 13 27 23 23Z" fill="#7644cf"/></g>
+<text x="0" y="93" text-anchor="middle" font-size="30" font-weight="700" fill="#15362c">Classifier</text>
+<text x="0" y="124" text-anchor="middle" font-size="23" font-weight="500" fill="#3f5955">질문 판별 · 군집화</text>
+</g>
+<g id="gms" transform="translate(1428 905)">
+<path d="M-95 15L0-38 95 15 0 68Z" fill="#184036" opacity=".11"/>
+<g stroke="#c46a18" stroke-width="2.8" stroke-linejoin="round"><path d="M-92-9L0 39 92-9V9L0 58-92 9Z" fill="#fff"/>
+<path d="M-92-9L0 39V58L-92 9Z" fill="#c46a18" fill-opacity=".19"/>
+<path d="M92-9L0 39V58L92 9Z" fill="#c46a18" fill-opacity=".42"/>
+<path d="M-92-9L0-58 92-9 0 40Z" fill="#fff"/></g>
+<g transform="translate(0 -9) scale(.92 .82)"><g fill="none" stroke="#d37a19" stroke-width="5"><ellipse rx="16" ry="39" transform="rotate(0)"/><ellipse rx="16" ry="39" transform="rotate(60)"/><ellipse rx="16" ry="39" transform="rotate(120)"/></g><circle r="7" fill="#d37a19"/></g>
+<text x="0" y="93" text-anchor="middle" font-size="30" font-weight="700" fill="#15362c">GMS</text>
+<text x="0" y="124" text-anchor="middle" font-size="23" font-weight="500" fill="#3f5955">LLM · 임베딩</text>
+</g>
+<g id="push" transform="translate(1120 365)">
+<path d="M-95 15L0-38 95 15 0 68Z" fill="#184036" opacity=".11"/>
+<g stroke="#7547cc" stroke-width="2.8" stroke-linejoin="round"><path d="M-92-9L0 39 92-9V9L0 58-92 9Z" fill="#fff"/>
+<path d="M-92-9L0 39V58L-92 9Z" fill="#7547cc" fill-opacity=".19"/>
+<path d="M92-9L0 39V58L92 9Z" fill="#7547cc" fill-opacity=".42"/>
+<path d="M-92-9L0-58 92-9 0 40Z" fill="#fff"/></g>
+<g transform="translate(0 -9) scale(.92 .82)"><path d="M-37-2L35-31 14 34 -4 13 22-18 -14 6Z" stroke="#7547cc" stroke-width="6" stroke-linejoin="round" fill="#7547cc"/><path d="M-18 9L20-16" stroke="white" stroke-width="5" stroke-linecap="round"/></g>
+<text x="0" y="93" text-anchor="middle" font-size="30" font-weight="700" fill="#15362c">Push</text>
+<text x="0" y="124" text-anchor="middle" font-size="23" font-weight="500" fill="#3f5955">발송 대기 알림 조회</text>
+</g>
+<g id="bell" transform="translate(1428 185)">
+<path d="M-95 15L0-38 95 15 0 68Z" fill="#184036" opacity=".11"/>
+<g stroke="#c46a18" stroke-width="2.8" stroke-linejoin="round"><path d="M-92-9L0 39 92-9V9L0 58-92 9Z" fill="#fff"/>
+<path d="M-92-9L0 39V58L-92 9Z" fill="#c46a18" fill-opacity=".19"/>
+<path d="M92-9L0 39V58L92 9Z" fill="#c46a18" fill-opacity=".42"/>
+<path d="M-92-9L0-58 92-9 0 40Z" fill="#fff"/></g>
+<g transform="translate(0 -9) scale(.92 .82)"><path d="M-36 19Q-25 10-25-6Q-25-30 0-30Q25-30 25-6Q25 10 36 19Z" fill="#ee932a"/><path d="M-9 26Q0 39 9 26" fill="#c46a18"/><circle cy="-31" r="6" fill="#c46a18"/></g>
+<text x="0" y="93" text-anchor="middle" font-size="30" font-weight="700" fill="#15362c">Web Push</text>
+<text x="0" y="124" text-anchor="middle" font-size="23" font-weight="500" fill="#3f5955">브라우저 알림</text>
+</g>
+</g></svg>
