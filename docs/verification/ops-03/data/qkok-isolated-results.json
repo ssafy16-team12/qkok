@@ -1,0 +1,3042 @@
+{
+  "service": "a0dd855cac19cf97aa8d9dc9630ed7f2d2749c8c",
+  "generator": "e381788abfea847e2f321d1c54f9bf584f9ea1f2",
+  "engine": "Go 1.26.12",
+  "network": "localhost HTTPS/WSS Nginx 1.26.3",
+  "scope": "GMS off, no giveaway or push. One active room per run. Each row recreates subscriptions.",
+  "cpu": "4 core shared quota. CPU sets A 0-2 B 3, observer 4",
+  "memory": "Shared cgroup 16 GiB. process_caps = [allowed CPU indices, RLIMIT_AS MiB per process]. PostgreSQL 768, Redis 512. No exclusive memory reservation.",
+  "notes": "CPU active interval approximated from first worker sample and entry duration through 3s after the sending window. Missing count only uses IDs with matched positive acknowledgements. DB count checked against distinct sequence, client message ID and cursor. Latencies in ms for available samples only. Diagnostic snapshots use an isolated copy of Go with longer observation only.",
+  "rows": [
+    {
+      "engine": "go",
+      "stage": 1,
+      "profile": "first-come",
+      "participants": 100,
+      "connection_rate": 100,
+      "window_s": 3,
+      "batch_ms": 250,
+      "planned": 50,
+      "accepted": 50,
+      "ack_ms": {
+        "n": 50,
+        "p100": 117.714,
+        "p50": 13.411,
+        "p95": 112.589,
+        "p99": 117.714
+      },
+      "all_ms": {
+        "n": 50,
+        "p100": 156.785,
+        "p50": 89.062,
+        "p95": 156.707,
+        "p99": 156.785
+      },
+      "approved": 100,
+      "before_boundary": 0,
+      "duplicates": 0,
+      "entry_ms": {
+        "n": 100,
+        "p100": 4793.867,
+        "p50": 4255.336,
+        "p95": 4726.608,
+        "p99": 4788.672
+      },
+      "entry_s": 4.927619512,
+      "first_ms": {
+        "n": 50,
+        "p100": 136.88,
+        "p50": 81.417,
+        "p95": 136.803,
+        "p99": 136.88
+      },
+      "joined": 100,
+      "last_send_ms": 2750.72119,
+      "missing": 0,
+      "out_of_order": 0,
+      "phase": "응답 대기",
+      "received": 5000,
+      "rejected": {},
+      "send_lag_ms": {
+        "n": 50,
+        "p100": 1.61,
+        "p50": 0.773,
+        "p95": 1.494,
+        "p99": 1.61
+      },
+      "sent": 50,
+      "started": 100,
+      "unconfirmed": 0,
+      "unmatched_sequences": 0,
+      "sample_seconds": 10.961,
+      "loopback_tx_bytes": 5909238,
+      "peak_cgroup_pct": 19.36,
+      "processes": {
+        "api": {
+          "peak_rss_mib": 346.58,
+          "mean_cpu_cores": 0.661
+        },
+        "chat": {
+          "peak_rss_mib": 343.98,
+          "mean_cpu_cores": 0.568
+        },
+        "persister": {
+          "peak_rss_mib": 271.83,
+          "mean_cpu_cores": 0.078
+        },
+        "classifier": {
+          "peak_rss_mib": 288.31,
+          "mean_cpu_cores": 0.265
+        },
+        "worker": {
+          "peak_rss_mib": 17.25,
+          "mean_cpu_cores": 0.057
+        },
+        "generator": {
+          "peak_rss_mib": 38.68,
+          "mean_cpu_cores": 0.007
+        }
+      },
+      "status": "passed",
+      "mode": "local",
+      "db_observed_at_first_check": 50,
+      "id": "burst-main-1",
+      "db_count": 50,
+      "db_senders": 50,
+      "db_received_span_ms": 2673,
+      "db_first_3s": 50,
+      "db_created_lag_p95_ms": 900,
+      "db_before": 0,
+      "db_after": 50,
+      "start": "2026-12-21T05:58:16.711+00:00",
+      "end": "2026-12-21T05:58:28.208+00:00",
+      "process_caps": {
+        "api": [
+          [
+            0,
+            1,
+            2
+          ],
+          2304
+        ],
+        "chat": [
+          [
+            0,
+            1,
+            2
+          ],
+          5632
+        ],
+        "persister": [
+          [
+            0,
+            1,
+            2
+          ],
+          1792
+        ],
+        "classifier": [
+          [
+            0,
+            1,
+            2
+          ],
+          1792
+        ],
+        "nginx0": [
+          [
+            0,
+            1,
+            2
+          ],
+          192
+        ],
+        "nginx1": [
+          [
+            0,
+            1,
+            2
+          ],
+          192
+        ],
+        "nginx2": [
+          [
+            0,
+            1,
+            2
+          ],
+          192
+        ],
+        "nginx3": [
+          [
+            0,
+            1,
+            2
+          ],
+          192
+        ],
+        "generator": [
+          [
+            3
+          ],
+          3584
+        ],
+        "worker": [
+          [
+            3
+          ],
+          3584
+        ]
+      },
+      "cpu_active_approx": {
+        "api": 0.018,
+        "chat": 0.196,
+        "persister": 0.137,
+        "classifier": 0.497,
+        "nginx0": 0.002,
+        "nginx1": 0.002,
+        "nginx2": 0.004,
+        "nginx3": 0.002,
+        "generator": 0.005,
+        "worker": 0.007
+      },
+      "peak_combined_gen_rss_mib": 55.8
+    },
+    {
+      "engine": "go",
+      "stage": 2,
+      "profile": "first-come",
+      "participants": 500,
+      "connection_rate": 100,
+      "window_s": 3,
+      "batch_ms": 250,
+      "planned": 250,
+      "accepted": 250,
+      "ack_ms": {
+        "n": 250,
+        "p100": 74.697,
+        "p50": 19.73,
+        "p95": 54.475,
+        "p99": 73.057
+      },
+      "all_ms": {
+        "n": 250,
+        "p100": 166.3,
+        "p50": 105.293,
+        "p95": 165.931,
+        "p99": 166.155
+      },
+      "approved": 500,
+      "before_boundary": 0,
+      "duplicates": 0,
+      "entry_ms": {
+        "n": 500,
+        "p100": 3162.571,
+        "p50": 2139.469,
+        "p95": 2933.392,
+        "p99": 3055.107
+      },
+      "entry_s": 8.109719247,
+      "first_ms": {
+        "n": 250,
+        "p100": 133.733,
+        "p50": 80.984,
+        "p95": 101.84,
+        "p99": 133.607
+      },
+      "joined": 500,
+      "last_send_ms": 2751.269656,
+      "missing": 0,
+      "out_of_order": 0,
+      "phase": "응답 대기",
+      "received": 125000,
+      "rejected": {},
+      "send_lag_ms": {
+        "n": 250,
+        "p100": 2.225,
+        "p50": 0.976,
+        "p95": 1.867,
+        "p99": 2.175
+      },
+      "sent": 250,
+      "started": 500,
+      "unconfirmed": 0,
+      "unmatched_sequences": 0,
+      "sample_seconds": 14.181,
+      "loopback_tx_bytes": 53093193,
+      "peak_cgroup_pct": 20.2,
+      "processes": {
+        "api": {
+          "peak_rss_mib": 351.95,
+          "mean_cpu_cores": 0.983
+        },
+        "chat": {
+          "peak_rss_mib": 401.11,
+          "mean_cpu_cores": 0.666
+        },
+        "persister": {
+          "peak_rss_mib": 274.21,
+          "mean_cpu_cores": 0.051
+        },
+        "classifier": {
+          "peak_rss_mib": 291.31,
+          "mean_cpu_cores": 0.06
+        },
+        "worker": {
+          "peak_rss_mib": 41.34,
+          "mean_cpu_cores": 0.148
+        },
+        "generator": {
+          "peak_rss_mib": 39.0,
+          "mean_cpu_cores": 0.007
+        }
+      },
+      "status": "passed",
+      "mode": "local",
+      "db_observed_at_first_check": 250,
+      "id": "burst-main-2",
+      "db_count": 250,
+      "db_senders": 250,
+      "db_received_span_ms": 2761,
+      "db_first_3s": 250,
+      "db_created_lag_p95_ms": 550,
+      "db_before": 50,
+      "db_after": 300,
+      "start": "2026-12-21T05:58:32.688+00:00",
+      "end": "2026-12-21T05:58:47.336+00:00",
+      "process_caps": {
+        "api": [
+          [
+            0,
+            1,
+            2
+          ],
+          2304
+        ],
+        "chat": [
+          [
+            0,
+            1,
+            2
+          ],
+          5632
+        ],
+        "persister": [
+          [
+            0,
+            1,
+            2
+          ],
+          1792
+        ],
+        "classifier": [
+          [
+            0,
+            1,
+            2
+          ],
+          1792
+        ],
+        "nginx0": [
+          [
+            0,
+            1,
+            2
+          ],
+          192
+        ],
+        "nginx1": [
+          [
+            0,
+            1,
+            2
+          ],
+          192
+        ],
+        "nginx2": [
+          [
+            0,
+            1,
+            2
+          ],
+          192
+        ],
+        "nginx3": [
+          [
+            0,
+            1,
+            2
+          ],
+          192
+        ],
+        "generator": [
+          [
+            3
+          ],
+          3584
+        ],
+        "worker": [
+          [
+            3
+          ],
+          3584
+        ]
+      },
+      "cpu_active_approx": {
+        "api": 0.056,
+        "chat": 0.497,
+        "persister": 0.085,
+        "classifier": 0.091,
+        "nginx0": 0.009,
+        "nginx1": 0.012,
+        "nginx2": 0.01,
+        "nginx3": 0.009,
+        "generator": 0.005,
+        "worker": 0.038
+      },
+      "peak_combined_gen_rss_mib": 80.3
+    },
+    {
+      "engine": "go",
+      "stage": 3,
+      "profile": "first-come",
+      "participants": 1000,
+      "connection_rate": 100,
+      "window_s": 3,
+      "batch_ms": 250,
+      "planned": 500,
+      "accepted": 500,
+      "ack_ms": {
+        "n": 500,
+        "p100": 222.503,
+        "p50": 54.401,
+        "p95": 176.132,
+        "p99": 215.072
+      },
+      "all_ms": {
+        "n": 500,
+        "p100": 334.514,
+        "p50": 196.899,
+        "p95": 321.084,
+        "p99": 334.335
+      },
+      "approved": 1000,
+      "before_boundary": 0,
+      "duplicates": 0,
+      "entry_ms": {
+        "n": 1000,
+        "p100": 1368.861,
+        "p50": 753.239,
+        "p95": 1080.509,
+        "p99": 1255.711
+      },
+      "entry_s": 11.623114704,
+      "first_ms": {
+        "n": 500,
+        "p100": 222.89,
+        "p50": 98.438,
+        "p95": 173.527,
+        "p99": 213.669
+      },
+      "joined": 1000,
+      "last_send_ms": 2752.717084,
+      "missing": 0,
+      "out_of_order": 0,
+      "phase": "응답 대기",
+      "received": 500000,
+      "rejected": {},
+      "send_lag_ms": {
+        "n": 500,
+        "p100": 3.563,
+        "p50": 1.274,
+        "p95": 2.652,
+        "p99": 3.292
+      },
+      "sent": 500,
+      "started": 1000,
+      "unconfirmed": 0,
+      "unmatched_sequences": 0,
+      "sample_seconds": 17.747,
+      "loopback_tx_bytes": 175461496,
+      "peak_cgroup_pct": 22.61,
+      "processes": {
+        "api": {
+          "peak_rss_mib": 392.45,
+          "mean_cpu_cores": 1.013
+        },
+        "chat": {
+          "peak_rss_mib": 672.8,
+          "mean_cpu_cores": 0.8
+        },
+        "persister": {
+          "peak_rss_mib": 275.96,
+          "mean_cpu_cores": 0.05
+        },
+        "classifier": {
+          "peak_rss_mib": 292.93,
+          "mean_cpu_cores": 0.087
+        },
+        "worker": {
+          "peak_rss_mib": 67.14,
+          "mean_cpu_cores": 0.26
+        },
+        "generator": {
+          "peak_rss_mib": 40.09,
+          "mean_cpu_cores": 0.009
+        }
+      },
+      "status": "passed",
+      "mode": "local",
+      "db_observed_at_first_check": 500,
+      "id": "burst-main-3",
+      "db_count": 500,
+      "db_senders": 500,
+      "db_received_span_ms": 2802,
+      "db_first_3s": 500,
+      "db_created_lag_p95_ms": 809,
+      "db_before": 300,
+      "db_after": 800,
+      "start": "2026-12-21T05:58:51.767+00:00",
+      "end": "2026-12-21T05:59:10.095+00:00",
+      "process_caps": {
+        "api": [
+          [
+            0,
+            1,
+            2
+          ],
+          2304
+        ],
+        "chat": [
+          [
+            0,
+            1,
+            2
+          ],
+          5632
+        ],
+        "persister": [
+          [
+            0,
+            1,
+            2
+          ],
+          1792
+        ],
+        "classifier": [
+          [
+            0,
+            1,
+            2
+          ],
+          1792
+        ],
+        "nginx0": [
+          [
+            0,
+            1,
+            2
+          ],
+          192
+        ],
+        "nginx1": [
+          [
+            0,
+            1,
+            2
+          ],
+          192
+        ],
+        "nginx2": [
+          [
+            0,
+            1,
+            2
+          ],
+          192
+        ],
+        "nginx3": [
+          [
+            0,
+            1,
+            2
+          ],
+          192
+        ],
+        "generator": [
+          [
+            3
+          ],
+          3584
+        ],
+        "worker": [
+          [
+            3
+          ],
+          3584
+        ]
+      },
+      "cpu_active_approx": {
+        "api": 0.009,
+        "chat": 0.83,
+        "persister": 0.115,
+        "classifier": 0.206,
+        "nginx0": 0.032,
+        "nginx1": 0.032,
+        "nginx2": 0.034,
+        "nginx3": 0.03,
+        "generator": 0.005,
+        "worker": 0.144
+      },
+      "peak_combined_gen_rss_mib": 107.0
+    },
+    {
+      "engine": "go",
+      "stage": 4,
+      "profile": "first-come",
+      "participants": 2500,
+      "connection_rate": 100,
+      "window_s": 3,
+      "batch_ms": 250,
+      "planned": 1250,
+      "accepted": 1166,
+      "ack_ms": {
+        "n": 1166,
+        "p100": 3390.94,
+        "p50": 3000.587,
+        "p95": 3333.406,
+        "p99": 3388.459
+      },
+      "all_ms": {
+        "n": 1097,
+        "p100": 3586.924,
+        "p50": 3058.868,
+        "p95": 3544.036,
+        "p99": 3545.7
+      },
+      "approved": 2500,
+      "before_boundary": 0,
+      "duplicates": 0,
+      "entry_ms": {
+        "n": 2500,
+        "p100": 539.109,
+        "p50": 289.248,
+        "p95": 373.301,
+        "p99": 434.16
+      },
+      "entry_s": 27.128765628,
+      "first_ms": {
+        "n": 1164,
+        "p100": 3391.155,
+        "p50": 2999.88,
+        "p95": 3333.055,
+        "p99": 3390.158
+      },
+      "joined": 2500,
+      "last_send_ms": 2752.775262,
+      "missing": 142082,
+      "out_of_order": 0,
+      "phase": "응답 대기",
+      "received": 2772918,
+      "rejected": {},
+      "send_lag_ms": {
+        "n": 1250,
+        "p100": 5.117,
+        "p50": 1.913,
+        "p95": 4.384,
+        "p99": 4.965
+      },
+      "sent": 1250,
+      "started": 2500,
+      "unconfirmed": 84,
+      "unmatched_sequences": 0,
+      "sample_seconds": 33.484,
+      "loopback_tx_bytes": 855478647,
+      "peak_cgroup_pct": 26.82,
+      "processes": {
+        "api": {
+          "peak_rss_mib": 415.08,
+          "mean_cpu_cores": 1.122
+        },
+        "chat": {
+          "peak_rss_mib": 1114.38,
+          "mean_cpu_cores": 1.009
+        },
+        "persister": {
+          "peak_rss_mib": 277.83,
+          "mean_cpu_cores": 0.06
+        },
+        "classifier": {
+          "peak_rss_mib": 294.68,
+          "mean_cpu_cores": 0.063
+        },
+        "worker": {
+          "peak_rss_mib": 168.29,
+          "mean_cpu_cores": 0.369
+        },
+        "generator": {
+          "peak_rss_mib": 44.02,
+          "mean_cpu_cores": 0.01
+        }
+      },
+      "status": "incomplete",
+      "mode": "local",
+      "db_observed_at_first_check": 1250,
+      "id": "burst-main-4",
+      "db_count": 1250,
+      "db_senders": 1250,
+      "db_received_span_ms": 3567,
+      "db_first_3s": 1022,
+      "db_created_lag_p95_ms": 886,
+      "db_before": 800,
+      "db_after": 2050,
+      "start": "2026-12-21T05:59:14.449+00:00",
+      "end": "2026-12-21T05:59:48.508+00:00",
+      "process_caps": {
+        "api": [
+          [
+            0,
+            1,
+            2
+          ],
+          2304
+        ],
+        "chat": [
+          [
+            0,
+            1,
+            2
+          ],
+          5632
+        ],
+        "persister": [
+          [
+            0,
+            1,
+            2
+          ],
+          1792
+        ],
+        "classifier": [
+          [
+            0,
+            1,
+            2
+          ],
+          1792
+        ],
+        "nginx0": [
+          [
+            0,
+            1,
+            2
+          ],
+          192
+        ],
+        "nginx1": [
+          [
+            0,
+            1,
+            2
+          ],
+          192
+        ],
+        "nginx2": [
+          [
+            0,
+            1,
+            2
+          ],
+          192
+        ],
+        "nginx3": [
+          [
+            0,
+            1,
+            2
+          ],
+          192
+        ],
+        "generator": [
+          [
+            3
+          ],
+          3584
+        ],
+        "worker": [
+          [
+            3
+          ],
+          3584
+        ]
+      },
+      "cpu_active_approx": {
+        "api": 0.033,
+        "chat": 2.003,
+        "persister": 0.2,
+        "classifier": 0.157,
+        "nginx0": 0.117,
+        "nginx1": 0.106,
+        "nginx2": 0.111,
+        "nginx3": 0.108,
+        "generator": 0.007,
+        "worker": 0.492
+      },
+      "peak_combined_gen_rss_mib": 212.3
+    },
+    {
+      "engine": "go",
+      "stage": 1,
+      "profile": "normal",
+      "participants": 100,
+      "connection_rate": 100,
+      "window_s": 60,
+      "batch_ms": null,
+      "planned": 1,
+      "accepted": 1,
+      "ack_ms": {
+        "n": 1,
+        "p100": 12.331,
+        "p50": 12.331,
+        "p95": 12.331,
+        "p99": 12.331
+      },
+      "all_ms": {
+        "n": 1,
+        "p100": 68.573,
+        "p50": 68.573,
+        "p95": 68.573,
+        "p99": 68.573
+      },
+      "approved": 100,
+      "before_boundary": 0,
+      "duplicates": 0,
+      "entry_ms": {
+        "n": 100,
+        "p100": 398.669,
+        "p50": 212.601,
+        "p95": 370.296,
+        "p99": 390.322
+      },
+      "entry_s": 1.377477102,
+      "first_ms": {
+        "n": 1,
+        "p100": 62.971,
+        "p50": 62.971,
+        "p95": 62.971,
+        "p99": 62.971
+      },
+      "joined": 100,
+      "last_send_ms": 0.252431,
+      "missing": 0,
+      "out_of_order": 0,
+      "phase": "응답 대기",
+      "received": 100,
+      "rejected": {},
+      "send_lag_ms": {
+        "n": 1,
+        "p100": 0.252,
+        "p50": 0.252,
+        "p95": 0.252,
+        "p99": 0.252
+      },
+      "sent": 1,
+      "started": 100,
+      "unconfirmed": 0,
+      "unmatched_sequences": 0,
+      "sample_seconds": 64.399,
+      "loopback_tx_bytes": 4706784,
+      "peak_cgroup_pct": 25.61,
+      "processes": {
+        "api": {
+          "peak_rss_mib": 405.86,
+          "mean_cpu_cores": 0.039
+        },
+        "chat": {
+          "peak_rss_mib": 1114.38,
+          "mean_cpu_cores": 0.034
+        },
+        "persister": {
+          "peak_rss_mib": 278.71,
+          "mean_cpu_cores": 0.023
+        },
+        "classifier": {
+          "peak_rss_mib": 299.43,
+          "mean_cpu_cores": 0.031
+        },
+        "worker": {
+          "peak_rss_mib": 17.12,
+          "mean_cpu_cores": 0.01
+        },
+        "generator": {
+          "peak_rss_mib": 38.55,
+          "mean_cpu_cores": 0.008
+        }
+      },
+      "status": "passed",
+      "mode": "local",
+      "db_observed_at_first_check": 1,
+      "id": "normal-main-1",
+      "db_count": 1,
+      "db_senders": 1,
+      "db_received_span_ms": 0,
+      "db_first_3s": 1,
+      "db_created_lag_p95_ms": 872,
+      "db_before": 0,
+      "db_after": 1,
+      "start": "2026-12-21T06:00:33.652+00:00",
+      "end": "2026-12-21T06:01:38.669+00:00",
+      "process_caps": {
+        "api": [
+          [
+            0,
+            1,
+            2
+          ],
+          2304
+        ],
+        "chat": [
+          [
+            0,
+            1,
+            2
+          ],
+          5632
+        ],
+        "persister": [
+          [
+            0,
+            1,
+            2
+          ],
+          1792
+        ],
+        "classifier": [
+          [
+            0,
+            1,
+            2
+          ],
+          1792
+        ],
+        "nginx0": [
+          [
+            0,
+            1,
+            2
+          ],
+          192
+        ],
+        "nginx1": [
+          [
+            0,
+            1,
+            2
+          ],
+          192
+        ],
+        "nginx2": [
+          [
+            0,
+            1,
+            2
+          ],
+          192
+        ],
+        "nginx3": [
+          [
+            0,
+            1,
+            2
+          ],
+          192
+        ],
+        "generator": [
+          [
+            3
+          ],
+          3584
+        ],
+        "worker": [
+          [
+            3
+          ],
+          3584
+        ]
+      },
+      "cpu_active_approx": {
+        "api": 0.008,
+        "chat": 0.021,
+        "persister": 0.023,
+        "classifier": 0.031,
+        "nginx0": 0.001,
+        "nginx1": 0.0,
+        "nginx2": 0.0,
+        "nginx3": 0.0,
+        "generator": 0.008,
+        "worker": 0.003
+      },
+      "peak_combined_gen_rss_mib": 55.7
+    },
+    {
+      "engine": "go",
+      "stage": 2,
+      "profile": "normal",
+      "participants": 500,
+      "connection_rate": 100,
+      "window_s": 60,
+      "batch_ms": null,
+      "planned": 5,
+      "accepted": 5,
+      "ack_ms": {
+        "n": 5,
+        "p100": 12.941,
+        "p50": 6.625,
+        "p95": 12.941,
+        "p99": 12.941
+      },
+      "all_ms": {
+        "n": 5,
+        "p100": 114.369,
+        "p50": 72.739,
+        "p95": 114.369,
+        "p99": 114.369
+      },
+      "approved": 500,
+      "before_boundary": 0,
+      "duplicates": 0,
+      "entry_ms": {
+        "n": 500,
+        "p100": 316.794,
+        "p50": 154.501,
+        "p95": 228.142,
+        "p99": 263.308
+      },
+      "entry_s": 5.547235343,
+      "first_ms": {
+        "n": 5,
+        "p100": 92.755,
+        "p50": 63.421,
+        "p95": 92.755,
+        "p99": 92.755
+      },
+      "joined": 500,
+      "last_send_ms": 48001.106822,
+      "missing": 0,
+      "out_of_order": 0,
+      "phase": "응답 대기",
+      "received": 2500,
+      "rejected": {},
+      "send_lag_ms": {
+        "n": 5,
+        "p100": 1.748,
+        "p50": 0.757,
+        "p95": 1.748,
+        "p99": 1.748
+      },
+      "sent": 5,
+      "started": 500,
+      "unconfirmed": 0,
+      "unmatched_sequences": 0,
+      "sample_seconds": 68.644,
+      "loopback_tx_bytes": 20378104,
+      "peak_cgroup_pct": 25.69,
+      "processes": {
+        "api": {
+          "peak_rss_mib": 406.21,
+          "mean_cpu_cores": 0.108
+        },
+        "chat": {
+          "peak_rss_mib": 1114.32,
+          "mean_cpu_cores": 0.074
+        },
+        "persister": {
+          "peak_rss_mib": 287.96,
+          "mean_cpu_cores": 0.031
+        },
+        "classifier": {
+          "peak_rss_mib": 299.25,
+          "mean_cpu_cores": 0.032
+        },
+        "worker": {
+          "peak_rss_mib": 33.48,
+          "mean_cpu_cores": 0.043
+        },
+        "generator": {
+          "peak_rss_mib": 38.86,
+          "mean_cpu_cores": 0.008
+        }
+      },
+      "status": "passed",
+      "mode": "local",
+      "db_observed_at_first_check": 5,
+      "id": "normal-main-2",
+      "db_count": 5,
+      "db_senders": 5,
+      "db_received_span_ms": 47997,
+      "db_first_3s": 1,
+      "db_created_lag_p95_ms": 935,
+      "db_before": 1,
+      "db_after": 6,
+      "start": "2026-12-21T06:01:43.037+00:00",
+      "end": "2026-12-21T06:02:52.189+00:00",
+      "process_caps": {
+        "api": [
+          [
+            0,
+            1,
+            2
+          ],
+          2304
+        ],
+        "chat": [
+          [
+            0,
+            1,
+            2
+          ],
+          5632
+        ],
+        "persister": [
+          [
+            0,
+            1,
+            2
+          ],
+          1792
+        ],
+        "classifier": [
+          [
+            0,
+            1,
+            2
+          ],
+          1792
+        ],
+        "nginx0": [
+          [
+            0,
+            1,
+            2
+          ],
+          192
+        ],
+        "nginx1": [
+          [
+            0,
+            1,
+            2
+          ],
+          192
+        ],
+        "nginx2": [
+          [
+            0,
+            1,
+            2
+          ],
+          192
+        ],
+        "nginx3": [
+          [
+            0,
+            1,
+            2
+          ],
+          192
+        ],
+        "generator": [
+          [
+            3
+          ],
+          3584
+        ],
+        "worker": [
+          [
+            3
+          ],
+          3584
+        ]
+      },
+      "cpu_active_approx": {
+        "api": 0.005,
+        "chat": 0.036,
+        "persister": 0.031,
+        "classifier": 0.033,
+        "nginx0": 0.002,
+        "nginx1": 0.002,
+        "nginx2": 0.002,
+        "nginx3": 0.002,
+        "generator": 0.007,
+        "worker": 0.015
+      },
+      "peak_combined_gen_rss_mib": 71.7
+    },
+    {
+      "engine": "go",
+      "stage": 3,
+      "profile": "normal",
+      "participants": 1000,
+      "connection_rate": 100,
+      "window_s": 60,
+      "batch_ms": null,
+      "planned": 10,
+      "accepted": 10,
+      "ack_ms": {
+        "n": 10,
+        "p100": 11.103,
+        "p50": 4.286,
+        "p95": 11.103,
+        "p99": 11.103
+      },
+      "all_ms": {
+        "n": 10,
+        "p100": 494.901,
+        "p50": 75.807,
+        "p95": 494.901,
+        "p99": 494.901
+      },
+      "approved": 1000,
+      "before_boundary": 0,
+      "duplicates": 0,
+      "entry_ms": {
+        "n": 1000,
+        "p100": 313.239,
+        "p50": 185.189,
+        "p95": 223.272,
+        "p99": 270.725
+      },
+      "entry_s": 10.884832901,
+      "first_ms": {
+        "n": 10,
+        "p100": 113.143,
+        "p50": 48.659,
+        "p95": 113.143,
+        "p99": 113.143
+      },
+      "joined": 1000,
+      "last_send_ms": 54000.754426,
+      "missing": 0,
+      "out_of_order": 0,
+      "phase": "응답 대기",
+      "received": 10000,
+      "rejected": {},
+      "send_lag_ms": {
+        "n": 10,
+        "p100": 1.013,
+        "p50": 0.588,
+        "p95": 1.013,
+        "p99": 1.013
+      },
+      "sent": 10,
+      "started": 1000,
+      "unconfirmed": 0,
+      "unmatched_sequences": 0,
+      "sample_seconds": 74.02,
+      "loopback_tx_bytes": 43851945,
+      "peak_cgroup_pct": 25.64,
+      "processes": {
+        "api": {
+          "peak_rss_mib": 407.46,
+          "mean_cpu_cores": 0.153
+        },
+        "chat": {
+          "peak_rss_mib": 1149.7,
+          "mean_cpu_cores": 0.146
+        },
+        "persister": {
+          "peak_rss_mib": 286.36,
+          "mean_cpu_cores": 0.034
+        },
+        "classifier": {
+          "peak_rss_mib": 299.37,
+          "mean_cpu_cores": 0.019
+        },
+        "worker": {
+          "peak_rss_mib": 55.26,
+          "mean_cpu_cores": 0.076
+        },
+        "generator": {
+          "peak_rss_mib": 39.98,
+          "mean_cpu_cores": 0.007
+        }
+      },
+      "status": "passed",
+      "mode": "local",
+      "db_observed_at_first_check": 10,
+      "id": "normal-main-3",
+      "db_count": 10,
+      "db_senders": 10,
+      "db_received_span_ms": 53999,
+      "db_first_3s": 1,
+      "db_created_lag_p95_ms": 731,
+      "db_before": 6,
+      "db_after": 16,
+      "start": "2026-12-21T06:02:56.567+00:00",
+      "end": "2026-12-21T06:04:11.232+00:00",
+      "process_caps": {
+        "api": [
+          [
+            0,
+            1,
+            2
+          ],
+          2304
+        ],
+        "chat": [
+          [
+            0,
+            1,
+            2
+          ],
+          5632
+        ],
+        "persister": [
+          [
+            0,
+            1,
+            2
+          ],
+          1792
+        ],
+        "classifier": [
+          [
+            0,
+            1,
+            2
+          ],
+          1792
+        ],
+        "nginx0": [
+          [
+            0,
+            1,
+            2
+          ],
+          192
+        ],
+        "nginx1": [
+          [
+            0,
+            1,
+            2
+          ],
+          192
+        ],
+        "nginx2": [
+          [
+            0,
+            1,
+            2
+          ],
+          192
+        ],
+        "nginx3": [
+          [
+            0,
+            1,
+            2
+          ],
+          192
+        ],
+        "generator": [
+          [
+            3
+          ],
+          3584
+        ],
+        "worker": [
+          [
+            3
+          ],
+          3584
+        ]
+      },
+      "cpu_active_approx": {
+        "api": 0.004,
+        "chat": 0.071,
+        "persister": 0.037,
+        "classifier": 0.019,
+        "nginx0": 0.005,
+        "nginx1": 0.004,
+        "nginx2": 0.005,
+        "nginx3": 0.005,
+        "generator": 0.006,
+        "worker": 0.026
+      },
+      "peak_combined_gen_rss_mib": 94.9
+    },
+    {
+      "engine": "go",
+      "stage": 4,
+      "profile": "normal",
+      "participants": 2500,
+      "connection_rate": 100,
+      "window_s": 60,
+      "batch_ms": null,
+      "planned": 25,
+      "accepted": 25,
+      "ack_ms": {
+        "n": 25,
+        "p100": 23.037,
+        "p50": 4.664,
+        "p95": 8.303,
+        "p99": 23.037
+      },
+      "all_ms": {
+        "n": 25,
+        "p100": 176.055,
+        "p50": 114.937,
+        "p95": 174.696,
+        "p99": 176.055
+      },
+      "approved": 2500,
+      "before_boundary": 0,
+      "duplicates": 0,
+      "entry_ms": {
+        "n": 2500,
+        "p100": 488.402,
+        "p50": 111.976,
+        "p95": 183.399,
+        "p99": 348.455
+      },
+      "entry_s": 26.627114375,
+      "first_ms": {
+        "n": 25,
+        "p100": 104.075,
+        "p50": 58.145,
+        "p95": 93.714,
+        "p99": 104.075
+      },
+      "joined": 2500,
+      "last_send_ms": 57601.123895,
+      "missing": 0,
+      "out_of_order": 0,
+      "phase": "응답 대기",
+      "received": 62500,
+      "rejected": {},
+      "send_lag_ms": {
+        "n": 25,
+        "p100": 1.584,
+        "p50": 0.894,
+        "p95": 1.419,
+        "p99": 1.584
+      },
+      "sent": 25,
+      "started": 2500,
+      "unconfirmed": 0,
+      "unmatched_sequences": 0,
+      "sample_seconds": 89.895,
+      "loopback_tx_bytes": 143345250,
+      "peak_cgroup_pct": 26.07,
+      "processes": {
+        "api": {
+          "peak_rss_mib": 406.38,
+          "mean_cpu_cores": 0.174
+        },
+        "chat": {
+          "peak_rss_mib": 1205.58,
+          "mean_cpu_cores": 0.231
+        },
+        "persister": {
+          "peak_rss_mib": 284.35,
+          "mean_cpu_cores": 0.028
+        },
+        "classifier": {
+          "peak_rss_mib": 299.5,
+          "mean_cpu_cores": 0.028
+        },
+        "worker": {
+          "peak_rss_mib": 122.03,
+          "mean_cpu_cores": 0.136
+        },
+        "generator": {
+          "peak_rss_mib": 43.3,
+          "mean_cpu_cores": 0.007
+        }
+      },
+      "status": "passed",
+      "mode": "local",
+      "db_observed_at_first_check": 25,
+      "id": "normal-main-4",
+      "db_count": 25,
+      "db_senders": 25,
+      "db_received_span_ms": 57598,
+      "db_first_3s": 2,
+      "db_created_lag_p95_ms": 201,
+      "db_before": 16,
+      "db_after": 41,
+      "start": "2026-12-21T06:04:15.608+00:00",
+      "end": "2026-12-21T06:05:46.237+00:00",
+      "process_caps": {
+        "api": [
+          [
+            0,
+            1,
+            2
+          ],
+          2304
+        ],
+        "chat": [
+          [
+            0,
+            1,
+            2
+          ],
+          5632
+        ],
+        "persister": [
+          [
+            0,
+            1,
+            2
+          ],
+          1792
+        ],
+        "classifier": [
+          [
+            0,
+            1,
+            2
+          ],
+          1792
+        ],
+        "nginx0": [
+          [
+            0,
+            1,
+            2
+          ],
+          192
+        ],
+        "nginx1": [
+          [
+            0,
+            1,
+            2
+          ],
+          192
+        ],
+        "nginx2": [
+          [
+            0,
+            1,
+            2
+          ],
+          192
+        ],
+        "nginx3": [
+          [
+            0,
+            1,
+            2
+          ],
+          192
+        ],
+        "generator": [
+          [
+            3
+          ],
+          3584
+        ],
+        "worker": [
+          [
+            3
+          ],
+          3584
+        ]
+      },
+      "cpu_active_approx": {
+        "api": 0.005,
+        "chat": 0.113,
+        "persister": 0.036,
+        "classifier": 0.032,
+        "nginx0": 0.013,
+        "nginx1": 0.012,
+        "nginx2": 0.012,
+        "nginx3": 0.011,
+        "generator": 0.007,
+        "worker": 0.052
+      },
+      "peak_combined_gen_rss_mib": 164.6
+    },
+    {
+      "engine": "go",
+      "stage": 5,
+      "profile": "normal",
+      "participants": 5000,
+      "connection_rate": 100,
+      "window_s": 60,
+      "batch_ms": null,
+      "planned": 50,
+      "accepted": 50,
+      "ack_ms": {
+        "n": 50,
+        "p100": 134.348,
+        "p50": 5.889,
+        "p95": 95.496,
+        "p99": 134.348
+      },
+      "all_ms": {
+        "n": 50,
+        "p100": 344.486,
+        "p50": 143.9,
+        "p95": 238.151,
+        "p99": 344.486
+      },
+      "approved": 5000,
+      "before_boundary": 0,
+      "duplicates": 0,
+      "entry_ms": {
+        "n": 5000,
+        "p100": 397.059,
+        "p50": 106.861,
+        "p95": 156.568,
+        "p99": 215.987
+      },
+      "entry_s": 52.930905758,
+      "first_ms": {
+        "n": 50,
+        "p100": 98.714,
+        "p50": 47.97,
+        "p95": 87.196,
+        "p99": 98.714
+      },
+      "joined": 5000,
+      "last_send_ms": 58800.222353,
+      "missing": 0,
+      "out_of_order": 0,
+      "phase": "응답 대기",
+      "received": 250000,
+      "rejected": {},
+      "send_lag_ms": {
+        "n": 50,
+        "p100": 1.135,
+        "p50": 0.525,
+        "p95": 1.067,
+        "p99": 1.135
+      },
+      "sent": 50,
+      "started": 5000,
+      "unconfirmed": 0,
+      "unmatched_sequences": 0,
+      "sample_seconds": 116.538,
+      "loopback_tx_bytes": 403984135,
+      "peak_cgroup_pct": 27.59,
+      "processes": {
+        "api": {
+          "peak_rss_mib": 404.88,
+          "mean_cpu_cores": 0.226
+        },
+        "chat": {
+          "peak_rss_mib": 1360.2,
+          "mean_cpu_cores": 0.349
+        },
+        "persister": {
+          "peak_rss_mib": 276.75,
+          "mean_cpu_cores": 0.025
+        },
+        "classifier": {
+          "peak_rss_mib": 295.36,
+          "mean_cpu_cores": 0.019
+        },
+        "worker": {
+          "peak_rss_mib": 232.67,
+          "mean_cpu_cores": 0.217
+        },
+        "generator": {
+          "peak_rss_mib": 48.98,
+          "mean_cpu_cores": 0.007
+        }
+      },
+      "status": "passed",
+      "mode": "local",
+      "db_observed_at_first_check": 50,
+      "id": "normal-main-5",
+      "db_count": 50,
+      "db_senders": 50,
+      "db_received_span_ms": 58800,
+      "db_first_3s": 3,
+      "db_created_lag_p95_ms": 209,
+      "db_before": 41,
+      "db_after": 91,
+      "start": "2026-12-21T06:05:50.630+00:00",
+      "end": "2026-12-21T06:07:47.764+00:00",
+      "process_caps": {
+        "api": [
+          [
+            0,
+            1,
+            2
+          ],
+          2304
+        ],
+        "chat": [
+          [
+            0,
+            1,
+            2
+          ],
+          5632
+        ],
+        "persister": [
+          [
+            0,
+            1,
+            2
+          ],
+          1792
+        ],
+        "classifier": [
+          [
+            0,
+            1,
+            2
+          ],
+          1792
+        ],
+        "nginx0": [
+          [
+            0,
+            1,
+            2
+          ],
+          192
+        ],
+        "nginx1": [
+          [
+            0,
+            1,
+            2
+          ],
+          192
+        ],
+        "nginx2": [
+          [
+            0,
+            1,
+            2
+          ],
+          192
+        ],
+        "nginx3": [
+          [
+            0,
+            1,
+            2
+          ],
+          192
+        ],
+        "generator": [
+          [
+            3
+          ],
+          3584
+        ],
+        "worker": [
+          [
+            3
+          ],
+          3584
+        ]
+      },
+      "cpu_active_approx": {
+        "api": 0.003,
+        "chat": 0.252,
+        "persister": 0.028,
+        "classifier": 0.017,
+        "nginx0": 0.03,
+        "nginx1": 0.029,
+        "nginx2": 0.029,
+        "nginx3": 0.029,
+        "generator": 0.006,
+        "worker": 0.101
+      },
+      "peak_combined_gen_rss_mib": 280.5
+    },
+    {
+      "engine": "go",
+      "stage": 6,
+      "profile": "normal",
+      "participants": 7500,
+      "connection_rate": 100,
+      "window_s": 60,
+      "batch_ms": null,
+      "planned": 75,
+      "accepted": 75,
+      "ack_ms": {
+        "n": 75,
+        "p100": 40.915,
+        "p50": 8.569,
+        "p95": 27.745,
+        "p99": 40.915
+      },
+      "all_ms": {
+        "n": 75,
+        "p100": 422.78,
+        "p50": 220.167,
+        "p95": 312.033,
+        "p99": 422.78
+      },
+      "approved": 7500,
+      "before_boundary": 0,
+      "duplicates": 0,
+      "entry_ms": {
+        "n": 7500,
+        "p100": 850.297,
+        "p50": 330.839,
+        "p95": 440.031,
+        "p99": 578.833
+      },
+      "entry_s": 80.83582031,
+      "first_ms": {
+        "n": 75,
+        "p100": 123.102,
+        "p50": 64.633,
+        "p95": 110.412,
+        "p99": 123.102
+      },
+      "joined": 7500,
+      "last_send_ms": 59201.187485,
+      "missing": 0,
+      "out_of_order": 0,
+      "phase": "응답 대기",
+      "received": 562500,
+      "rejected": {},
+      "send_lag_ms": {
+        "n": 75,
+        "p100": 7.652,
+        "p50": 0.598,
+        "p95": 1.254,
+        "p99": 7.652
+      },
+      "sent": 75,
+      "started": 7500,
+      "unconfirmed": 0,
+      "unmatched_sequences": 0,
+      "sample_seconds": 144.911,
+      "loopback_tx_bytes": 785328507,
+      "peak_cgroup_pct": 30.43,
+      "processes": {
+        "api": {
+          "peak_rss_mib": 405.25,
+          "mean_cpu_cores": 0.279
+        },
+        "chat": {
+          "peak_rss_mib": 1638.08,
+          "mean_cpu_cores": 0.498
+        },
+        "persister": {
+          "peak_rss_mib": 276.75,
+          "mean_cpu_cores": 0.021
+        },
+        "classifier": {
+          "peak_rss_mib": 295.36,
+          "mean_cpu_cores": 0.02
+        },
+        "worker": {
+          "peak_rss_mib": 350.4,
+          "mean_cpu_cores": 0.3
+        },
+        "generator": {
+          "peak_rss_mib": 54.65,
+          "mean_cpu_cores": 0.009
+        }
+      },
+      "status": "passed",
+      "mode": "local",
+      "db_observed_at_first_check": 75,
+      "id": "normal-main-6",
+      "db_count": 75,
+      "db_senders": 75,
+      "db_received_span_ms": 59201,
+      "db_first_3s": 4,
+      "db_created_lag_p95_ms": 220,
+      "db_before": 91,
+      "db_after": 166,
+      "start": "2026-12-21T06:07:57.547+00:00",
+      "end": "2026-12-21T06:10:23.210+00:00",
+      "process_caps": {
+        "api": [
+          [
+            0,
+            1,
+            2
+          ],
+          2304
+        ],
+        "chat": [
+          [
+            0,
+            1,
+            2
+          ],
+          5632
+        ],
+        "persister": [
+          [
+            0,
+            1,
+            2
+          ],
+          1792
+        ],
+        "classifier": [
+          [
+            0,
+            1,
+            2
+          ],
+          1792
+        ],
+        "nginx0": [
+          [
+            0,
+            1,
+            2
+          ],
+          384
+        ],
+        "nginx1": [
+          [
+            0,
+            1,
+            2
+          ],
+          384
+        ],
+        "nginx2": [
+          [
+            0,
+            1,
+            2
+          ],
+          384
+        ],
+        "nginx3": [
+          [
+            0,
+            1,
+            2
+          ],
+          384
+        ],
+        "generator": [
+          [
+            3
+          ],
+          3584
+        ],
+        "worker": [
+          [
+            3
+          ],
+          3584
+        ]
+      },
+      "cpu_active_approx": {
+        "api": 0.004,
+        "chat": 0.452,
+        "persister": 0.028,
+        "classifier": 0.023,
+        "nginx0": 0.061,
+        "nginx1": 0.06,
+        "nginx2": 0.062,
+        "nginx3": 0.06,
+        "generator": 0.007,
+        "worker": 0.194
+      },
+      "peak_combined_gen_rss_mib": 404.9
+    },
+    {
+      "engine": "go",
+      "stage": 7,
+      "profile": "normal",
+      "participants": 10000,
+      "connection_rate": 100,
+      "window_s": 60,
+      "batch_ms": null,
+      "planned": 100,
+      "accepted": 100,
+      "ack_ms": {
+        "n": 100,
+        "p100": 275.988,
+        "p50": 10.482,
+        "p95": 43.7,
+        "p99": 139.85
+      },
+      "all_ms": {
+        "n": 100,
+        "p100": 469.016,
+        "p50": 258.459,
+        "p95": 401.263,
+        "p99": 436.322
+      },
+      "approved": 10000,
+      "before_boundary": 0,
+      "duplicates": 0,
+      "entry_ms": {
+        "n": 10000,
+        "p100": 1397.866,
+        "p50": 386.783,
+        "p95": 501.245,
+        "p99": 648.187
+      },
+      "entry_s": 107.060157139,
+      "first_ms": {
+        "n": 100,
+        "p100": 142.005,
+        "p50": 56.195,
+        "p95": 106.391,
+        "p99": 114.252
+      },
+      "joined": 10000,
+      "last_send_ms": 59400.668858,
+      "missing": 0,
+      "out_of_order": 0,
+      "phase": "응답 대기",
+      "received": 1000000,
+      "rejected": {},
+      "send_lag_ms": {
+        "n": 100,
+        "p100": 77.322,
+        "p50": 0.641,
+        "p95": 1.599,
+        "p99": 30.778
+      },
+      "sent": 100,
+      "started": 10000,
+      "unconfirmed": 0,
+      "unmatched_sequences": 0,
+      "sample_seconds": 171.291,
+      "loopback_tx_bytes": 1288215443,
+      "peak_cgroup_pct": 34.24,
+      "processes": {
+        "api": {
+          "peak_rss_mib": 404.54,
+          "mean_cpu_cores": 0.311
+        },
+        "chat": {
+          "peak_rss_mib": 2074.2,
+          "mean_cpu_cores": 0.601
+        },
+        "persister": {
+          "peak_rss_mib": 283.5,
+          "mean_cpu_cores": 0.029
+        },
+        "classifier": {
+          "peak_rss_mib": 294.99,
+          "mean_cpu_cores": 0.025
+        },
+        "worker": {
+          "peak_rss_mib": 454.26,
+          "mean_cpu_cores": 0.358
+        },
+        "generator": {
+          "peak_rss_mib": 60.16,
+          "mean_cpu_cores": 0.009
+        }
+      },
+      "status": "passed",
+      "mode": "local",
+      "db_observed_at_first_check": 100,
+      "id": "normal-main-7",
+      "db_count": 100,
+      "db_senders": 100,
+      "db_received_span_ms": 59402,
+      "db_first_3s": 6,
+      "db_created_lag_p95_ms": 209,
+      "db_before": 166,
+      "db_after": 266,
+      "start": "2026-12-21T06:11:10.444+00:00",
+      "end": "2026-12-21T06:14:02.500+00:00",
+      "process_caps": {
+        "api": [
+          [
+            0,
+            1,
+            2
+          ],
+          2304
+        ],
+        "chat": [
+          [
+            0,
+            1,
+            2
+          ],
+          5632
+        ],
+        "persister": [
+          [
+            0,
+            1,
+            2
+          ],
+          1792
+        ],
+        "classifier": [
+          [
+            0,
+            1,
+            2
+          ],
+          1792
+        ],
+        "nginx0": [
+          [
+            0,
+            1,
+            2
+          ],
+          384
+        ],
+        "nginx1": [
+          [
+            0,
+            1,
+            2
+          ],
+          384
+        ],
+        "nginx2": [
+          [
+            0,
+            1,
+            2
+          ],
+          384
+        ],
+        "nginx3": [
+          [
+            0,
+            1,
+            2
+          ],
+          384
+        ],
+        "generator": [
+          [
+            3
+          ],
+          3584
+        ],
+        "worker": [
+          [
+            3
+          ],
+          3584
+        ]
+      },
+      "cpu_active_approx": {
+        "api": 0.004,
+        "chat": 0.719,
+        "persister": 0.042,
+        "classifier": 0.023,
+        "nginx0": 0.105,
+        "nginx1": 0.101,
+        "nginx2": 0.106,
+        "nginx3": 0.103,
+        "generator": 0.008,
+        "worker": 0.312
+      },
+      "peak_combined_gen_rss_mib": 514.1
+    },
+    {
+      "engine": "go",
+      "stage": 4,
+      "profile": "first-come",
+      "participants": 2500,
+      "connection_rate": 100,
+      "window_s": 3,
+      "batch_ms": 250,
+      "planned": 1250,
+      "accepted": 1250,
+      "ack_ms": {
+        "n": 1250,
+        "p100": 2584.858,
+        "p50": 2041.142,
+        "p95": 2493.064,
+        "p99": 2581.785
+      },
+      "all_ms": {
+        "n": 1250,
+        "p100": 2741.942,
+        "p50": 2206.594,
+        "p95": 2681.977,
+        "p99": 2740.571
+      },
+      "approved": 2500,
+      "before_boundary": 0,
+      "duplicates": 0,
+      "entry_ms": {
+        "n": 2500,
+        "p100": 681.563,
+        "p50": 221.433,
+        "p95": 339.142,
+        "p99": 503.578
+      },
+      "entry_s": 27.22122152,
+      "first_ms": {
+        "n": 1250,
+        "p100": 2583.198,
+        "p50": 2041.221,
+        "p95": 2555.492,
+        "p99": 2581.827
+      },
+      "joined": 2500,
+      "last_send_ms": 2753.533646,
+      "missing": 0,
+      "out_of_order": 0,
+      "phase": "응답 대기",
+      "received": 3125000,
+      "rejected": {},
+      "send_lag_ms": {
+        "n": 1250,
+        "p100": 11.842,
+        "p50": 1.762,
+        "p95": 5.139,
+        "p99": 11.162
+      },
+      "sent": 1250,
+      "started": 2500,
+      "unconfirmed": 0,
+      "unmatched_sequences": 0,
+      "sample_seconds": 33.58,
+      "loopback_tx_bytes": 942541517,
+      "peak_cgroup_pct": 33.1,
+      "processes": {
+        "api": {
+          "peak_rss_mib": 404.21,
+          "mean_cpu_cores": 0.418
+        },
+        "chat": {
+          "peak_rss_mib": 2304.83,
+          "mean_cpu_cores": 0.668
+        },
+        "persister": {
+          "peak_rss_mib": 275.85,
+          "mean_cpu_cores": 0.031
+        },
+        "classifier": {
+          "peak_rss_mib": 294.99,
+          "mean_cpu_cores": 0.033
+        },
+        "worker": {
+          "peak_rss_mib": 185.03,
+          "mean_cpu_cores": 0.386
+        },
+        "generator": {
+          "peak_rss_mib": 43.96,
+          "mean_cpu_cores": 0.013
+        }
+      },
+      "status": "passed",
+      "mode": "local",
+      "db_observed_at_first_check": 1250,
+      "id": "burst-retry-4",
+      "db_count": 1250,
+      "db_senders": 1250,
+      "db_received_span_ms": 3314,
+      "db_first_3s": 1109,
+      "db_created_lag_p95_ms": 562,
+      "db_before": 2050,
+      "db_after": 3300,
+      "start": "2026-12-21T06:14:54.563+00:00",
+      "end": "2026-12-21T06:15:28.992+00:00",
+      "process_caps": {
+        "api": [
+          [
+            0,
+            1,
+            2
+          ],
+          2304
+        ],
+        "chat": [
+          [
+            0,
+            1,
+            2
+          ],
+          5632
+        ],
+        "persister": [
+          [
+            0,
+            1,
+            2
+          ],
+          1792
+        ],
+        "classifier": [
+          [
+            0,
+            1,
+            2
+          ],
+          1792
+        ],
+        "nginx0": [
+          [
+            0,
+            1,
+            2
+          ],
+          384
+        ],
+        "nginx1": [
+          [
+            0,
+            1,
+            2
+          ],
+          384
+        ],
+        "nginx2": [
+          [
+            0,
+            1,
+            2
+          ],
+          384
+        ],
+        "nginx3": [
+          [
+            0,
+            1,
+            2
+          ],
+          384
+        ],
+        "generator": [
+          [
+            3
+          ],
+          3584
+        ],
+        "worker": [
+          [
+            3
+          ],
+          3584
+        ]
+      },
+      "cpu_active_approx": {
+        "api": 0.003,
+        "chat": 1.922,
+        "persister": 0.129,
+        "classifier": 0.094,
+        "nginx0": 0.106,
+        "nginx1": 0.113,
+        "nginx2": 0.118,
+        "nginx3": 0.111,
+        "generator": 0.009,
+        "worker": 0.515
+      },
+      "peak_combined_gen_rss_mib": 229.0
+    },
+    {
+      "engine": "go",
+      "stage": 4,
+      "profile": "first-come",
+      "participants": 2500,
+      "connection_rate": 100,
+      "window_s": 3,
+      "batch_ms": 250,
+      "planned": 1250,
+      "accepted": 1250,
+      "ack_ms": {
+        "n": 1250,
+        "p100": 1885.61,
+        "p50": 700.39,
+        "p95": 1755.101,
+        "p99": 1884.07
+      },
+      "all_ms": {
+        "n": 1250,
+        "p100": 1964.001,
+        "p50": 960.716,
+        "p95": 1886.339,
+        "p99": 1931.21
+      },
+      "approved": 2500,
+      "before_boundary": 0,
+      "diagnostic": [
+        {
+          "ack": 834,
+          "all": 783,
+          "ms": 3000,
+          "received": 2072556
+        },
+        {
+          "ack": 1250,
+          "all": 1250,
+          "ms": 6001,
+          "received": 3125000
+        },
+        {
+          "ack": 1250,
+          "all": 1250,
+          "ms": 7001,
+          "received": 3125000
+        },
+        {
+          "ack": 1250,
+          "all": 1250,
+          "ms": 8000,
+          "received": 3125000
+        },
+        {
+          "ack": 1250,
+          "all": 1250,
+          "ms": 9001,
+          "received": 3125000
+        },
+        {
+          "ack": 1250,
+          "all": 1250,
+          "ms": 12000,
+          "received": 3125000
+        },
+        {
+          "ack": 1250,
+          "all": 1250,
+          "ms": 15000,
+          "received": 3125000
+        }
+      ],
+      "duplicates": 0,
+      "entry_ms": {
+        "n": 2500,
+        "p100": 662.325,
+        "p50": 263.811,
+        "p95": 336.463,
+        "p99": 469.703
+      },
+      "entry_s": 26.943815975,
+      "first_ms": {
+        "n": 1250,
+        "p100": 1881.513,
+        "p50": 699.542,
+        "p95": 1748.345,
+        "p99": 1880.198
+      },
+      "joined": 2500,
+      "last_send_ms": 2751.962028,
+      "missing": 0,
+      "out_of_order": 0,
+      "phase": "응답 대기",
+      "received": 3125000,
+      "rejected": {},
+      "send_lag_ms": {
+        "n": 1250,
+        "p100": 54.891,
+        "p50": 1.531,
+        "p95": 53.641,
+        "p99": 54.63
+      },
+      "sent": 1250,
+      "started": 2500,
+      "unconfirmed": 0,
+      "unmatched_sequences": 0,
+      "sample_seconds": 42.259,
+      "loopback_tx_bytes": 946070625,
+      "peak_cgroup_pct": 31.25,
+      "processes": {
+        "api": {
+          "peak_rss_mib": 404.34,
+          "mean_cpu_cores": 0.297
+        },
+        "chat": {
+          "peak_rss_mib": 2061.26,
+          "mean_cpu_cores": 0.474
+        },
+        "persister": {
+          "peak_rss_mib": 275.85,
+          "mean_cpu_cores": 0.019
+        },
+        "classifier": {
+          "peak_rss_mib": 299.86,
+          "mean_cpu_cores": 0.043
+        },
+        "worker": {
+          "peak_rss_mib": 176.12,
+          "mean_cpu_cores": 0.291
+        },
+        "generator": {
+          "peak_rss_mib": 43.95,
+          "mean_cpu_cores": 0.009
+        }
+      },
+      "status": "diagnostic",
+      "mode": "local",
+      "db_observed_at_first_check": 1250,
+      "id": "burst-extended-4",
+      "db_count": 1250,
+      "db_senders": 1250,
+      "db_received_span_ms": 3038,
+      "db_first_3s": 1234,
+      "db_created_lag_p95_ms": 252,
+      "db_before": 3300,
+      "db_after": 4550,
+      "start": "2026-12-21T06:15:41.536+00:00",
+      "end": "2026-12-21T06:16:24.427+00:00",
+      "process_caps": {
+        "api": [
+          [
+            0,
+            1,
+            2
+          ],
+          2304
+        ],
+        "chat": [
+          [
+            0,
+            1,
+            2
+          ],
+          5632
+        ],
+        "persister": [
+          [
+            0,
+            1,
+            2
+          ],
+          1792
+        ],
+        "classifier": [
+          [
+            0,
+            1,
+            2
+          ],
+          1792
+        ],
+        "nginx0": [
+          [
+            0,
+            1,
+            2
+          ],
+          384
+        ],
+        "nginx1": [
+          [
+            0,
+            1,
+            2
+          ],
+          384
+        ],
+        "nginx2": [
+          [
+            0,
+            1,
+            2
+          ],
+          384
+        ],
+        "nginx3": [
+          [
+            0,
+            1,
+            2
+          ],
+          384
+        ],
+        "generator": [
+          [
+            3
+          ],
+          3584
+        ],
+        "worker": [
+          [
+            3
+          ],
+          3584
+        ]
+      },
+      "cpu_active_approx": {
+        "api": 0.003,
+        "chat": 1.592,
+        "persister": 0.084,
+        "classifier": 0.044,
+        "nginx0": 0.11,
+        "nginx1": 0.098,
+        "nginx2": 0.108,
+        "nginx3": 0.105,
+        "generator": 0.005,
+        "worker": 0.474
+      },
+      "peak_combined_gen_rss_mib": 219.7,
+      "diagnostic_final_status": "passed"
+    },
+    {
+      "engine": "go",
+      "stage": 5,
+      "profile": "first-come",
+      "participants": 5000,
+      "connection_rate": 100,
+      "window_s": 3,
+      "batch_ms": 250,
+      "planned": 2500,
+      "accepted": 817,
+      "ack_ms": {
+        "n": 817,
+        "p100": 5132.044,
+        "p50": 2767.938,
+        "p95": 5129.312,
+        "p99": 5131.509
+      },
+      "all_ms": {
+        "n": 761,
+        "p100": 5136.901,
+        "p50": 3129.94,
+        "p95": 5132.004,
+        "p99": 5135.594
+      },
+      "approved": 5000,
+      "before_boundary": 0,
+      "duplicates": 0,
+      "entry_ms": {
+        "n": 5000,
+        "p100": 425.168,
+        "p50": 148.039,
+        "p95": 193.126,
+        "p99": 239.413
+      },
+      "entry_s": 53.003901707,
+      "first_ms": {
+        "n": 817,
+        "p100": 5132.802,
+        "p50": 2718.45,
+        "p95": 5128.249,
+        "p99": 5131.858
+      },
+      "joined": 5000,
+      "last_send_ms": 2753.736206,
+      "missing": 189840,
+      "out_of_order": 0,
+      "phase": "응답 대기",
+      "received": 3895160,
+      "rejected": {},
+      "send_lag_ms": {
+        "n": 2500,
+        "p100": 20.443,
+        "p50": 2.913,
+        "p95": 15.498,
+        "p99": 19.206
+      },
+      "sent": 2500,
+      "started": 5000,
+      "unconfirmed": 1683,
+      "unmatched_sequences": 0,
+      "sample_seconds": 59.548,
+      "loopback_tx_bytes": 1261300763,
+      "peak_cgroup_pct": 32.32,
+      "processes": {
+        "api": {
+          "peak_rss_mib": 404.09,
+          "mean_cpu_cores": 0.414
+        },
+        "chat": {
+          "peak_rss_mib": 2062.88,
+          "mean_cpu_cores": 0.532
+        },
+        "persister": {
+          "peak_rss_mib": 277.47,
+          "mean_cpu_cores": 0.031
+        },
+        "classifier": {
+          "peak_rss_mib": 294.1,
+          "mean_cpu_cores": 0.018
+        },
+        "worker": {
+          "peak_rss_mib": 355.71,
+          "mean_cpu_cores": 0.372
+        },
+        "generator": {
+          "peak_rss_mib": 50.12,
+          "mean_cpu_cores": 0.009
+        }
+      },
+      "status": "incomplete",
+      "mode": "local",
+      "db_observed_at_first_check": 2104,
+      "id": "burst-main-5",
+      "db_count": 2500,
+      "db_senders": 2500,
+      "db_received_span_ms": 7373,
+      "db_first_3s": 1043,
+      "db_created_lag_p95_ms": 144,
+      "db_before": 4550,
+      "db_after": 7050,
+      "start": "2026-12-21T06:16:37.477+00:00",
+      "end": "2026-12-21T06:17:37.747+00:00",
+      "process_caps": {
+        "api": [
+          [
+            0,
+            1,
+            2
+          ],
+          2304
+        ],
+        "chat": [
+          [
+            0,
+            1,
+            2
+          ],
+          5632
+        ],
+        "persister": [
+          [
+            0,
+            1,
+            2
+          ],
+          1792
+        ],
+        "classifier": [
+          [
+            0,
+            1,
+            2
+          ],
+          1792
+        ],
+        "nginx0": [
+          [
+            0,
+            1,
+            2
+          ],
+          384
+        ],
+        "nginx1": [
+          [
+            0,
+            1,
+            2
+          ],
+          384
+        ],
+        "nginx2": [
+          [
+            0,
+            1,
+            2
+          ],
+          384
+        ],
+        "nginx3": [
+          [
+            0,
+            1,
+            2
+          ],
+          384
+        ],
+        "generator": [
+          [
+            3
+          ],
+          3584
+        ],
+        "worker": [
+          [
+            3
+          ],
+          3584
+        ]
+      },
+      "cpu_active_approx": {
+        "api": 0.002,
+        "chat": 1.959,
+        "persister": 0.181,
+        "classifier": 0.061,
+        "nginx0": 0.134,
+        "nginx1": 0.127,
+        "nginx2": 0.127,
+        "nginx3": 0.139,
+        "generator": 0.007,
+        "worker": 0.658
+      },
+      "peak_combined_gen_rss_mib": 406.2
+    },
+    {
+      "engine": "go",
+      "stage": 5,
+      "profile": "first-come",
+      "participants": 5000,
+      "connection_rate": 100,
+      "window_s": 3,
+      "batch_ms": 250,
+      "planned": 2500,
+      "accepted": 2500,
+      "ack_ms": {
+        "n": 2500,
+        "p100": 13676.523,
+        "p50": 8099.89,
+        "p95": 13016.667,
+        "p99": 13408.628
+      },
+      "all_ms": {
+        "n": 2500,
+        "p100": 13753.304,
+        "p50": 8481.561,
+        "p95": 13289.967,
+        "p99": 13678.957
+      },
+      "approved": 5000,
+      "before_boundary": 0,
+      "diagnostic": [
+        {
+          "ack": 284,
+          "all": 226,
+          "ms": 3000,
+          "received": 1146929
+        },
+        {
+          "ack": 626,
+          "all": 569,
+          "ms": 6000,
+          "received": 2856172
+        },
+        {
+          "ack": 760,
+          "all": 693,
+          "ms": 7000,
+          "received": 3660030
+        },
+        {
+          "ack": 897,
+          "all": 837,
+          "ms": 8000,
+          "received": 4349940
+        },
+        {
+          "ack": 1118,
+          "all": 1036,
+          "ms": 9000,
+          "received": 5390459
+        },
+        {
+          "ack": 1577,
+          "all": 1502,
+          "ms": 12000,
+          "received": 7824090
+        },
+        {
+          "ack": 2204,
+          "all": 2132,
+          "ms": 15017,
+          "received": 10906659
+        },
+        {
+          "ack": 2500,
+          "all": 2500,
+          "ms": 18001,
+          "received": 12500000
+        },
+        {
+          "ack": 2500,
+          "all": 2500,
+          "ms": 21000,
+          "received": 12500000
+        },
+        {
+          "ack": 2500,
+          "all": 2500,
+          "ms": 24000,
+          "received": 12500000
+        },
+        {
+          "ack": 2500,
+          "all": 2500,
+          "ms": 27000,
+          "received": 12500000
+        },
+        {
+          "ack": 2500,
+          "all": 2500,
+          "ms": 30000,
+          "received": 12500000
+        }
+      ],
+      "duplicates": 0,
+      "entry_ms": {
+        "n": 5000,
+        "p100": 602.646,
+        "p50": 157.132,
+        "p95": 190.444,
+        "p99": 287.564
+      },
+      "entry_s": 53.304378892,
+      "first_ms": {
+        "n": 2500,
+        "p100": 13667.945,
+        "p50": 8098.852,
+        "p95": 13010.984,
+        "p99": 13408.832
+      },
+      "joined": 5000,
+      "last_send_ms": 2791.763519,
+      "missing": 0,
+      "out_of_order": 0,
+      "phase": "응답 대기",
+      "received": 12500000,
+      "rejected": {},
+      "send_lag_ms": {
+        "n": 2500,
+        "p100": 41.764,
+        "p50": 3.605,
+        "p95": 34.533,
+        "p99": 40.819
+      },
+      "sent": 2500,
+      "started": 5000,
+      "unconfirmed": 0,
+      "unmatched_sequences": 0,
+      "sample_seconds": 84.119,
+      "loopback_tx_bytes": 3614517014,
+      "peak_cgroup_pct": 36.09,
+      "processes": {
+        "api": {
+          "peak_rss_mib": 403.84,
+          "mean_cpu_cores": 0.298
+        },
+        "chat": {
+          "peak_rss_mib": 2665.04,
+          "mean_cpu_cores": 0.691
+        },
+        "persister": {
+          "peak_rss_mib": 277.72,
+          "mean_cpu_cores": 0.021
+        },
+        "classifier": {
+          "peak_rss_mib": 294.11,
+          "mean_cpu_cores": 0.02
+        },
+        "worker": {
+          "peak_rss_mib": 359.95,
+          "mean_cpu_cores": 0.361
+        },
+        "generator": {
+          "peak_rss_mib": 50.08,
+          "mean_cpu_cores": 0.01
+        }
+      },
+      "status": "diagnostic",
+      "mode": "local",
+      "db_observed_at_first_check": 2500,
+      "id": "burst-extended-5",
+      "db_count": 2500,
+      "db_senders": 2500,
+      "db_received_span_ms": 6280,
+      "db_first_3s": 1350,
+      "db_created_lag_p95_ms": 551,
+      "db_before": 7050,
+      "db_after": 9550,
+      "start": "2026-12-21T06:18:06.015+00:00",
+      "end": "2026-12-21T06:19:30.650+00:00",
+      "process_caps": {
+        "api": [
+          [
+            0,
+            1,
+            2
+          ],
+          2304
+        ],
+        "chat": [
+          [
+            0,
+            1,
+            2
+          ],
+          5632
+        ],
+        "persister": [
+          [
+            0,
+            1,
+            2
+          ],
+          1792
+        ],
+        "classifier": [
+          [
+            0,
+            1,
+            2
+          ],
+          1792
+        ],
+        "nginx0": [
+          [
+            0,
+            1,
+            2
+          ],
+          384
+        ],
+        "nginx1": [
+          [
+            0,
+            1,
+            2
+          ],
+          384
+        ],
+        "nginx2": [
+          [
+            0,
+            1,
+            2
+          ],
+          384
+        ],
+        "nginx3": [
+          [
+            0,
+            1,
+            2
+          ],
+          384
+        ],
+        "generator": [
+          [
+            3
+          ],
+          3584
+        ],
+        "worker": [
+          [
+            3
+          ],
+          3584
+        ]
+      },
+      "cpu_active_approx": {
+        "api": 0.004,
+        "chat": 2.093,
+        "persister": 0.095,
+        "classifier": 0.103,
+        "nginx0": 0.106,
+        "nginx1": 0.104,
+        "nginx2": 0.104,
+        "nginx3": 0.103,
+        "generator": 0.005,
+        "worker": 0.562
+      },
+      "peak_combined_gen_rss_mib": 412.6,
+      "diagnostic_final_status": "passed"
+    }
+  ]
+}

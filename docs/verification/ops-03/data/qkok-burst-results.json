@@ -1,0 +1,316 @@
+{
+  "retest01": {
+    "status": "incomplete",
+    "approved": 2500,
+    "sent": 1250,
+    "accepted": 330,
+    "unconfirmed": 920,
+    "received": 772456,
+    "rejected": {},
+    "duplicates": 0,
+    "out_of_order": 0,
+    "ack_ms": {
+      "n": 330,
+      "p100": 5228.585,
+      "p50": 3643.013,
+      "p95": 5165.396,
+      "p99": 5167.181
+    },
+    "all_ms": {
+      "n": 273,
+      "p100": 5470.814,
+      "p50": 3896.772,
+      "p95": 5468.165,
+      "p99": 5469.554
+    },
+    "last_send_ms": 2803.74843,
+    "stored_virtual": 1250
+  },
+  "b03": {
+    "status": "timeout",
+    "approved": 2500,
+    "sent": 417,
+    "accepted": 417,
+    "unconfirmed": 0,
+    "received": 1042500,
+    "rejected": {},
+    "duplicates": 0,
+    "out_of_order": 0,
+    "ack_ms": {
+      "n": 417,
+      "p100": 5193.942,
+      "p50": 2719.597,
+      "p95": 4885.082,
+      "p99": 5174.874
+    },
+    "all_ms": {
+      "n": 417,
+      "p100": 5281.423,
+      "p50": 2949.433,
+      "p95": 5220.075,
+      "p99": 5279.586
+    },
+    "scenes": [
+      {
+        "scene": "entry",
+        "completed": true
+      },
+      {
+        "scene": "first",
+        "completed": false,
+        "planned": 1250,
+        "sent": 417,
+        "missed": 833
+      }
+    ],
+    "worker_status": "interrupted",
+    "prize_checks": {
+      "planned": 100,
+      "launched": 99,
+      "winners": 3,
+      "board_delivered": 3,
+      "complete": false
+    },
+    "stored_virtual": 417
+  },
+  "b04": {
+    "status": "timeout",
+    "approved": 2500,
+    "sent": 414,
+    "accepted": 414,
+    "unconfirmed": 0,
+    "received": 1035000,
+    "rejected": {},
+    "duplicates": 0,
+    "out_of_order": 0,
+    "ack_ms": {
+      "n": 414,
+      "p100": 2202.418,
+      "p50": 1202.923,
+      "p95": 2071.97,
+      "p99": 2117.708
+    },
+    "all_ms": {
+      "n": 414,
+      "p100": 2401.78,
+      "p50": 1981.611,
+      "p95": 2133.233,
+      "p99": 2400.803
+    },
+    "scenes": [
+      {
+        "scene": "entry",
+        "completed": true
+      },
+      {
+        "scene": "first",
+        "completed": false,
+        "planned": 1250,
+        "sent": 414,
+        "missed": 836
+      }
+    ],
+    "worker_status": "interrupted",
+    "prize_checks": {
+      "planned": 100,
+      "launched": 85,
+      "winners": 3,
+      "board_delivered": 3,
+      "complete": false
+    },
+    "stored_virtual": 414
+  },
+  "b05": {
+    "status": "observation_error",
+    "approved": 2500,
+    "sent": 1250,
+    "accepted": 1250,
+    "unconfirmed": 0,
+    "received": 3125000,
+    "rejected": {},
+    "duplicates": 0,
+    "out_of_order": 0,
+    "ack_ms": {
+      "n": 1250,
+      "p100": 7529.644,
+      "p50": 4651.059,
+      "p95": 7204.583,
+      "p99": 7316.641
+    },
+    "all_ms": {
+      "n": 1250,
+      "p100": 7540.483,
+      "p50": 4927.757,
+      "p95": 7300.341,
+      "p99": 7539.603
+    },
+    "scenes": [
+      {
+        "scene": "entry",
+        "completed": true
+      },
+      {
+        "scene": "first",
+        "completed": true,
+        "planned": 1250,
+        "sent": 1250,
+        "missed": 0
+      },
+      {
+        "scene": "announcement",
+        "completed": true
+      }
+    ],
+    "worker_status": "done",
+    "prize_checks": {
+      "planned": 100,
+      "launched": 98,
+      "winners": 3,
+      "board_delivered": 3,
+      "complete": false
+    },
+    "stored_virtual": 1250,
+    "timeline_from_first_nonzero_sample": [
+      {
+        "t_seconds": 0.0,
+        "approved": 2500,
+        "sent": 209,
+        "accepted": 33,
+        "received": 330
+      },
+      {
+        "t_seconds": 0.502,
+        "approved": 2500,
+        "sent": 417,
+        "accepted": 95,
+        "received": 121488
+      },
+      {
+        "t_seconds": 1.009,
+        "approved": 2500,
+        "sent": 625,
+        "accepted": 135,
+        "received": 273692
+      },
+      {
+        "t_seconds": 1.51,
+        "approved": 2500,
+        "sent": 834,
+        "accepted": 218,
+        "received": 471046
+      },
+      {
+        "t_seconds": 2.011,
+        "approved": 2500,
+        "sent": 1146,
+        "accepted": 295,
+        "received": 666159
+      },
+      {
+        "t_seconds": 2.512,
+        "approved": 2500,
+        "sent": 1250,
+        "accepted": 296,
+        "received": 703825
+      },
+      {
+        "t_seconds": 3.015,
+        "approved": 2500,
+        "sent": 1250,
+        "accepted": 353,
+        "received": 812220
+      },
+      {
+        "t_seconds": 3.519,
+        "approved": 2500,
+        "sent": 1250,
+        "accepted": 412,
+        "received": 1026832
+      },
+      {
+        "t_seconds": 4.023,
+        "approved": 2500,
+        "sent": 1250,
+        "accepted": 477,
+        "received": 1107232
+      },
+      {
+        "t_seconds": 4.524,
+        "approved": 2500,
+        "sent": 1250,
+        "accepted": 533,
+        "received": 1262292
+      },
+      {
+        "t_seconds": 5.034,
+        "approved": 2500,
+        "sent": 1250,
+        "accepted": 580,
+        "received": 1343841
+      },
+      {
+        "t_seconds": 5.536,
+        "approved": 2500,
+        "sent": 1250,
+        "accepted": 625,
+        "received": 1557641
+      },
+      {
+        "t_seconds": 6.038,
+        "approved": 2500,
+        "sent": 1250,
+        "accepted": 736,
+        "received": 1774720
+      },
+      {
+        "t_seconds": 6.544,
+        "approved": 2500,
+        "sent": 1250,
+        "accepted": 772,
+        "received": 1841681
+      },
+      {
+        "t_seconds": 7.052,
+        "approved": 2500,
+        "sent": 1250,
+        "accepted": 794,
+        "received": 1921023
+      },
+      {
+        "t_seconds": 7.554,
+        "approved": 2500,
+        "sent": 1250,
+        "accepted": 978,
+        "received": 2377822
+      },
+      {
+        "t_seconds": 8.055,
+        "approved": 2500,
+        "sent": 1250,
+        "accepted": 1050,
+        "received": 2534784
+      },
+      {
+        "t_seconds": 8.556,
+        "approved": 2500,
+        "sent": 1250,
+        "accepted": 1105,
+        "received": 2624488
+      },
+      {
+        "t_seconds": 9.057,
+        "approved": 2500,
+        "sent": 1250,
+        "accepted": 1116,
+        "received": 2648691
+      },
+      {
+        "t_seconds": 9.531,
+        "approved": 2500,
+        "sent": 1250,
+        "accepted": 1250,
+        "received": 3125000
+      }
+    ]
+  }
+}

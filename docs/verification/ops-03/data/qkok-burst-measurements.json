@@ -1,0 +1,2066 @@
+{
+  "service": "cf5a7c34a20e6b2e77a8977743f1534ad18dc401",
+  "generator": "19a18797896a7c65a7121d437a9656df1e8117fb",
+  "notes": {
+    "by3/by6": [
+      "redisAccepted",
+      "personalAck",
+      "fullDelivery",
+      "deliveries"
+    ],
+    "lastRedis/lastAck/lastAll": "ms since window start",
+    "period0to3/period3to6/period6to9": "process CPU in cores; cgroup throttled and total periods; Chat GC pauses in ms",
+    "status": "raw worker completion only, see 판정 for the original 6s target",
+    "control": "half uses 1250 senders without 1250 silent subscribers; pace spreads sends within original 250ms slots; one uses GOMAXPROCS=1; limited pins only Chat JVM to one logical CPU"
+  },
+  "jfr": {
+    "javaSamples": 566,
+    "clientOutbound": 499,
+    "encoding": 340,
+    "textMessage": 74,
+    "clientInbound": 53,
+    "subscriptionMatching": 39,
+    "outboundWritesAboveOrEqual512": [
+      35099,
+      39901
+    ],
+    "bytesBy3sAndAfter": [
+      184857105,
+      232880395
+    ],
+    "candidateAckSizeBytes": [
+      369,
+      372
+    ],
+    "candidateAckBy3sAndLater": [
+      588,
+      662
+    ]
+  },
+  "storage": "첫 입장 중단을 포함한 17회 총 17,847건의 발화 시도와 PostgreSQL 저장 수·고유 메시지 ID 수·고유 순번 수·DB 커서·Redis 마지막 순번이 모두 일치했습니다. 개인 응답을 재전송하지 않았고 채팅 데이터는 서비스 경로로만 보냈습니다.",
+  "runs": [
+    {
+      "run": "orig0",
+      "condition": "Go 원본 · 기동 직후",
+      "approved": 320,
+      "sent": 0,
+      "accepted": 0,
+      "received": 0,
+      "missing": 0,
+      "status": "socket",
+      "duplicates": 0,
+      "out_of_order": 0,
+      "unconfirmed": 0,
+      "peak_cgroup_pct": 19.56,
+      "ack_ms": {
+        "n": 0,
+        "p100": null,
+        "p50": null,
+        "p95": null,
+        "p99": null
+      },
+      "all_ms": {
+        "n": 0,
+        "p100": null,
+        "p50": null,
+        "p95": null,
+        "p99": null
+      },
+      "send_lag_ms": {
+        "n": 0,
+        "p100": null,
+        "p50": null,
+        "p95": null,
+        "p99": null
+      },
+      "판정": "입장 중단"
+    },
+    {
+      "run": "base1",
+      "condition": "Go 기본 1",
+      "approved": 2500,
+      "sent": 1250,
+      "accepted": 1250,
+      "received": 3125000,
+      "missing": 0,
+      "status": "done",
+      "duplicates": 0,
+      "out_of_order": 0,
+      "unconfirmed": 0,
+      "peak_cgroup_pct": 24.64,
+      "ack_ms": {
+        "n": 1250,
+        "p100": 5160.66,
+        "p50": 4413.957,
+        "p95": 4976.402,
+        "p99": 5155.523
+      },
+      "all_ms": {
+        "n": 1250,
+        "p100": 5207.439,
+        "p50": 4613.008,
+        "p95": 5168.044,
+        "p99": 5183.575
+      },
+      "send_lag_ms": {
+        "n": 1250,
+        "p100": 58.942,
+        "p50": 3.852,
+        "p95": 29.292,
+        "p99": 44.907
+      },
+      "last_send_ms": 2756.235972,
+      "entry_s": 32.209021606,
+      "by3": [
+        740,
+        229,
+        194,
+        532702
+      ],
+      "by6": [
+        1250,
+        672,
+        623,
+        1602009
+      ],
+      "frames": 87500,
+      "fromRedisAck": {
+        "n": 1250,
+        "p100": 3371.733,
+        "p50": 3063.061,
+        "p95": 3275.209,
+        "p99": 3315.232
+      },
+      "fromRedisAll": {
+        "n": 1250,
+        "p100": 3516.565,
+        "p50": 3248.387,
+        "p95": 3449.774,
+        "p99": 3489.498
+      },
+      "fromRedisFirst": {
+        "n": 1250,
+        "p100": 3347.108,
+        "p50": 3053.727,
+        "p95": 3279.287,
+        "p99": 3312.358
+      },
+      "items": 3125000,
+      "lastAck": 7915,
+      "lastAll": 7938,
+      "lastRedis": 4808,
+      "lock": {
+        "n": 88750,
+        "p100": 60.541,
+        "p50": 0,
+        "p95": 2.84,
+        "p99": 24.465
+      },
+      "pace": false,
+      "procs": 4,
+      "spread": {
+        "n": 1250,
+        "p100": 632.69,
+        "p50": 238.692,
+        "p95": 490.916,
+        "p99": 632.69
+      },
+      "toRedis": {
+        "n": 1250,
+        "p100": 2053.68,
+        "p50": 1262.042,
+        "p95": 1891.674,
+        "p99": 2005.604
+      },
+      "period0to3": {
+        "chat": 2.18,
+        "api": 0.0,
+        "go": 0.28,
+        "launcher": 0.11,
+        "persister": 0.39,
+        "classifier": 0.51,
+        "proxy": 0.24,
+        "cpu": 3.94,
+        "cpuPeriods": 30,
+        "throttled": 28,
+        "gcTotal": 174.2,
+        "gcMax": 81.8
+      },
+      "period3to6": {
+        "chat": 2.0,
+        "api": 0.01,
+        "go": 0.44,
+        "launcher": 0.12,
+        "persister": 0.27,
+        "classifier": 0.52,
+        "proxy": 0.41,
+        "cpu": 4.0,
+        "cpuPeriods": 29,
+        "throttled": 29,
+        "gcTotal": 177.2,
+        "gcMax": 101.9
+      },
+      "period6to9": {
+        "chat": 1.43,
+        "api": 0.0,
+        "go": 0.52,
+        "launcher": 0.12,
+        "persister": 0.04,
+        "classifier": 0.17,
+        "proxy": 0.49,
+        "cpu": 2.82,
+        "cpuPeriods": 30,
+        "throttled": 20,
+        "gcTotal": 69.2,
+        "gcMax": 39.7
+      },
+      "판정": "6초 초과"
+    },
+    {
+      "run": "half1",
+      "condition": "수신자 절반 1",
+      "approved": 1250,
+      "sent": 1250,
+      "accepted": 1250,
+      "received": 1562500,
+      "missing": 0,
+      "status": "done",
+      "duplicates": 0,
+      "out_of_order": 0,
+      "unconfirmed": 0,
+      "peak_cgroup_pct": 24.87,
+      "ack_ms": {
+        "n": 1250,
+        "p100": 1217.154,
+        "p50": 727.133,
+        "p95": 1174.909,
+        "p99": 1185.147
+      },
+      "all_ms": {
+        "n": 1250,
+        "p100": 1383.066,
+        "p50": 805.802,
+        "p95": 1315.596,
+        "p99": 1378.949
+      },
+      "send_lag_ms": {
+        "n": 1250,
+        "p100": 176.105,
+        "p50": 15.508,
+        "p95": 69.092,
+        "p99": 175.769
+      },
+      "last_send_ms": 2771.343396,
+      "entry_s": 13.842295228,
+      "by3": [
+        925,
+        902,
+        867,
+        1120713
+      ],
+      "by6": [
+        1250,
+        1250,
+        1250,
+        1562500
+      ],
+      "frames": 40000,
+      "fromRedisAck": {
+        "n": 1250,
+        "p100": 585.622,
+        "p50": 98.605,
+        "p95": 345.493,
+        "p99": 411.504
+      },
+      "fromRedisAll": {
+        "n": 1250,
+        "p100": 687.486,
+        "p50": 321.982,
+        "p95": 634.894,
+        "p99": 676.869
+      },
+      "fromRedisFirst": {
+        "n": 1250,
+        "p100": 576.155,
+        "p50": 106.243,
+        "p95": 335.899,
+        "p99": 396.322
+      },
+      "items": 1562500,
+      "lastAck": 3947,
+      "lastAll": 4013,
+      "lastRedis": 3707,
+      "lock": {
+        "n": 41250,
+        "p100": 74.818,
+        "p50": 0,
+        "p95": 11.741,
+        "p99": 34.15
+      },
+      "pace": false,
+      "procs": 4,
+      "spread": {
+        "n": 1250,
+        "p100": 598.38,
+        "p50": 123.444,
+        "p95": 598.38,
+        "p99": 598.38
+      },
+      "toRedis": {
+        "n": 1250,
+        "p100": 1024.272,
+        "p50": 665.497,
+        "p95": 917.49,
+        "p99": 999.164
+      },
+      "period0to3": {
+        "chat": 2.09,
+        "api": 0.0,
+        "go": 0.41,
+        "launcher": 0.12,
+        "persister": 0.31,
+        "classifier": 0.28,
+        "proxy": 0.36,
+        "cpu": 3.89,
+        "cpuPeriods": 30,
+        "throttled": 26,
+        "gcTotal": 285.1,
+        "gcMax": 227.0
+      },
+      "period3to6": {
+        "chat": 0.79,
+        "api": 0.01,
+        "go": 0.15,
+        "launcher": 0.12,
+        "persister": 0.14,
+        "classifier": 0.18,
+        "proxy": 0.16,
+        "cpu": 1.62,
+        "cpuPeriods": 30,
+        "throttled": 10,
+        "gcTotal": 64.2,
+        "gcMax": 54.3
+      },
+      "period6to9": {
+        "chat": 0.05,
+        "api": 0.01,
+        "go": 0.05,
+        "launcher": 0.14,
+        "persister": 0.03,
+        "classifier": 0.04,
+        "proxy": 0.01,
+        "cpu": 0.38,
+        "cpuPeriods": 30,
+        "throttled": 0,
+        "gcTotal": 0,
+        "gcMax": 0
+      },
+      "판정": "완료"
+    },
+    {
+      "run": "base2",
+      "condition": "Go 기본 2",
+      "approved": 2500,
+      "sent": 1250,
+      "accepted": 1250,
+      "received": 3125000,
+      "missing": 0,
+      "status": "done",
+      "duplicates": 0,
+      "out_of_order": 0,
+      "unconfirmed": 0,
+      "peak_cgroup_pct": 25.76,
+      "ack_ms": {
+        "n": 1250,
+        "p100": 2559.269,
+        "p50": 1843.982,
+        "p95": 2429.8,
+        "p99": 2530.983
+      },
+      "all_ms": {
+        "n": 1250,
+        "p100": 2667.133,
+        "p50": 2090.417,
+        "p95": 2560.613,
+        "p99": 2644.044
+      },
+      "send_lag_ms": {
+        "n": 1250,
+        "p100": 180.282,
+        "p50": 4.092,
+        "p95": 68.261,
+        "p99": 180.089
+      },
+      "last_send_ms": 2770.606781,
+      "entry_s": 26.962987059,
+      "by3": [
+        1079,
+        572,
+        511,
+        1389648
+      ],
+      "by6": [
+        1250,
+        1250,
+        1250,
+        3125000
+      ],
+      "frames": 70000,
+      "fromRedisAck": {
+        "n": 1250,
+        "p100": 2043.671,
+        "p50": 1543.373,
+        "p95": 1895.84,
+        "p99": 1942.202
+      },
+      "fromRedisAll": {
+        "n": 1250,
+        "p100": 2200.299,
+        "p50": 1822.973,
+        "p95": 2043.865,
+        "p99": 2171.221
+      },
+      "fromRedisFirst": {
+        "n": 1250,
+        "p100": 1940.194,
+        "p50": 1555.326,
+        "p95": 1882.621,
+        "p99": 1926.04
+      },
+      "items": 3125000,
+      "lastAck": 5302,
+      "lastAll": 5398,
+      "lastRedis": 3426,
+      "lock": {
+        "n": 71250,
+        "p100": 69.095,
+        "p50": 0,
+        "p95": 9.252,
+        "p99": 53.071
+      },
+      "pace": false,
+      "procs": 4,
+      "spread": {
+        "n": 1250,
+        "p100": 393.183,
+        "p50": 226.409,
+        "p95": 356.559,
+        "p99": 393.183
+      },
+      "toRedis": {
+        "n": 1250,
+        "p100": 705.689,
+        "p50": 321.686,
+        "p95": 592.964,
+        "p99": 663.889
+      },
+      "period0to3": {
+        "chat": 1.95,
+        "api": 0.0,
+        "go": 0.6,
+        "launcher": 0.11,
+        "persister": 0.34,
+        "classifier": 0.19,
+        "proxy": 0.46,
+        "cpu": 4.02,
+        "cpuPeriods": 30,
+        "throttled": 29,
+        "gcTotal": 192.5,
+        "gcMax": 84.3
+      },
+      "period3to6": {
+        "chat": 1.76,
+        "api": 0.0,
+        "go": 0.54,
+        "launcher": 0.12,
+        "persister": 0.13,
+        "classifier": 0.09,
+        "proxy": 0.49,
+        "cpu": 3.22,
+        "cpuPeriods": 30,
+        "throttled": 24,
+        "gcTotal": 111.4,
+        "gcMax": 36.0
+      },
+      "period6to9": {
+        "chat": 0.07,
+        "api": 0.0,
+        "go": 0.04,
+        "launcher": 0.12,
+        "persister": 0.06,
+        "classifier": 0.05,
+        "proxy": 0.02,
+        "cpu": 0.43,
+        "cpuPeriods": 30,
+        "throttled": 0,
+        "gcTotal": 0,
+        "gcMax": 0
+      },
+      "판정": "완료"
+    },
+    {
+      "run": "trace1",
+      "condition": "Go JVM 계측",
+      "approved": 2500,
+      "sent": 1250,
+      "accepted": 1250,
+      "received": 3125000,
+      "missing": 0,
+      "status": "done",
+      "duplicates": 0,
+      "out_of_order": 0,
+      "unconfirmed": 0,
+      "peak_cgroup_pct": 26.12,
+      "ack_ms": {
+        "n": 1250,
+        "p100": 2323.865,
+        "p50": 1848.151,
+        "p95": 2199.368,
+        "p99": 2239.301
+      },
+      "all_ms": {
+        "n": 1250,
+        "p100": 2561.089,
+        "p50": 2071.952,
+        "p95": 2325.788,
+        "p99": 2398.879
+      },
+      "send_lag_ms": {
+        "n": 1250,
+        "p100": 117.738,
+        "p50": 6.384,
+        "p95": 100.28,
+        "p99": 116.853
+      },
+      "last_send_ms": 2867.738098,
+      "entry_s": 27.061459089,
+      "by3": [
+        1146,
+        588,
+        550,
+        1378384
+      ],
+      "by6": [
+        1250,
+        1250,
+        1250,
+        3125000
+      ],
+      "frames": 70000,
+      "fromRedisAck": {
+        "n": 1250,
+        "p100": 1942.24,
+        "p50": 1436.579,
+        "p95": 1810.458,
+        "p99": 1909.959
+      },
+      "fromRedisAll": {
+        "n": 1250,
+        "p100": 2077.099,
+        "p50": 1593.776,
+        "p95": 1982.828,
+        "p99": 2062.613
+      },
+      "fromRedisFirst": {
+        "n": 1250,
+        "p100": 1927.139,
+        "p50": 1438.721,
+        "p95": 1803.243,
+        "p99": 1903.574
+      },
+      "items": 3125000,
+      "lastAck": 5150,
+      "lastAll": 5203,
+      "lastRedis": 3242,
+      "lock": {
+        "n": 71250,
+        "p100": 107.242,
+        "p50": 0,
+        "p95": 4.567,
+        "p99": 36.617
+      },
+      "pace": false,
+      "procs": 4,
+      "spread": {
+        "n": 1250,
+        "p100": 486.209,
+        "p50": 204.713,
+        "p95": 486.209,
+        "p99": 486.209
+      },
+      "toRedis": {
+        "n": 1250,
+        "p100": 651.747,
+        "p50": 340.491,
+        "p95": 575.048,
+        "p99": 624.353
+      },
+      "period0to3": {
+        "chat": 2.03,
+        "api": 0.01,
+        "go": 0.64,
+        "launcher": 0.12,
+        "persister": 0.23,
+        "classifier": 0.17,
+        "proxy": 0.46,
+        "cpu": 3.99,
+        "cpuPeriods": 30,
+        "throttled": 29,
+        "gcTotal": 136.0,
+        "gcMax": 46.0
+      },
+      "period3to6": {
+        "chat": 1.71,
+        "api": 0.0,
+        "go": 0.53,
+        "launcher": 0.13,
+        "persister": 0.06,
+        "classifier": 0.04,
+        "proxy": 0.51,
+        "cpu": 3.04,
+        "cpuPeriods": 30,
+        "throttled": 22,
+        "gcTotal": 76.4,
+        "gcMax": 33.2
+      },
+      "period6to9": {
+        "chat": 0.08,
+        "api": 0.0,
+        "go": 0.05,
+        "launcher": 0.12,
+        "persister": 0.07,
+        "classifier": 0.03,
+        "proxy": 0.03,
+        "cpu": 0.44,
+        "cpuPeriods": 30,
+        "throttled": 0,
+        "gcTotal": 0,
+        "gcMax": 0
+      },
+      "판정": "완료"
+    },
+    {
+      "run": "half2",
+      "condition": "수신자 절반 2",
+      "approved": 1250,
+      "sent": 1250,
+      "accepted": 1250,
+      "received": 1562500,
+      "missing": 0,
+      "status": "done",
+      "duplicates": 0,
+      "out_of_order": 0,
+      "unconfirmed": 0,
+      "peak_cgroup_pct": 25.85,
+      "ack_ms": {
+        "n": 1250,
+        "p100": 888.806,
+        "p50": 466.744,
+        "p95": 786.134,
+        "p99": 852.496
+      },
+      "all_ms": {
+        "n": 1250,
+        "p100": 981.298,
+        "p50": 612.664,
+        "p95": 888.223,
+        "p99": 977.472
+      },
+      "send_lag_ms": {
+        "n": 1250,
+        "p100": 51.343,
+        "p50": 3.036,
+        "p95": 48.621,
+        "p99": 51.098
+      },
+      "last_send_ms": 2754.416086,
+      "entry_s": 13.614351033,
+      "by3": [
+        1057,
+        1027,
+        949,
+        1244693
+      ],
+      "by6": [
+        1250,
+        1250,
+        1250,
+        1562500
+      ],
+      "frames": 36250,
+      "fromRedisAck": {
+        "n": 1250,
+        "p100": 217.637,
+        "p50": 36.161,
+        "p95": 166.063,
+        "p99": 204.672
+      },
+      "fromRedisAll": {
+        "n": 1250,
+        "p100": 360.847,
+        "p50": 197.206,
+        "p95": 290.987,
+        "p99": 317.171
+      },
+      "fromRedisFirst": {
+        "n": 1250,
+        "p100": 223.89,
+        "p50": 63.905,
+        "p95": 170.724,
+        "p99": 215.283
+      },
+      "items": 1562500,
+      "lastAck": 3639,
+      "lastAll": 3673,
+      "lastRedis": 3568,
+      "lock": {
+        "n": 37500,
+        "p100": 45.732,
+        "p50": 0,
+        "p95": 4.975,
+        "p99": 11.589
+      },
+      "pace": false,
+      "procs": 4,
+      "spread": {
+        "n": 1250,
+        "p100": 208.512,
+        "p50": 115.255,
+        "p95": 208.512,
+        "p99": 208.512
+      },
+      "toRedis": {
+        "n": 1250,
+        "p100": 818.065,
+        "p50": 403.837,
+        "p95": 731.015,
+        "p99": 783.159
+      },
+      "period0to3": {
+        "chat": 1.98,
+        "api": 0.01,
+        "go": 0.49,
+        "launcher": 0.13,
+        "persister": 0.33,
+        "classifier": 0.21,
+        "proxy": 0.44,
+        "cpu": 3.96,
+        "cpuPeriods": 30,
+        "throttled": 27,
+        "gcTotal": 187.3,
+        "gcMax": 87.0
+      },
+      "period3to6": {
+        "chat": 0.48,
+        "api": 0.01,
+        "go": 0.15,
+        "launcher": 0.13,
+        "persister": 0.21,
+        "classifier": 0.12,
+        "proxy": 0.13,
+        "cpu": 1.3,
+        "cpuPeriods": 30,
+        "throttled": 7,
+        "gcTotal": 0,
+        "gcMax": 0
+      },
+      "period6to9": {
+        "chat": 0.08,
+        "api": 0.0,
+        "go": 0.03,
+        "launcher": 0.12,
+        "persister": 0.06,
+        "classifier": 0.03,
+        "proxy": 0.02,
+        "cpu": 0.41,
+        "cpuPeriods": 30,
+        "throttled": 0,
+        "gcTotal": 0,
+        "gcMax": 0
+      },
+      "판정": "완료"
+    },
+    {
+      "run": "base3",
+      "condition": "Go 기본 3",
+      "approved": 2500,
+      "sent": 1250,
+      "accepted": 1250,
+      "received": 3125000,
+      "missing": 0,
+      "status": "done",
+      "duplicates": 0,
+      "out_of_order": 0,
+      "unconfirmed": 0,
+      "peak_cgroup_pct": 26.74,
+      "ack_ms": {
+        "n": 1250,
+        "p100": 2769.726,
+        "p50": 1687.335,
+        "p95": 2560.861,
+        "p99": 2649.951
+      },
+      "all_ms": {
+        "n": 1250,
+        "p100": 2808.58,
+        "p50": 1972.857,
+        "p95": 2755.768,
+        "p99": 2808.016
+      },
+      "send_lag_ms": {
+        "n": 1250,
+        "p100": 145.702,
+        "p50": 17.698,
+        "p95": 84.917,
+        "p99": 145.476
+      },
+      "last_send_ms": 2777.163649,
+      "entry_s": 27.205386133,
+      "by3": [
+        967,
+        612,
+        581,
+        1460529
+      ],
+      "by6": [
+        1250,
+        1250,
+        1250,
+        3125000
+      ],
+      "frames": 87500,
+      "fromRedisAck": {
+        "n": 1250,
+        "p100": 1826.603,
+        "p50": 1139.584,
+        "p95": 1592.853,
+        "p99": 1677.874
+      },
+      "fromRedisAll": {
+        "n": 1250,
+        "p100": 1955.171,
+        "p50": 1316.879,
+        "p95": 1765.252,
+        "p99": 1941.092
+      },
+      "fromRedisFirst": {
+        "n": 1250,
+        "p100": 1622.276,
+        "p50": 1138.307,
+        "p95": 1530.621,
+        "p99": 1610.405
+      },
+      "items": 3125000,
+      "lastAck": 5498,
+      "lastAll": 5525,
+      "lastRedis": 4371,
+      "lock": {
+        "n": 88750,
+        "p100": 91.675,
+        "p50": 0,
+        "p95": 6.84,
+        "p99": 33.626
+      },
+      "pace": false,
+      "procs": 4,
+      "spread": {
+        "n": 1250,
+        "p100": 472.314,
+        "p50": 236.984,
+        "p95": 472.314,
+        "p99": 472.314
+      },
+      "toRedis": {
+        "n": 1250,
+        "p100": 1593.922,
+        "p50": 517.066,
+        "p95": 1245.011,
+        "p99": 1509.337
+      },
+      "period0to3": {
+        "chat": 2.08,
+        "api": 0.01,
+        "go": 0.64,
+        "launcher": 0.12,
+        "persister": 0.21,
+        "classifier": 0.06,
+        "proxy": 0.53,
+        "cpu": 3.96,
+        "cpuPeriods": 30,
+        "throttled": 29,
+        "gcTotal": 146.1,
+        "gcMax": 64.1
+      },
+      "period3to6": {
+        "chat": 1.78,
+        "api": 0.0,
+        "go": 0.54,
+        "launcher": 0.11,
+        "persister": 0.12,
+        "classifier": 0.11,
+        "proxy": 0.57,
+        "cpu": 3.42,
+        "cpuPeriods": 30,
+        "throttled": 25,
+        "gcTotal": 49.8,
+        "gcMax": 35.7
+      },
+      "period6to9": {
+        "chat": 0.1,
+        "api": 0.0,
+        "go": 0.06,
+        "launcher": 0.13,
+        "persister": 0.23,
+        "classifier": 0.06,
+        "proxy": 0.04,
+        "cpu": 0.68,
+        "cpuPeriods": 30,
+        "throttled": 0,
+        "gcTotal": 0,
+        "gcMax": 0
+      },
+      "판정": "완료"
+    },
+    {
+      "run": "pace1",
+      "condition": "발화 간격 분산",
+      "approved": 2500,
+      "sent": 1193,
+      "accepted": 1193,
+      "received": 2982500,
+      "missing": 0,
+      "status": "done",
+      "duplicates": 0,
+      "out_of_order": 0,
+      "unconfirmed": 0,
+      "peak_cgroup_pct": 26.46,
+      "ack_ms": {
+        "n": 1193,
+        "p100": 1954.493,
+        "p50": 1405.229,
+        "p95": 1884.764,
+        "p99": 1922.536
+      },
+      "all_ms": {
+        "n": 1193,
+        "p100": 2099.768,
+        "p50": 1656.578,
+        "p95": 2011.402,
+        "p99": 2037.521
+      },
+      "send_lag_ms": {
+        "n": 1193,
+        "p100": 132.111,
+        "p50": 1.295,
+        "p95": 32.34,
+        "p99": 109.062
+      },
+      "last_send_ms": 2997.705366,
+      "entry_s": 26.831220499,
+      "by3": [
+        1078,
+        624,
+        548,
+        1485275
+      ],
+      "by6": [
+        1193,
+        1193,
+        1193,
+        2982500
+      ],
+      "frames": 70000,
+      "fromRedisAck": {
+        "n": 1193,
+        "p100": 1648.626,
+        "p50": 1123.802,
+        "p95": 1573.216,
+        "p99": 1602.818
+      },
+      "fromRedisAll": {
+        "n": 1193,
+        "p100": 1758.819,
+        "p50": 1421.621,
+        "p95": 1697.864,
+        "p99": 1734.439
+      },
+      "fromRedisFirst": {
+        "n": 1193,
+        "p100": 1626.818,
+        "p50": 1127.989,
+        "p95": 1569.883,
+        "p99": 1597.768
+      },
+      "items": 2982500,
+      "lastAck": 4862,
+      "lastAll": 4959,
+      "lastRedis": 3298,
+      "lock": {
+        "n": 71193,
+        "p100": 83.039,
+        "p50": 0,
+        "p95": 2.079,
+        "p99": 50.374
+      },
+      "pace": true,
+      "procs": 4,
+      "spread": {
+        "n": 1193,
+        "p100": 450.945,
+        "p50": 172.862,
+        "p95": 337.66,
+        "p99": 450.945
+      },
+      "toRedis": {
+        "n": 1193,
+        "p100": 364.196,
+        "p50": 235.393,
+        "p95": 330.842,
+        "p99": 343.595
+      },
+      "period0to3": {
+        "chat": 2.09,
+        "api": 0.0,
+        "go": 0.62,
+        "launcher": 0.11,
+        "persister": 0.29,
+        "classifier": 0.07,
+        "proxy": 0.44,
+        "cpu": 3.94,
+        "cpuPeriods": 30,
+        "throttled": 27,
+        "gcTotal": 283.1,
+        "gcMax": 113.5
+      },
+      "period3to6": {
+        "chat": 1.59,
+        "api": 0.0,
+        "go": 0.47,
+        "launcher": 0.12,
+        "persister": 0.04,
+        "classifier": 0.07,
+        "proxy": 0.46,
+        "cpu": 2.81,
+        "cpuPeriods": 30,
+        "throttled": 20,
+        "gcTotal": 51.0,
+        "gcMax": 29.4
+      },
+      "period6to9": {
+        "chat": 0.06,
+        "api": 0.0,
+        "go": 0.04,
+        "launcher": 0.11,
+        "persister": 0.02,
+        "classifier": 0.03,
+        "proxy": 0.02,
+        "cpu": 0.38,
+        "cpuPeriods": 30,
+        "throttled": 0,
+        "gcTotal": 0,
+        "gcMax": 0
+      },
+      "판정": "발화 미달"
+    },
+    {
+      "run": "one1",
+      "condition": "Go 동시 실행 1",
+      "approved": 2500,
+      "sent": 946,
+      "accepted": 946,
+      "received": 2365000,
+      "missing": 0,
+      "status": "done",
+      "duplicates": 0,
+      "out_of_order": 0,
+      "unconfirmed": 0,
+      "peak_cgroup_pct": 26.81,
+      "ack_ms": {
+        "n": 946,
+        "p100": 1804.692,
+        "p50": 867.672,
+        "p95": 1465.738,
+        "p99": 1561.623
+      },
+      "all_ms": {
+        "n": 946,
+        "p100": 2057.223,
+        "p50": 1308.974,
+        "p95": 1812.871,
+        "p99": 2055.29
+      },
+      "send_lag_ms": {
+        "n": 946,
+        "p100": 77.806,
+        "p50": 4.222,
+        "p95": 76.477,
+        "p99": 77.638
+      },
+      "last_send_ms": 2755.526367,
+      "entry_s": 26.84880566,
+      "by3": [
+        946,
+        717,
+        657,
+        1661410
+      ],
+      "by6": [
+        946,
+        946,
+        946,
+        2365000
+      ],
+      "frames": 50000,
+      "fromRedisAck": {
+        "n": 946,
+        "p100": 1479.584,
+        "p50": 707.195,
+        "p95": 1274.414,
+        "p99": 1412.516
+      },
+      "fromRedisAll": {
+        "n": 946,
+        "p100": 1702.266,
+        "p50": 1219.483,
+        "p95": 1642.946,
+        "p99": 1696.259
+      },
+      "fromRedisFirst": {
+        "n": 946,
+        "p100": 1092.597,
+        "p50": 567.994,
+        "p95": 886.427,
+        "p99": 1069.075
+      },
+      "items": 2365000,
+      "lastAck": 3720,
+      "lastAll": 3737,
+      "lastRedis": 2930,
+      "lock": {
+        "n": 50946,
+        "p100": 0.85,
+        "p50": 0,
+        "p95": 0,
+        "p99": 0
+      },
+      "pace": false,
+      "procs": 1,
+      "spread": {
+        "n": 946,
+        "p100": 1353.372,
+        "p50": 669.787,
+        "p95": 1353.372,
+        "p99": 1353.372
+      },
+      "toRedis": {
+        "n": 946,
+        "p100": 359.16,
+        "p50": 120.644,
+        "p95": 310.468,
+        "p99": 356.133
+      },
+      "period0to3": {
+        "chat": 2.29,
+        "api": 0.0,
+        "go": 0.45,
+        "launcher": 0.13,
+        "persister": 0.09,
+        "classifier": 0.14,
+        "proxy": 0.6,
+        "cpu": 4.0,
+        "cpuPeriods": 30,
+        "throttled": 29,
+        "gcTotal": 265.4,
+        "gcMax": 162.9
+      },
+      "period3to6": {
+        "chat": 0.6,
+        "api": 0.0,
+        "go": 0.17,
+        "launcher": 0.11,
+        "persister": 0.02,
+        "classifier": 0.02,
+        "proxy": 0.19,
+        "cpu": 1.17,
+        "cpuPeriods": 30,
+        "throttled": 7,
+        "gcTotal": 14.7,
+        "gcMax": 14.7
+      },
+      "period6to9": {
+        "chat": 0.06,
+        "api": 0.0,
+        "go": 0.03,
+        "launcher": 0.11,
+        "persister": 0.02,
+        "classifier": 0.01,
+        "proxy": 0.02,
+        "cpu": 0.33,
+        "cpuPeriods": 30,
+        "throttled": 0,
+        "gcTotal": 0,
+        "gcMax": 0
+      },
+      "판정": "발화 미달"
+    },
+    {
+      "run": "base4",
+      "condition": "Go 기본 4",
+      "approved": 2500,
+      "sent": 1227,
+      "accepted": 1227,
+      "received": 3067500,
+      "missing": 0,
+      "status": "done",
+      "duplicates": 0,
+      "out_of_order": 0,
+      "unconfirmed": 0,
+      "peak_cgroup_pct": 26.49,
+      "ack_ms": {
+        "n": 1227,
+        "p100": 1694.827,
+        "p50": 1385.312,
+        "p95": 1676.549,
+        "p99": 1688.161
+      },
+      "all_ms": {
+        "n": 1227,
+        "p100": 1937.577,
+        "p50": 1535.71,
+        "p95": 1837.506,
+        "p99": 1905.158
+      },
+      "send_lag_ms": {
+        "n": 1227,
+        "p100": 237.4,
+        "p50": 6.502,
+        "p95": 21.359,
+        "p99": 237.042
+      },
+      "last_send_ms": 2760.604889,
+      "entry_s": 26.684057804,
+      "by3": [
+        1227,
+        674,
+        627,
+        1609683
+      ],
+      "by6": [
+        1227,
+        1227,
+        1227,
+        3067500
+      ],
+      "frames": 62500,
+      "fromRedisAck": {
+        "n": 1227,
+        "p100": 1659.364,
+        "p50": 1156.408,
+        "p95": 1587.989,
+        "p99": 1609.085
+      },
+      "fromRedisAll": {
+        "n": 1227,
+        "p100": 1811.96,
+        "p50": 1344.355,
+        "p95": 1757.078,
+        "p99": 1788.046
+      },
+      "fromRedisFirst": {
+        "n": 1227,
+        "p100": 1633.262,
+        "p50": 1151.34,
+        "p95": 1582.25,
+        "p99": 1600.435
+      },
+      "items": 3067500,
+      "lastAck": 4412,
+      "lastAll": 4595,
+      "lastRedis": 2901,
+      "lock": {
+        "n": 63727,
+        "p100": 181.125,
+        "p50": 0,
+        "p95": 25.269,
+        "p99": 76.427
+      },
+      "pace": false,
+      "procs": 4,
+      "spread": {
+        "n": 1227,
+        "p100": 377.953,
+        "p50": 199.065,
+        "p95": 377.953,
+        "p99": 377.953
+      },
+      "toRedis": {
+        "n": 1227,
+        "p100": 497.822,
+        "p50": 153.902,
+        "p95": 405.67,
+        "p99": 472.013
+      },
+      "period0to3": {
+        "chat": 2.18,
+        "api": 0.0,
+        "go": 0.64,
+        "launcher": 0.15,
+        "persister": 0.09,
+        "classifier": 0.06,
+        "proxy": 0.5,
+        "cpu": 3.97,
+        "cpuPeriods": 31,
+        "throttled": 27,
+        "gcTotal": 239.8,
+        "gcMax": 138.7
+      },
+      "period3to6": {
+        "chat": 1.26,
+        "api": 0.0,
+        "go": 0.42,
+        "launcher": 0.15,
+        "persister": 0.02,
+        "classifier": 0.02,
+        "proxy": 0.39,
+        "cpu": 2.29,
+        "cpuPeriods": 30,
+        "throttled": 15,
+        "gcTotal": 68.7,
+        "gcMax": 36.9
+      },
+      "period6to9": {
+        "chat": 0.07,
+        "api": 0.0,
+        "go": 0.04,
+        "launcher": 0.16,
+        "persister": 0.07,
+        "classifier": 0.01,
+        "proxy": 0.02,
+        "cpu": 0.44,
+        "cpuPeriods": 30,
+        "throttled": 0,
+        "gcTotal": 0,
+        "gcMax": 0
+      },
+      "판정": "발화 미달"
+    },
+    {
+      "run": "orig1",
+      "condition": "Go 원본 · 예열 후",
+      "approved": 2500,
+      "sent": 1250,
+      "accepted": 1250,
+      "received": 3125000,
+      "missing": 0,
+      "status": "done",
+      "duplicates": 0,
+      "out_of_order": 0,
+      "unconfirmed": 0,
+      "peak_cgroup_pct": 26.42,
+      "ack_ms": {
+        "n": 1250,
+        "p100": 1641.743,
+        "p50": 1111.198,
+        "p95": 1483.019,
+        "p99": 1506.401
+      },
+      "all_ms": {
+        "n": 1250,
+        "p100": 1740.905,
+        "p50": 1366.53,
+        "p95": 1698.351,
+        "p99": 1740.566
+      },
+      "send_lag_ms": {
+        "n": 1250,
+        "p100": 140.314,
+        "p50": 2.854,
+        "p95": 135.286,
+        "p99": 139.682
+      },
+      "last_send_ms": 2756.172728,
+      "entry_s": 26.744348593,
+      "판정": "완료"
+    },
+    {
+      "run": "pybase",
+      "condition": "Python 원본",
+      "approved": 2500,
+      "sent": 314,
+      "accepted": 314,
+      "received": 785000,
+      "missing": 0,
+      "status": "missed_window",
+      "duplicates": 0,
+      "out_of_order": 0,
+      "unconfirmed": 0,
+      "peak_cgroup_pct": 32.39,
+      "ack_ms": {
+        "n": 314,
+        "p50": 37.58,
+        "p95": 706.597,
+        "p99": 766.826,
+        "p100": 771.934
+      },
+      "all_ms": {
+        "n": 314,
+        "p50": 1236.291,
+        "p95": 1550.776,
+        "p99": 1555.238,
+        "p100": 1555.89
+      },
+      "loop_lag_ms": {
+        "n": 130,
+        "p50": 1.068,
+        "p95": 230.0,
+        "p99": 985.376,
+        "p100": 1282.369
+      },
+      "send_lag_ms": {
+        "n": 314,
+        "p50": 60.702,
+        "p95": 84.068,
+        "p99": 85.697,
+        "p100": 86.0
+      },
+      "last_send_ms": 2821.454,
+      "entry_s": 29.325,
+      "판정": "발화 미달"
+    },
+    {
+      "run": "pyprobe",
+      "condition": "Python 표본 수집",
+      "approved": 2500,
+      "sent": 417,
+      "accepted": 417,
+      "received": 1042500,
+      "missing": 0,
+      "status": "missed_window",
+      "duplicates": 0,
+      "out_of_order": 0,
+      "unconfirmed": 0,
+      "peak_cgroup_pct": 32.61,
+      "ack_ms": {
+        "n": 417,
+        "p50": 533.363,
+        "p95": 1034.587,
+        "p99": 1115.708,
+        "p100": 1180.0
+      },
+      "all_ms": {
+        "n": 417,
+        "p50": 1281.788,
+        "p95": 1544.394,
+        "p99": 1546.276,
+        "p100": 1547.036
+      },
+      "loop_lag_ms": {
+        "n": 133,
+        "p50": 1.225,
+        "p95": 56.097,
+        "p99": 1204.529,
+        "p100": 1318.232
+      },
+      "send_lag_ms": {
+        "n": 417,
+        "p50": 95.408,
+        "p95": 140.928,
+        "p99": 142.352,
+        "p100": 142.838
+      },
+      "last_send_ms": 2892.838,
+      "entry_s": 29.678,
+      "python": {
+        "cpu": 3.624731149999999,
+        "elapsed": 4.022616386413574,
+        "samples": {
+          "play": 9,
+          "tls": 166,
+          "stomp_decode": 185,
+          "loop_other": 33,
+          "stomp_event": 161,
+          "reader": 15
+        },
+        "buckets": [
+          105,
+          0,
+          0,
+          104,
+          0,
+          0,
+          0,
+          0,
+          104,
+          0,
+          0,
+          104
+        ]
+      },
+      "판정": "발화 미달"
+    },
+    {
+      "run": "limited1",
+      "condition": "Chat CPU 제한 1",
+      "approved": 2500,
+      "sent": 1250,
+      "accepted": 1250,
+      "received": 3125000,
+      "missing": 0,
+      "status": "done",
+      "duplicates": 0,
+      "out_of_order": 0,
+      "unconfirmed": 0,
+      "peak_cgroup_pct": 25.69,
+      "ack_ms": {
+        "n": 1250,
+        "p100": 6404.457,
+        "p50": 4624.564,
+        "p95": 6150.914,
+        "p99": 6402.959
+      },
+      "all_ms": {
+        "n": 1250,
+        "p100": 6570.386,
+        "p50": 4893.646,
+        "p95": 6403.047,
+        "p99": 6568.861
+      },
+      "send_lag_ms": {
+        "n": 1250,
+        "p100": 15.26,
+        "p50": 1.842,
+        "p95": 11.328,
+        "p99": 14.46
+      },
+      "last_send_ms": 2753.15487,
+      "entry_s": 27.199742978,
+      "by3": [
+        883,
+        174,
+        132,
+        405250
+      ],
+      "by6": [
+        1250,
+        670,
+        616,
+        1596916
+      ],
+      "frames": 57500,
+      "fromRedisAck": {
+        "n": 1250,
+        "p100": 5470.67,
+        "p50": 3432.421,
+        "p95": 5219.88,
+        "p99": 5442.896
+      },
+      "fromRedisAll": {
+        "n": 1250,
+        "p100": 5632.99,
+        "p50": 3678.87,
+        "p95": 5482.67,
+        "p99": 5606.795
+      },
+      "fromRedisFirst": {
+        "n": 1250,
+        "p100": 5467.178,
+        "p50": 3422.566,
+        "p95": 5153.19,
+        "p99": 5440.983
+      },
+      "items": 3125000,
+      "lastAck": 9155,
+      "lastAll": 9321,
+      "lastRedis": 3743,
+      "lock": {
+        "n": 58750,
+        "p100": 6.481,
+        "p50": 0,
+        "p95": 0.001,
+        "p99": 0.117
+      },
+      "pace": false,
+      "procs": 4,
+      "spread": {
+        "n": 1250,
+        "p100": 1947.673,
+        "p50": 343.994,
+        "p95": 1947.673,
+        "p99": 1947.673
+      },
+      "toRedis": {
+        "n": 1250,
+        "p100": 1901.83,
+        "p50": 961.942,
+        "p95": 1359.483,
+        "p99": 1568.686
+      },
+      "period0to3": {
+        "chat": 1.0,
+        "api": 0.0,
+        "go": 0.31,
+        "launcher": 0.15,
+        "persister": 0.09,
+        "classifier": 0.04,
+        "proxy": 0.18,
+        "cpu": 2.21,
+        "cpuPeriods": 30,
+        "throttled": 0,
+        "gcTotal": 1007.5,
+        "gcMax": 789.4
+      },
+      "period3to6": {
+        "chat": 1.0,
+        "api": 0.0,
+        "go": 0.54,
+        "launcher": 0.16,
+        "persister": 0.1,
+        "classifier": 0.04,
+        "proxy": 0.42,
+        "cpu": 2.52,
+        "cpuPeriods": 30,
+        "throttled": 1,
+        "gcTotal": 98.0,
+        "gcMax": 41.5
+      },
+      "period6to9": {
+        "chat": 1.0,
+        "api": 0.0,
+        "go": 0.64,
+        "launcher": 0.17,
+        "persister": 0.03,
+        "classifier": 0.02,
+        "proxy": 0.49,
+        "cpu": 2.45,
+        "cpuPeriods": 30,
+        "throttled": 0,
+        "gcTotal": 70.6,
+        "gcMax": 28.3
+      },
+      "판정": "6초 초과"
+    },
+    {
+      "run": "base5",
+      "condition": "Go 기본 5 · 복원",
+      "approved": 2500,
+      "sent": 1250,
+      "accepted": 1250,
+      "received": 3125000,
+      "missing": 0,
+      "status": "done",
+      "duplicates": 0,
+      "out_of_order": 0,
+      "unconfirmed": 0,
+      "peak_cgroup_pct": 25.64,
+      "ack_ms": {
+        "n": 1250,
+        "p100": 2889.847,
+        "p50": 1503.802,
+        "p95": 2462.158,
+        "p99": 2728.038
+      },
+      "all_ms": {
+        "n": 1250,
+        "p100": 2937.673,
+        "p50": 1679.505,
+        "p95": 2662.553,
+        "p99": 2930.573
+      },
+      "send_lag_ms": {
+        "n": 1250,
+        "p100": 85.728,
+        "p50": 7.078,
+        "p95": 79.034,
+        "p99": 85.245
+      },
+      "last_send_ms": 2768.670533,
+      "entry_s": 26.670180535,
+      "by3": [
+        920,
+        645,
+        614,
+        1567857
+      ],
+      "by6": [
+        1250,
+        1250,
+        1250,
+        3125000
+      ],
+      "frames": 87500,
+      "fromRedisAck": {
+        "n": 1250,
+        "p100": 1661.629,
+        "p50": 803.241,
+        "p95": 1519.041,
+        "p99": 1604.109
+      },
+      "fromRedisAll": {
+        "n": 1250,
+        "p100": 1816.011,
+        "p50": 998.424,
+        "p95": 1701.69,
+        "p99": 1787.51
+      },
+      "fromRedisFirst": {
+        "n": 1250,
+        "p100": 1619.031,
+        "p50": 783.344,
+        "p95": 1509.313,
+        "p99": 1600.552
+      },
+      "items": 3125000,
+      "lastAck": 5658,
+      "lastAll": 5698,
+      "lastRedis": 3996,
+      "lock": {
+        "n": 88750,
+        "p100": 65.768,
+        "p50": 0,
+        "p95": 5.872,
+        "p99": 23.079
+      },
+      "pace": false,
+      "procs": 4,
+      "spread": {
+        "n": 1250,
+        "p100": 359.218,
+        "p50": 210.039,
+        "p95": 353.127,
+        "p99": 359.218
+      },
+      "toRedis": {
+        "n": 1250,
+        "p100": 1228.219,
+        "p50": 655.252,
+        "p95": 1039.626,
+        "p99": 1163.217
+      },
+      "period0to3": {
+        "chat": 1.94,
+        "api": 0.0,
+        "go": 0.68,
+        "launcher": 0.12,
+        "persister": 0.1,
+        "classifier": 0.07,
+        "proxy": 0.6,
+        "cpu": 4.0,
+        "cpuPeriods": 30,
+        "throttled": 29,
+        "gcTotal": 213.0,
+        "gcMax": 97.3
+      },
+      "period3to6": {
+        "chat": 1.72,
+        "api": 0.0,
+        "go": 0.49,
+        "launcher": 0.18,
+        "persister": 0.05,
+        "classifier": 0.15,
+        "proxy": 0.62,
+        "cpu": 3.64,
+        "cpuPeriods": 30,
+        "throttled": 27,
+        "gcTotal": 65.1,
+        "gcMax": 37.8
+      },
+      "period6to9": {
+        "chat": 0.06,
+        "api": 0.0,
+        "go": 0.04,
+        "launcher": 0.14,
+        "persister": 0.03,
+        "classifier": 0.01,
+        "proxy": 0.02,
+        "cpu": 0.38,
+        "cpuPeriods": 30,
+        "throttled": 0,
+        "gcTotal": 0,
+        "gcMax": 0
+      },
+      "판정": "완료"
+    },
+    {
+      "run": "limited2",
+      "condition": "Chat CPU 제한 2",
+      "approved": 2500,
+      "sent": 1250,
+      "accepted": 1250,
+      "received": 3125000,
+      "missing": 0,
+      "status": "done",
+      "duplicates": 0,
+      "out_of_order": 0,
+      "unconfirmed": 0,
+      "peak_cgroup_pct": 25.65,
+      "ack_ms": {
+        "n": 1250,
+        "p100": 7064.934,
+        "p50": 4870.748,
+        "p95": 6718.598,
+        "p99": 6766.856
+      },
+      "all_ms": {
+        "n": 1250,
+        "p100": 7242.497,
+        "p50": 5160.143,
+        "p95": 6773.997,
+        "p99": 7077.694
+      },
+      "send_lag_ms": {
+        "n": 1250,
+        "p100": 7.696,
+        "p50": 1.797,
+        "p95": 3.719,
+        "p99": 7.249
+      },
+      "last_send_ms": 2753.656388,
+      "entry_s": 26.920060828,
+      "by3": [
+        949,
+        207,
+        161,
+        433755
+      ],
+      "by6": [
+        1250,
+        583,
+        536,
+        1411136
+      ],
+      "frames": 67500,
+      "fromRedisAck": {
+        "n": 1250,
+        "p100": 6126.108,
+        "p50": 3943.726,
+        "p95": 5750.373,
+        "p99": 5931.374
+      },
+      "fromRedisAll": {
+        "n": 1250,
+        "p100": 6295.334,
+        "p50": 4216.389,
+        "p95": 6037.647,
+        "p99": 6229.808
+      },
+      "fromRedisFirst": {
+        "n": 1250,
+        "p100": 6117.605,
+        "p50": 3944.845,
+        "p95": 5734.816,
+        "p99": 5920.16
+      },
+      "items": 3125000,
+      "lastAck": 9818,
+      "lastAll": 9995,
+      "lastRedis": 3709,
+      "lock": {
+        "n": 68750,
+        "p100": 4.04,
+        "p50": 0,
+        "p95": 0.001,
+        "p99": 0.076
+      },
+      "pace": false,
+      "procs": 4,
+      "spread": {
+        "n": 1250,
+        "p100": 1351.005,
+        "p50": 312.289,
+        "p95": 710.567,
+        "p99": 1351.005
+      },
+      "toRedis": {
+        "n": 1250,
+        "p100": 1490.166,
+        "p50": 830.431,
+        "p95": 1148.566,
+        "p99": 1428.304
+      },
+      "period0to3": {
+        "chat": 1.0,
+        "api": 0.0,
+        "go": 0.34,
+        "launcher": 0.12,
+        "persister": 0.05,
+        "classifier": 0.16,
+        "proxy": 0.21,
+        "cpu": 2.19,
+        "cpuPeriods": 30,
+        "throttled": 0,
+        "gcTotal": 711.6,
+        "gcMax": 603.9
+      },
+      "period3to6": {
+        "chat": 1.0,
+        "api": 0.0,
+        "go": 0.51,
+        "launcher": 0.13,
+        "persister": 0.06,
+        "classifier": 0.06,
+        "proxy": 0.39,
+        "cpu": 2.39,
+        "cpuPeriods": 29,
+        "throttled": 0,
+        "gcTotal": 167.8,
+        "gcMax": 107.1
+      },
+      "period6to9": {
+        "chat": 1.0,
+        "api": 0.0,
+        "go": 0.64,
+        "launcher": 0.17,
+        "persister": 0.03,
+        "classifier": 0.02,
+        "proxy": 0.48,
+        "cpu": 2.48,
+        "cpuPeriods": 31,
+        "throttled": 1,
+        "gcTotal": 30.7,
+        "gcMax": 30.7
+      },
+      "판정": "6초 초과"
+    },
+    {
+      "run": "base6",
+      "condition": "Go 기본 6 · 복원",
+      "approved": 2500,
+      "sent": 1250,
+      "accepted": 1250,
+      "received": 3125000,
+      "missing": 0,
+      "status": "done",
+      "duplicates": 0,
+      "out_of_order": 0,
+      "unconfirmed": 0,
+      "peak_cgroup_pct": 25.4,
+      "ack_ms": {
+        "n": 1250,
+        "p100": 2158.763,
+        "p50": 1546.197,
+        "p95": 2056.494,
+        "p99": 2154.874
+      },
+      "all_ms": {
+        "n": 1250,
+        "p100": 2409.841,
+        "p50": 1743.449,
+        "p95": 2290.224,
+        "p99": 2297.427
+      },
+      "send_lag_ms": {
+        "n": 1250,
+        "p100": 158.596,
+        "p50": 6.207,
+        "p95": 157.237,
+        "p99": 158.301
+      },
+      "last_send_ms": 2752.174989,
+      "entry_s": 26.887210635,
+      "by3": [
+        1203,
+        632,
+        585,
+        1569358
+      ],
+      "by6": [
+        1250,
+        1250,
+        1250,
+        3125000
+      ],
+      "frames": 60000,
+      "fromRedisAck": {
+        "n": 1250,
+        "p100": 1896.804,
+        "p50": 1143.956,
+        "p95": 1764.59,
+        "p99": 1868.51
+      },
+      "fromRedisAll": {
+        "n": 1250,
+        "p100": 2040.081,
+        "p50": 1336.272,
+        "p95": 1968.504,
+        "p99": 2008.866
+      },
+      "fromRedisFirst": {
+        "n": 1250,
+        "p100": 1897.314,
+        "p50": 1140.543,
+        "p95": 1742.347,
+        "p99": 1860.739
+      },
+      "items": 3125000,
+      "lastAck": 4905,
+      "lastAll": 5047,
+      "lastRedis": 3104,
+      "lock": {
+        "n": 61250,
+        "p100": 103.382,
+        "p50": 0,
+        "p95": 4.872,
+        "p99": 19.54
+      },
+      "pace": false,
+      "procs": 4,
+      "spread": {
+        "n": 1250,
+        "p100": 621.791,
+        "p50": 240.198,
+        "p95": 621.791,
+        "p99": 621.791
+      },
+      "toRedis": {
+        "n": 1250,
+        "p100": 543.256,
+        "p50": 313.07,
+        "p95": 478.159,
+        "p99": 520.574
+      },
+      "period0to3": {
+        "chat": 2.04,
+        "api": 0.0,
+        "go": 0.6,
+        "launcher": 0.18,
+        "persister": 0.09,
+        "classifier": 0.07,
+        "proxy": 0.47,
+        "cpu": 3.87,
+        "cpuPeriods": 30,
+        "throttled": 23,
+        "gcTotal": 294.8,
+        "gcMax": 135.1
+      },
+      "period3to6": {
+        "chat": 1.48,
+        "api": 0.0,
+        "go": 0.57,
+        "launcher": 0.13,
+        "persister": 0.08,
+        "classifier": 0.03,
+        "proxy": 0.45,
+        "cpu": 2.85,
+        "cpuPeriods": 31,
+        "throttled": 21,
+        "gcTotal": 40.2,
+        "gcMax": 19.2
+      },
+      "period6to9": {
+        "chat": 0.07,
+        "api": 0.0,
+        "go": 0.04,
+        "launcher": 0.13,
+        "persister": 0.01,
+        "classifier": 0.03,
+        "proxy": 0.03,
+        "cpu": 0.37,
+        "cpuPeriods": 29,
+        "throttled": 0,
+        "gcTotal": 0,
+        "gcMax": 0
+      },
+      "판정": "완료"
+    }
+  ]
+}

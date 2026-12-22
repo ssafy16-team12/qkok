@@ -1,0 +1,1209 @@
+{
+  "service": "a0dd855cac19cf97aa8d9dc9630ed7f2d2749c8c",
+  "generator": "e381788abfea847e2f321d1c54f9bf584f9ea1f2",
+  "scope": "Isolated local HTTPS / WSS. No GMS. One LIVE room. Shared 4-core quota and 16 GiB. CPU affinity 0..2 server and Nginx, 3..4 generator. JAVA ActiveProcessorCount=2 and Chat Xmx3072m. Warm-up 100 users. 10,000 users with 5,000 planned sends over 12 x 250 ms. Max observation 180s, first error stops the entire stage. No resend. First error metadata collected on a temporary worker copy. No credentials or message bodies recorded here.",
+  "socket_sample_fields": [
+    "count",
+    "sum_recv_q_bytes",
+    "sum_send_q_bytes",
+    "max_recv_q_bytes",
+    "max_send_q_bytes"
+  ],
+  "notes": [
+    "Time zero is the start of the send window. Report accepted is the number of matched personal acknowledgments. Stored is confirmed with DB count and distinct client IDs and sequence numbers.",
+    "trace1 used a temporary diagnostic worker, GC logs and thread sample. Later runs added a Spring runtime observer for inbound one-byte frames, queue sizes and broker heartbeat timeouts. No changes to source or authentication. Queue sizes count tasks, not messages.",
+    "The one-byte client application frames are STOMP heartbeat newlines. Timeout details are sampled at the broker timeout decision. Fresh count includes only sessions with a newer one-byte frame within 15s prior to scan and after the last broker read timestamp.",
+    "CPU stack profile tags can overlap. CPU quota and throttled periods cover the entire cgroup. Socket queues are intermittent samples and may include REST traffic.",
+    "An initial JVM launch failed at native allocation before testing. The environment used MALLOC_ARENA_MAX=2 for the measured trials. trace2 stopped during subscription setup and sent nothing.",
+    "For trace3 the counts are relative to the baseline five seconds before the burst. The broker had one earlier timeout outside this window. Scan time is the time at which Spring began iterating, so a negative heartbeat age indicates arrival during the scan.",
+    "Spring version 7.0.11. Only the isolated process had the temporary Spring runtime observer. It sampled unmodified timeout decisions, inbound one-byte frame arrival times and executor queues, without changing heartbeat policy. The application source, jar and repositories were not edited by the observer.",
+    "Client heartbeat gap is the interval between completed writes, including initial timer delay. No session identities were retained. The client ERROR was not matched to an individual broker timeout. The first diagnostic run identified ERROR by command, only trace3 also verified its Session closed. message."
+  ],
+  "runs": {
+    "warm": {
+      "status": "passed",
+      "participants": 100,
+      "approved": 100,
+      "sent": 50,
+      "accepted": 50,
+      "received": 5000,
+      "entry_s": 4.521025014,
+      "phase": "응답 대기",
+      "max_heartbeat_gap_ms": null,
+      "stored": 50
+    },
+    "trace1": {
+      "report": {
+        "engine": "go",
+        "stage": 7,
+        "profile": "first-come",
+        "participants": 10000,
+        "connection_rate": 100,
+        "window_s": 3,
+        "batch_ms": 250,
+        "planned": 5000,
+        "accepted": 4495,
+        "ack_ms": {
+          "n": 4495,
+          "p100": 91905.23,
+          "p50": 53131.049,
+          "p95": 88396.834,
+          "p99": 91060.011
+        },
+        "all_ms": {
+          "n": 4449,
+          "p100": 91310.581,
+          "p50": 53483.261,
+          "p95": 88085.727,
+          "p99": 90880.228
+        },
+        "approved": 10000,
+        "before_boundary": 0,
+        "duplicates": 0,
+        "ended_ms": 95412,
+        "entry_ms": {
+          "n": 10000,
+          "p100": 7022.041,
+          "p50": 3063.985,
+          "p95": 4009.007,
+          "p99": 4430.88
+        },
+        "entry_s": 119.249744536,
+        "first_fault": {
+          "buffered": 43,
+          "channel": "",
+          "command": "ERROR",
+          "frame_bytes": 49,
+          "previous_channel": "room",
+          "previous_frame_bytes": 3752,
+          "previous_payload": 3590,
+          "rule": "unexpected_command: stomp",
+          "since_ok_ms": 609,
+          "stream": "",
+          "unix_ms": 1797835654712,
+          "ws_bytes": 611164,
+          "ws_close": 0,
+          "ws_count": 163
+        },
+        "first_fault_ms": 94423,
+        "first_ms": {
+          "n": 4476,
+          "p100": 91306.386,
+          "p50": 53032.586,
+          "p95": 88076.722,
+          "p99": 90879.455
+        },
+        "joined": 10000,
+        "last_send_ms": 2765.810947,
+        "missing": 193321,
+        "out_of_order": 0,
+        "phase": "응답 대기",
+        "received": 44756679,
+        "rejected": {},
+        "send_lag_ms": {
+          "n": 4986,
+          "p100": 77.306,
+          "p50": 12.127,
+          "p95": 69.311,
+          "p99": 75.003
+        },
+        "sent": 4986,
+        "started": 10000,
+        "unconfirmed": 491,
+        "unmatched_sequences": 0,
+        "window_ms": 1797835560289,
+        "sample_seconds": 215.345,
+        "loopback_tx_bytes": 13087757346,
+        "peak_cgroup_pct": 45.11,
+        "processes": {
+          "api": {
+            "peak_rss_mib": 458.84,
+            "mean_cpu_cores": 0.589
+          },
+          "chat": {
+            "peak_rss_mib": 3280.88,
+            "mean_cpu_cores": 1.346
+          },
+          "persister": {
+            "peak_rss_mib": 313.71,
+            "mean_cpu_cores": 0.066
+          },
+          "classifier": {
+            "peak_rss_mib": 282.2,
+            "mean_cpu_cores": 0.064
+          },
+          "worker": {
+            "peak_rss_mib": 621.84,
+            "mean_cpu_cores": 0.568
+          },
+          "generator": {
+            "peak_rss_mib": 62.56,
+            "mean_cpu_cores": 0.012
+          }
+        },
+        "status": "stomp",
+        "mode": "local"
+      },
+      "stored": 4986,
+      "last_server_accept_ms": 31284,
+      "observed_db_caught_up_ms": 31489,
+      "mean_cores_burst": {
+        "api": 0.005,
+        "chat": 1.994,
+        "persister": 0.102,
+        "classifier": 0.068,
+        "nginx0": 0.144,
+        "nginx1": 0.137,
+        "nginx2": 0.142,
+        "nginx3": 0.136,
+        "generator": 0.01,
+        "worker": 0.731
+      },
+      "mean_cores_total": 3.865,
+      "throttled_periods": 564,
+      "total_periods": 943,
+      "gc_pauses": 78,
+      "gc_max_ms": 666.797,
+      "gc_sum_ms": 9427.155,
+      "socket_samples": [
+        {
+          "db": 192,
+          "chat": [
+            10000,
+            406,
+            2410,
+            7,
+            2410
+          ],
+          "proxy_in": [
+            10000,
+            128810,
+            7,
+            6085,
+            7
+          ],
+          "proxy_out": [
+            10021,
+            7731,
+            2432,
+            218,
+            2432
+          ],
+          "go": [
+            10021,
+            42903,
+            145,
+            6129,
+            29
+          ],
+          "through_ms": 1622
+        },
+        {
+          "db": 1748,
+          "chat": [
+            10000,
+            42,
+            8108,
+            7,
+            2027
+          ],
+          "proxy_in": [
+            10000,
+            13320,
+            7,
+            1332,
+            7
+          ],
+          "proxy_out": [
+            10001,
+            29,
+            0,
+            29,
+            0
+          ],
+          "go": [
+            10001,
+            2708,
+            29,
+            1354,
+            29
+          ],
+          "through_ms": 11575
+        },
+        {
+          "db": 3335,
+          "chat": [
+            10000,
+            420,
+            0,
+            7,
+            0
+          ],
+          "proxy_in": [
+            10000,
+            34424,
+            21,
+            4303,
+            7
+          ],
+          "proxy_out": [
+            10001,
+            0,
+            0,
+            0,
+            0
+          ],
+          "go": [
+            10001,
+            18772,
+            58,
+            5039,
+            29
+          ],
+          "through_ms": 21238
+        },
+        {
+          "db": 4913,
+          "chat": [
+            10000,
+            0,
+            31528,
+            0,
+            4504
+          ],
+          "proxy_in": [
+            10000,
+            63464,
+            0,
+            4504,
+            0
+          ],
+          "proxy_out": [
+            10001,
+            87,
+            0,
+            29,
+            0
+          ],
+          "go": [
+            10001,
+            22740,
+            29,
+            4548,
+            29
+          ],
+          "through_ms": 31065
+        },
+        {
+          "db": 4986,
+          "chat": [
+            10000,
+            35,
+            8732,
+            7,
+            4366
+          ],
+          "proxy_in": [
+            10000,
+            135346,
+            0,
+            4366,
+            0
+          ],
+          "proxy_out": [
+            10001,
+            899,
+            3994,
+            29,
+            3994
+          ],
+          "go": [
+            10001,
+            244756,
+            29,
+            4410,
+            29
+          ],
+          "through_ms": 40897
+        },
+        {
+          "db": 4986,
+          "chat": [
+            10000,
+            0,
+            11028,
+            0,
+            3676
+          ],
+          "proxy_in": [
+            10000,
+            131583,
+            28,
+            4087,
+            7
+          ],
+          "proxy_out": [
+            10001,
+            58,
+            11916,
+            29,
+            4109
+          ],
+          "go": [
+            10001,
+            2199103,
+            29,
+            4109,
+            29
+          ],
+          "through_ms": 50911
+        },
+        {
+          "db": 4986,
+          "chat": [
+            10000,
+            14,
+            30429,
+            7,
+            4347
+          ],
+          "proxy_in": [
+            10000,
+            366825,
+            28,
+            4380,
+            7
+          ],
+          "proxy_out": [
+            10001,
+            261,
+            0,
+            29,
+            0
+          ],
+          "go": [
+            10001,
+            101752,
+            29,
+            4424,
+            29
+          ],
+          "through_ms": 61058
+        },
+        {
+          "db": 4986,
+          "chat": [
+            10000,
+            28,
+            31780,
+            7,
+            4540
+          ],
+          "proxy_in": [
+            10000,
+            127120,
+            35,
+            4540,
+            7
+          ],
+          "proxy_out": [
+            10001,
+            0,
+            395,
+            0,
+            395
+          ],
+          "go": [
+            10001,
+            37368,
+            58,
+            4750,
+            29
+          ],
+          "through_ms": 71136
+        },
+        {
+          "db": 4986,
+          "chat": [
+            10000,
+            0,
+            12411,
+            0,
+            4332
+          ],
+          "proxy_in": [
+            10000,
+            82308,
+            21,
+            4332,
+            7
+          ],
+          "proxy_out": [
+            10001,
+            0,
+            0,
+            0,
+            0
+          ],
+          "go": [
+            10001,
+            175040,
+            87,
+            4376,
+            29
+          ],
+          "through_ms": 80815
+        },
+        {
+          "db": 4986,
+          "chat": [
+            10000,
+            0,
+            4484,
+            0,
+            4484
+          ],
+          "proxy_in": [
+            10000,
+            109684,
+            42,
+            4796,
+            7
+          ],
+          "proxy_out": [
+            10001,
+            29,
+            4118,
+            29,
+            4118
+          ],
+          "go": [
+            10001,
+            87120,
+            145,
+            4840,
+            29
+          ],
+          "through_ms": 90674
+        }
+      ]
+    },
+    "warm2": {
+      "status": "passed",
+      "participants": 100,
+      "approved": 100,
+      "sent": 50,
+      "accepted": 50,
+      "received": 5000,
+      "entry_s": 4.9197282300000005,
+      "phase": "응답 대기",
+      "max_heartbeat_gap_ms": 0,
+      "stored": 50
+    },
+    "trace2": {
+      "status": "socket",
+      "participants": 10000,
+      "approved": 1201,
+      "sent": 0,
+      "accepted": 0,
+      "received": 0,
+      "entry_s": null,
+      "phase": "입장",
+      "max_heartbeat_gap_ms": 10084,
+      "stored": 0
+    },
+    "trace3": {
+      "report": {
+        "engine": "go",
+        "stage": 7,
+        "profile": "first-come",
+        "participants": 10000,
+        "connection_rate": 100,
+        "window_s": 3,
+        "batch_ms": 250,
+        "planned": 5000,
+        "accepted": 2892,
+        "ack_ms": {
+          "n": 2892,
+          "p100": 77390.674,
+          "p50": 48940.581,
+          "p95": 74811.725,
+          "p99": 76894.64
+        },
+        "all_ms": {
+          "n": 2877,
+          "p100": 77342.735,
+          "p50": 48946.449,
+          "p95": 74817.851,
+          "p99": 76896.792
+        },
+        "approved": 10000,
+        "before_boundary": 0,
+        "duplicates": 0,
+        "ended_ms": 79821,
+        "entry_ms": {
+          "n": 10000,
+          "p100": 1643.511,
+          "p50": 442.721,
+          "p95": 941.013,
+          "p99": 1150.49
+        },
+        "entry_s": 114.660471673,
+        "first_fault": {
+          "beats_written": 9,
+          "buffered": 43,
+          "channel": "",
+          "command": "ERROR",
+          "frame_bytes": 49,
+          "heartbeat_ms": 10000,
+          "max_beat_gap_ms": 10001,
+          "previous_channel": "room",
+          "previous_frame_bytes": 3575,
+          "previous_payload": 3413,
+          "rule": "unexpected_command: stomp",
+          "server_session_closed": true,
+          "since_beat_ms": 7213,
+          "since_ok_ms": 555,
+          "stream": "",
+          "unix_ms": 1797836046772,
+          "ws_bytes": 397245,
+          "ws_close": 0,
+          "ws_count": 119
+        },
+        "first_fault_ms": 78907,
+        "first_ms": {
+          "n": 2890,
+          "p100": 77307.196,
+          "p50": 48940.801,
+          "p95": 74809.68,
+          "p99": 76785.375
+        },
+        "gap_over_15s": 0,
+        "joined": 10000,
+        "last_send_ms": 2791.603905,
+        "max_heartbeat_gap_ms": 10249,
+        "missing": 113834,
+        "out_of_order": 0,
+        "phase": "응답 대기",
+        "received": 28806166,
+        "rejected": {},
+        "send_lag_ms": {
+          "n": 5000,
+          "p100": 54.45,
+          "p50": 9.397,
+          "p95": 38.501,
+          "p99": 50.974
+        },
+        "sent": 5000,
+        "started": 10000,
+        "unconfirmed": 2108,
+        "unmatched_sequences": 0,
+        "window_ms": 1797835967865,
+        "sample_seconds": 195.206,
+        "loopback_tx_bytes": 8671983117,
+        "peak_cgroup_pct": 45.0,
+        "processes": {
+          "api": {
+            "peak_rss_mib": 405.89,
+            "mean_cpu_cores": 0.554
+          },
+          "chat": {
+            "peak_rss_mib": 3395.34,
+            "mean_cpu_cores": 1.368
+          },
+          "persister": {
+            "peak_rss_mib": 281.38,
+            "mean_cpu_cores": 0.07
+          },
+          "classifier": {
+            "peak_rss_mib": 291.12,
+            "mean_cpu_cores": 0.063
+          },
+          "worker": {
+            "peak_rss_mib": 596.64,
+            "mean_cpu_cores": 0.547
+          },
+          "generator": {
+            "peak_rss_mib": 62.61,
+            "mean_cpu_cores": 0.012
+          }
+        },
+        "status": "stomp",
+        "mode": "local"
+      },
+      "stored": 5000,
+      "last_server_accept_ms": 35308,
+      "observed_db_caught_up_ms": 35504,
+      "mean_cores_burst": {
+        "api": 0.005,
+        "chat": 2.08,
+        "persister": 0.112,
+        "classifier": 0.074,
+        "nginx0": 0.129,
+        "nginx1": 0.126,
+        "nginx2": 0.125,
+        "nginx3": 0.123,
+        "generator": 0.009,
+        "worker": 0.656
+      },
+      "mean_cores_total": 3.797,
+      "throttled_periods": 356,
+      "total_periods": 787,
+      "gc_pauses": 63,
+      "gc_max_ms": 501.655,
+      "gc_sum_ms": 7742.279,
+      "socket_samples": [
+        {
+          "db": 185,
+          "chat": [
+            10000,
+            36495,
+            3732,
+            196,
+            3732
+          ],
+          "proxy_in": [
+            10000,
+            100764,
+            2869,
+            3732,
+            187
+          ],
+          "proxy_out": [
+            10023,
+            840,
+            11262,
+            207,
+            3754
+          ],
+          "go": [
+            10023,
+            7508,
+            145,
+            3754,
+            29
+          ],
+          "through_ms": 1541
+        },
+        {
+          "db": 1299,
+          "chat": [
+            10000,
+            21,
+            0,
+            7,
+            0
+          ],
+          "proxy_in": [
+            10000,
+            47190,
+            28,
+            2145,
+            7
+          ],
+          "proxy_out": [
+            10007,
+            29,
+            4334,
+            29,
+            2167
+          ],
+          "go": [
+            10007,
+            2167,
+            0,
+            2167,
+            0
+          ],
+          "through_ms": 11247
+        },
+        {
+          "db": 2696,
+          "chat": [
+            10000,
+            35,
+            372,
+            7,
+            372
+          ],
+          "proxy_in": [
+            10000,
+            49238,
+            14,
+            3517,
+            7
+          ],
+          "proxy_out": [
+            10007,
+            232,
+            0,
+            29,
+            0
+          ],
+          "go": [
+            10007,
+            3058090,
+            0,
+            3539,
+            0
+          ],
+          "through_ms": 21045
+        },
+        {
+          "db": 4317,
+          "chat": [
+            10000,
+            70,
+            8476,
+            7,
+            4238
+          ],
+          "proxy_in": [
+            10000,
+            123186,
+            14,
+            4238,
+            7
+          ],
+          "proxy_out": [
+            10001,
+            203,
+            0,
+            29,
+            0
+          ],
+          "go": [
+            10001,
+            4118,
+            29,
+            4118,
+            29
+          ],
+          "through_ms": 31164
+        },
+        {
+          "db": 5000,
+          "chat": [
+            10000,
+            7,
+            2325,
+            7,
+            2325
+          ],
+          "proxy_in": [
+            10000,
+            112017,
+            28,
+            2325,
+            7
+          ],
+          "proxy_out": [
+            10001,
+            145,
+            13891,
+            29,
+            2347
+          ],
+          "go": [
+            10001,
+            15392,
+            0,
+            1924,
+            0
+          ],
+          "through_ms": 40998
+        },
+        {
+          "db": 5000,
+          "chat": [
+            10000,
+            35,
+            20665,
+            7,
+            4133
+          ],
+          "proxy_in": [
+            10000,
+            99266,
+            14,
+            4133,
+            7
+          ],
+          "proxy_out": [
+            10001,
+            0,
+            6561,
+            0,
+            2187
+          ],
+          "go": [
+            10001,
+            28431,
+            174,
+            2187,
+            29
+          ],
+          "through_ms": 50784
+        },
+        {
+          "db": 5000,
+          "chat": [
+            10000,
+            7,
+            20598,
+            7,
+            3433
+          ],
+          "proxy_in": [
+            10000,
+            54928,
+            14,
+            3433,
+            7
+          ],
+          "proxy_out": [
+            10001,
+            0,
+            3455,
+            0,
+            3455
+          ],
+          "go": [
+            10001,
+            42495,
+            174,
+            3455,
+            29
+          ],
+          "through_ms": 60449
+        },
+        {
+          "db": 5000,
+          "chat": [
+            10000,
+            14,
+            9592,
+            7,
+            4796
+          ],
+          "proxy_in": [
+            10000,
+            145966,
+            14,
+            4796,
+            7
+          ],
+          "proxy_out": [
+            10001,
+            116,
+            0,
+            29,
+            0
+          ],
+          "go": [
+            10001,
+            5139618,
+            58,
+            4853,
+            29
+          ],
+          "through_ms": 70349
+        }
+      ],
+      "peak_inbound_tasks": 95819,
+      "peak_outbound_tasks": 1551078,
+      "timeouts_by_last_sample": 528,
+      "timed_out_with_recent_heartbeat": 444,
+      "timeout_sample_fields": [
+        "elapsed_ms",
+        "cumulative",
+        "broker_read_age_ms",
+        "limit_ms",
+        "latest_ws_beat_age_ms",
+        "previous_ws_beat_age_ms",
+        "third_ws_beat_age_ms",
+        "scan_duration_so_far_ms"
+      ],
+      "timeout_examples": [
+        [
+          22406,
+          1,
+          30711,
+          30000,
+          709,
+          10710,
+          20704,
+          0
+        ],
+        [
+          22406,
+          2,
+          30647,
+          30000,
+          647,
+          10616,
+          20640,
+          37
+        ],
+        [
+          22406,
+          3,
+          30637,
+          30000,
+          621,
+          10616,
+          20606,
+          51
+        ],
+        [
+          22406,
+          4,
+          30010,
+          30000,
+          -4,
+          10047,
+          20051,
+          70
+        ],
+        [
+          22406,
+          5,
+          30179,
+          30000,
+          180,
+          10174,
+          20180,
+          87
+        ],
+        [
+          22406,
+          6,
+          30771,
+          30000,
+          720,
+          10769,
+          20763,
+          100
+        ],
+        [
+          22406,
+          7,
+          30657,
+          30000,
+          653,
+          10657,
+          20643,
+          124
+        ],
+        [
+          22406,
+          8,
+          30670,
+          30000,
+          670,
+          10670,
+          20671,
+          140
+        ],
+        [
+          22406,
+          9,
+          30378,
+          30000,
+          375,
+          10379,
+          20334,
+          179
+        ],
+        [
+          22406,
+          10,
+          30733,
+          30000,
+          720,
+          10719,
+          20732,
+          195
+        ],
+        [
+          22406,
+          11,
+          30161,
+          30000,
+          166,
+          10162,
+          20161,
+          217
+        ],
+        [
+          22406,
+          12,
+          30526,
+          30000,
+          523,
+          10519,
+          20512,
+          238
+        ],
+        [
+          22406,
+          13,
+          30772,
+          30000,
+          720,
+          10772,
+          20771,
+          256
+        ],
+        [
+          22406,
+          14,
+          30651,
+          30000,
+          647,
+          10626,
+          20641,
+          289
+        ],
+        [
+          22406,
+          15,
+          30547,
+          30000,
+          546,
+          10518,
+          20539,
+          305
+        ],
+        [
+          22406,
+          16,
+          30383,
+          30000,
+          383,
+          10379,
+          20335,
+          323
+        ],
+        [
+          22406,
+          17,
+          30155,
+          30000,
+          -9,
+          10159,
+          20152,
+          333
+        ],
+        [
+          22406,
+          18,
+          30161,
+          30000,
+          -3,
+          10161,
+          20159,
+          340
+        ],
+        [
+          22406,
+          19,
+          30153,
+          30000,
+          -9,
+          10154,
+          20152,
+          347
+        ],
+        [
+          22406,
+          20,
+          30352,
+          30000,
+          347,
+          10326,
+          20331,
+          354
+        ],
+        [
+          22406,
+          21,
+          30314,
+          30000,
+          316,
+          10311,
+          20314,
+          355
+        ],
+        [
+          22406,
+          22,
+          30626,
+          30000,
+          621,
+          10616,
+          20606,
+          357
+        ],
+        [
+          22406,
+          23,
+          30390,
+          30000,
+          384,
+          10379,
+          20334,
+          386
+        ],
+        [
+          22406,
+          24,
+          30566,
+          30000,
+          556,
+          10567,
+          20564,
+          386
+        ],
+        [
+          22406,
+          249,
+          30031,
+          30000,
+          -9,
+          10051,
+          20035,
+          1894
+        ],
+        [
+          34301,
+          499,
+          36653,
+          30000,
+          6651,
+          16649,
+          26652,
+          869
+        ]
+      ],
+      "stack_sample_counts": {
+        "inbound.chat_controller": 915,
+        "inbound.chat_reply_routing": 877,
+        "inbound.compute_matches": 877,
+        "inbound.convert_and_send": 882,
+        "inbound.redis": 25,
+        "inbound.subscription_registry": 877,
+        "inbound.total": 952,
+        "outbound.socket_io": 443,
+        "outbound.stomp_encoding": 136,
+        "outbound.tomcat_websocket": 2455,
+        "outbound.total": 3290,
+        "outbound.utf8_encoding": 1850
+      },
+      "unique_senders": 5000,
+      "oom_kill_delta": 0,
+      "jfr_sample_period_ms": 25,
+      "stack_sample_definition": "chat_reply_routing requires ChatMessageController, convertAndSend and computeMatchingSubscriptions in the same sampled stack."
+    }
+  }
+}
