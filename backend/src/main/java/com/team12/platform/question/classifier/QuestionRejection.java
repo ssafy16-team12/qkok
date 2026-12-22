@@ -8,22 +8,29 @@ import java.util.stream.Stream;
 
 record QuestionRejection(QuestionExpression expression, Set<Pattern> topics, String compact) {
 	enum Eligibility {
-		ALLOW, REVIEW_ONLY, BLOCK
+		ALLOW, REVIEW_ONLY, TOPIC_CONFLICT, CONDITION_CONFLICT, INTENT_CONFLICT;
+
+		boolean blocked() {
+			return this != ALLOW && this != REVIEW_ONLY;
+		}
 	}
 
+	private static final Pattern MATERIAL = Pattern.compile("발표자료|슬라이드|ppt");
+	private static final Pattern PRINT = Pattern.compile("종이|인쇄본|배부장소");
+	private static final Pattern ACCESS = Pattern.compile("받|수령|다운로드|링크|접속|내려받");
 	private static final Set<String> DAYS = Set.of("오늘", "어제", "내일");
 
 	// 서로 다른 대상을 명시한 경우에만 차단한다. 단어가 없다는 이유로 대상을 추측하지 않는다.
 	private static final Pattern[] TOPICS = patterns(
 		"교재", "안내책자|안내서|팸플릿", "휴식|쉬는시간|쉬어|쉬는지", "간식|다과", "출석", "현장등록|현장접수|현장신청",
 		"숙소|체크인|체크아웃|입실|퇴실|방에들어|방을비", "셔틀|버스", "체험수업|체험강좌", "공연장|공연관람",
-		"쿠폰|상품권", "당첨자명단|추첨결과|당첨여부|당첨자발표", "단체사진|찍은사진", "발표자료|슬라이드",
+		"쿠폰|상품권", "당첨자명단|추첨결과|당첨여부|당첨자발표", "단체사진|찍은사진", MATERIAL.pattern(),
 		"생방송|다시보기|중계|방송|녹화본", "확인메일", "주차비|주차요금", "도시락", "노트북");
 	// 한 축의 반대 조건끼리만 비교한다. 예를 들어 ‘받는 곳’과 ‘파일’은 동시에 성립할 수 있다.
 	private static final Pattern[][] OPPOSITES = {
 		patterns("귀가|집에갈|돌아가", "행사장행|행사장까지|행사장가는"),
 		patterns("실시간중계|생방송|온라인으로지금.*(?:볼|보는|시청)", "다시보기|녹화본|끝난방송"),
-		patterns("종이|인쇄본|배부장소", "pdf|다운로드|내려받"),
+		patterns(PRINT.pattern(), "pdf|다운로드|내려받"),
 		patterns("몇명|정원|인원수", "몇분|소요시간|얼마나걸"),
 		patterns("체크인|입실|방에들어", "체크아웃|퇴실|방을비"),
 		patterns("유효기간|사용기한|언제까지쓸", "수령|어디서받|어떻게받"),
@@ -55,16 +62,44 @@ record QuestionRejection(QuestionExpression expression, Set<Pattern> topics, Str
 	}
 
 	Eligibility compare(QuestionRejection other) {
-		if (expression.conflictsOnTopicOrIntent(other.expression)
-			|| different(topics, other.topics)
-			|| Stream.of(OPPOSITES).anyMatch(pair -> opposite(pair, other) || other.opposite(pair, this))) {
-			return Eligibility.BLOCK;
+		if (different(topics, other.topics) || expression.differentTopic(other.expression)) {
+			return Eligibility.TOPIC_CONFLICT;
 		}
-		if (expression.conditions().equals(other.expression.conditions())) {
-			return Eligibility.ALLOW;
+		boolean sameConditions = expression.conditions().equals(other.expression.conditions());
+		if ((!sameConditions && !omitsDay(other) && !other.omitsDay(this))
+			|| Stream.of(OPPOSITES).anyMatch(pair -> opposite(pair, other) || other.opposite(pair, this))
+			|| (material() && other.material()
+				&& PRINT.matcher(compact).find() != PRINT.matcher(other.compact).find())) {
+			return Eligibility.CONDITION_CONFLICT;
 		}
-		// 날짜가 한쪽에서만 생략된 경우에도 숫자·방향·부정 등 나머지 조건의 순서와 값은 같아야 한다.
-		return omitsDay(other) || other.omitsDay(this) ? Eligibility.REVIEW_ONLY : Eligibility.BLOCK;
+		if (material() && other.material() && (materialAccess() && other.sharingAvailability()
+			|| other.materialAccess() && sharingAvailability())) {
+			return Eligibility.INTENT_CONFLICT;
+		}
+		if (expression.conflictsOnTopicOrIntent(other.expression)) {
+			// 자료 수령 경로는 장소·방법·링크로 표현된다. 자동 편입 없이 모델에만 판단을 맡긴다.
+			return materialAccess() && other.materialAccess() ? Eligibility.REVIEW_ONLY : Eligibility.INTENT_CONFLICT;
+		}
+		return sameConditions ? Eligibility.ALLOW : Eligibility.REVIEW_ONLY;
+	}
+
+	private boolean material() {
+		return MATERIAL.matcher(compact).find();
+	}
+
+	private boolean sharingAvailability() {
+		return expression.intent() == null && (compact.contains("공유") || compact.contains("제공"));
+	}
+
+	private boolean materialAccess() {
+		if (!material() || topics.size() != 1 || PRINT.matcher(compact).find()
+			|| !ACCESS.matcher(compact).find() || expression.intent() == null) {
+			return false;
+		}
+		return switch (expression.intent()) {
+			case LOCATION, METHOD, LINK -> true;
+			default -> false;
+		};
 	}
 
 	private boolean omitsDay(QuestionRejection other) {

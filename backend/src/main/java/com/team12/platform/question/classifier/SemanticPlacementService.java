@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.UUID;
 
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Profile;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
@@ -15,6 +16,8 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.team12.platform.question.classifier.AiBatchProcessor.ItemResult;
+import com.team12.platform.question.classifier.QuestionPlacementTrace.Reason;
+import com.team12.platform.question.classifier.SemanticCandidates.Choice;
 import com.team12.platform.question.classifier.SemanticReview.Decision;
 import com.team12.platform.question.classifier.SemanticReview.Question;
 
@@ -30,6 +33,7 @@ class SemanticPlacementService {
 	private final SemanticReviewService reviews;
 	private final SemanticCandidates candidates;
 	private final QuestionGroupPlacementRepository groups;
+	private final ApplicationEventPublisher events;
 
 	@Transactional(propagation = Propagation.NOT_SUPPORTED)
 	void placeReady(long room) {
@@ -64,17 +68,21 @@ class SemanticPlacementService {
 		if (rows.isEmpty()) {
 			return null;
 		}
-		var planned = new LinkedHashMap<Long, Long>();
+		var pending = new ArrayList<Row>();
+		var newTopics = new ArrayList<Long>();
 		var requests = new ArrayList<SemanticReview>();
 		for (var row : rows) {
-			var choice = candidates.choose(row.question(), row.vector(), planned);
+			var choice = candidates.choose(row.question(), row.vector(), newTopics);
 			choice.request().ifPresent(requests::add);
-			long id = row.question().id();
 			if (requests.isEmpty()) {
 				// 최초 재판정 대상 앞까지는 순서가 확정되므로 재조회 없이 바로 저장한다.
-				groups.store(room, id, choice.rule());
+				store(row.question(), choice, null);
 			} else {
-				planned.put(id, choice.rule() == null ? -id : choice.rule().id());
+				pending.add(row);
+				// 새 주제끼리 미리 비교하되 적용 시 DB에서 실제 대표를 다시 확인한다.
+				if (choice.request().isEmpty() && choice.rule() == null) {
+					newTopics.add(row.question().id());
+				}
 			}
 		}
 		if (requests.isEmpty()) {
@@ -83,8 +91,9 @@ class SemanticPlacementService {
 		jdbc.sql("""
 			UPDATE questions SET claim_token=:token, lease_until=clock_timestamp()+interval '30 seconds'
 			WHERE chat_room_id=:room AND id IN (:ids)
-			""").param("room", room).param("token", token).param("ids", planned.keySet()).update();
-		return new Plan(rows.subList(rows.size() - planned.size(), rows.size()), requests);
+			""").param("room", room).param("token", token)
+			.param("ids", pending.stream().map(row -> row.question().id()).toList()).update();
+		return new Plan(pending, requests);
 	}
 
 	private boolean apply(long room, UUID token, Plan plan, List<ItemResult<Decision>> results) {
@@ -99,11 +108,19 @@ class SemanticPlacementService {
 		for (var row : current) {
 			var question = row.question();
 			var result = decisions.get(question.id());
+			var choice = candidates.choose(question, row.vector(), List.of());
 			if (result instanceof ItemResult.Deferred<?>) {
+				trace(question, choice, Reason.DEFERRED, null);
 				break;
 			}
-			var choice = candidates.choose(question, row.vector(), new LinkedHashMap<>());
-			Decision decision = result instanceof ItemResult.Success<Decision> success ? success.value() : null;
+			// 앞 질문으로 새 후보가 생기면 미판정과 거절을 구분한다. 확정된 앞부분만 커밋하고
+			// 나머지는 다음 순회에서 저장된 벡터로 다시 계획한다. 호출 실패는 즉시 재시도하지 않는다.
+			if (choice.request().isPresent() && (result == null
+				|| result instanceof ItemResult.Success<Decision> success
+					&& !success.value().covers(choice.request().get()))) {
+				trace(question, choice, Reason.REPLAN, null);
+				break;
+			}
 			int taken = jdbc.sql("""
 				UPDATE questions SET claim_token=NULL, lease_until=NULL WHERE id=:id AND claim_token=:token
 					AND lease_until>clock_timestamp() AND content_version=:version
@@ -111,9 +128,31 @@ class SemanticPlacementService {
 			if (taken != 1) {
 				return false;
 			}
-			groups.store(room, question.id(), choice.resolve(decision));
+			store(question, choice, result);
 		}
 		return true;
+	}
+
+	private void store(Question question, Choice choice, ItemResult<Decision> result) {
+		Decision decision = result instanceof ItemResult.Success<Decision> success ? success.value() : null;
+		var match = choice.resolve(decision);
+		groups.store(question.roomId(), question.id(), match);
+		Reason reason;
+		if (choice.rule() != null) {
+			reason = Reason.RULE;
+		} else if (choice.request().isEmpty()) {
+			reason = Reason.NO_CANDIDATE;
+		} else if (decision == null) {
+			reason = Reason.REVIEW_FAILED;
+		} else {
+			reason = match == null ? Reason.REVIEW_DECLINED : Reason.REVIEW_MATCH;
+		}
+		trace(question, choice, reason, match == null ? null : match.id());
+	}
+
+	private void trace(Question question, Choice choice, Reason reason, Long matchedGroup) {
+		events.publishEvent(new QuestionPlacementTrace.Event(question.roomId(), question.id(), reason,
+			choice.nearest(), matchedGroup));
 	}
 
 	private List<Row> ready(long room, UUID owner) {
