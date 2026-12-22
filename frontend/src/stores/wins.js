@@ -9,15 +9,27 @@ export const useWinsStore = defineStore('wins', () => {
   const all = ref(null)
   // 행사 ID → 그 행사의 내 당첨
   const byEvent = ref({})
+  // 이 앱에서 수령 확인을 마친 당첨. 상태는 ASSIGNED → CLAIMED로 앞으로만 가므로,
+  // 수령 확인 전에 보낸 목록 요청이 늦게 와도 CLAIMED를 되돌리지 않는다.
+  const claimedIds = new Set()
+  // 계정 데이터를 비우면 올려, 비우기 전에 보낸 목록 요청의 응답을 버린다.
+  let epoch = 0
 
   async function load() {
-    all.value = await api.get('/api/me/wins')
+    const started = epoch
+    const wins = await api.get('/api/me/wins')
+    if (started === epoch) {
+      all.value = withClaims(wins)
+    }
     return all.value
   }
 
   async function loadForEvent(eventId) {
-    const wins = await api.get(`/api/me/wins?eventId=${eventId}`)
-    byEvent.value[eventId] = wins
+    const started = epoch
+    const wins = withClaims(await api.get(`/api/me/wins?eventId=${eventId}`))
+    if (started === epoch) {
+      byEvent.value[eventId] = wins
+    }
     return wins
   }
 
@@ -28,6 +40,9 @@ export const useWinsStore = defineStore('wins', () => {
 
   async function claim(winnerId) {
     const claimed = await api.post(`/api/me/wins/${winnerId}/claim`)
+    if (claimed.status === 'CLAIMED') {
+      claimedIds.add(winnerId)
+    }
     for (const list of [all.value, ...Object.values(byEvent.value)]) {
       const win = list?.find((item) => item.winnerId === winnerId)
       if (win) {
@@ -37,7 +52,17 @@ export const useWinsStore = defineStore('wins', () => {
     return claimed
   }
 
+  function withClaims(wins) {
+    return wins.map((win) =>
+      claimedIds.has(win.winnerId) && win.status !== 'CLAIMED'
+        ? { ...win, status: 'CLAIMED' }
+        : win,
+    )
+  }
+
   function $reset() {
+    epoch += 1
+    claimedIds.clear()
     all.value = null
     byEvent.value = {}
   }

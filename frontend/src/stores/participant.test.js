@@ -183,3 +183,40 @@ test('계정 데이터를 비운 뒤 도착한 행사방 응답은 반영하지 
 
   expect(rooms.room(7)).toBeNull()
 })
+
+test('수령 확인 전에 보낸 목록 요청이 늦게 와도 수령 완료를 되돌리지 않는다', async () => {
+  const wins = useWinsStore()
+  let resolveList
+  fetch
+    .mockReturnValueOnce(new Promise((done) => (resolveList = done)))
+    .mockReturnValueOnce(reply(200, { token: 't' }))
+    .mockReturnValueOnce(reply(200, { winnerId: 5, status: 'CLAIMED' }))
+  wins.all = [{ winnerId: 5, status: 'ASSIGNED' }]
+
+  const refreshing = wins.load()
+  await wins.claim(5)
+  resolveList(
+    new Response(
+      JSON.stringify([
+        { winnerId: 5, status: 'ASSIGNED' },
+        { winnerId: 6, status: 'ASSIGNED' },
+      ]),
+    ),
+  )
+  await refreshing
+
+  expect(wins.all.map((win) => win.status)).toEqual(['CLAIMED', 'ASSIGNED'])
+})
+
+test('당첨 데이터를 비운 뒤 도착한 목록 응답은 반영하지 않는다', async () => {
+  const wins = useWinsStore()
+  let resolve
+  fetch.mockReturnValueOnce(new Promise((done) => (resolve = done)))
+
+  const loading = wins.load()
+  wins.$reset()
+  resolve(new Response(JSON.stringify([{ winnerId: 5, status: 'ASSIGNED' }])))
+  await loading
+
+  expect(wins.all).toBeNull()
+})
