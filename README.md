@@ -80,7 +80,7 @@
 경품이 열리면 채팅 한 번으로 응모합니다. 당첨 화면에서 쿠폰을 받고 **당첨함**에서 다시 열 수 있습니다.
 
 <p align="center">
-  <img src="docs/images/readme/first-come.gif" width="620" alt="참여자가 아이스 아메리카노 경품에 응모하고 당첨 화면에서 쿠폰 받기 버튼을 확인합니다.">
+  <img src="docs/images/readme/first-come.gif" width="620" alt="참여자가 아이스 아메리카노 경품에 응모하고 당첨 화면에서 쿠폰 열기 버튼을 확인합니다.">
 </p>
 
 > **[당첨과 쿠폰 지급](backend/src/main/java/com/team12/platform/giveaway/selection/FirstComeJudge.java)** · 접수 순번대로 계정당 한 번만 응모를 인정합니다. 당첨과 쿠폰 배정을 함께 저장하고, 참여자가 수령하면 경품 현황에 반영합니다.
