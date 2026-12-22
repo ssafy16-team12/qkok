@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="761" viewBox="0 0 1120 761" role="img" aria-labelledby="title desc" font-family="Pretendard, Noto Sans CJK KR, Malgun Gothic, sans-serif">
+<title id="title">채팅에서 질문을 찾고 같은 답으로 묶는 과정</title>
+<desc id="desc">명확한 질문은 바로 벡터화하고 모호한 문장만 모델로 판별한다. 답변 조건에 따라 기존 묶음에 넣거나 새로 만든다.</desc>
+<defs><marker id="tip" refX="10" refY="6" markerWidth="12" markerHeight="12" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0 L11 6 L0 12 Z" fill="#496960"/></marker></defs>
+<rect x="1" y="1" width="1118" height="759" rx="22" fill="#f7faf9" stroke="#d4e4df" stroke-width="1.6"/>
+<rect x="30" y="24" width="58" height="36" rx="10" fill="#09664f" stroke="none" stroke-width="1.6"/>
+<text x="59" y="50" font-size="21" font-weight="700" fill="white" text-anchor="middle">06</text>
+<text x="105" y="51" font-size="26" font-weight="750" fill="#102f2c" text-anchor="start">채팅에서 질문을 찾고 같은 답으로 묶는 과정</text>
+<rect x="345" y="81" width="430" height="60" rx="14" fill="#e1f5eb" stroke="#88cbb0" stroke-width="1.6"/>
+<text x="560" y="119" font-size="22" font-weight="700" fill="#09664f" text-anchor="middle">저장된 참여자 채팅 · 규칙 검사</text>
+<path d="M560 141 L560 168 L192 168 L192 195" fill="none" stroke="#496960" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#tip)"/>
+<rect x="34" y="197" width="316" height="84" rx="14" fill="#faf0da" stroke="#dfc283" stroke-width="1.6"/>
+<text x="192" y="234" font-size="22" font-weight="700" fill="#805011" text-anchor="middle">반응·단순 응모</text>
+<text x="192" y="264" font-size="18" font-weight="500" fill="#425e61" text-anchor="middle">“응모합니다”</text>
+<path d="M560 141 L560 168 L560 168 L560 195" fill="none" stroke="#496960" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#tip)"/>
+<rect x="402" y="197" width="316" height="84" rx="14" fill="#e1f5eb" stroke="#88cbb0" stroke-width="1.6"/>
+<text x="560" y="234" font-size="22" font-weight="700" fill="#09664f" text-anchor="middle">명확한 질문</text>
+<text x="560" y="264" font-size="18" font-weight="500" fill="#425e61" text-anchor="middle">“2부는 몇 시에 시작해요?”</text>
+<path d="M560 141 L560 168 L928 168 L928 195" fill="none" stroke="#496960" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#tip)"/>
+<rect x="770" y="197" width="316" height="84" rx="14" fill="#f2edfb" stroke="#b9abdc" stroke-width="1.6"/>
+<text x="928" y="234" font-size="22" font-weight="700" fill="#5e4290" text-anchor="middle">의도가 모호한 문장</text>
+<text x="928" y="264" font-size="18" font-weight="500" fill="#425e61" text-anchor="middle">“자료 링크 부탁드려요”</text>
+<path d="M192 281 L192 333" fill="none" stroke="#496960" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#tip)"/>
+<rect x="34" y="335" width="316" height="60" rx="14" fill="#faf0da" stroke="#dfc283" stroke-width="1.6"/>
+<text x="192" y="373" font-size="22" font-weight="700" fill="#805011" text-anchor="middle">일반 채팅으로 유지</text>
+<path d="M928 281 L928 333" fill="none" stroke="#496960" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#tip)"/>
+<rect x="770" y="335" width="316" height="60" rx="14" fill="#f2edfb" stroke="#b9abdc" stroke-width="1.6"/>
+<text x="928" y="373" font-size="22" font-weight="700" fill="#5e4290" text-anchor="middle">AI로 질문 여부 판별</text>
+<path d="M560 281 L560 444" fill="none" stroke="#496960" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#tip)"/>
+<path d="M868 395 L868 476 L725 476" fill="none" stroke="#496960" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#tip)"/>
+<text x="799" y="463" font-size="19" font-weight="700" fill="#09664f" text-anchor="middle">질문</text>
+<path d="M1010 395 L1010 442" fill="none" stroke="#496960" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#tip)"/>
+<rect x="916" y="446" width="184" height="60" rx="14" fill="#faf0da" stroke="#dfc283" stroke-width="1.6"/>
+<text x="1008" y="484" font-size="22" font-weight="700" fill="#805011" text-anchor="middle">일반 채팅</text>
+<rect x="397" y="446" width="326" height="60" rx="14" fill="#e1f5eb" stroke="#88cbb0" stroke-width="1.6"/>
+<text x="560" y="484" font-size="22" font-weight="700" fill="#09664f" text-anchor="middle">질문 벡터 생성</text>
+<path d="M560 506 L560 543" fill="none" stroke="#496960" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#tip)"/>
+<rect x="250" y="545" width="620" height="60" rx="14" fill="#e7f0fe" stroke="#9ebee6" stroke-width="1.6"/>
+<text x="560" y="583" font-size="22" font-weight="700" fill="#2c5488" text-anchor="middle">대기·답변 중인 묶음 검색 · 조건 비교 · 필요시 의미 재판정</text>
+<path d="M560 605 L560 626 L315 626 L315 643" fill="none" stroke="#496960" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#tip)"/>
+<rect x="133" y="645" width="365" height="84" rx="14" fill="#e1f5eb" stroke="#88cbb0" stroke-width="1.6"/>
+<text x="315" y="682" font-size="22" font-weight="700" fill="#09664f" text-anchor="middle">같은 답으로 충분</text>
+<text x="315" y="712" font-size="18" font-weight="500" fill="#425e61" text-anchor="middle">기존 묶음에 편입</text>
+<path d="M560 605 L560 626 L805 626 L805 643" fill="none" stroke="#496960" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#tip)"/>
+<rect x="623" y="645" width="365" height="84" rx="14" fill="#f2edfb" stroke="#b9abdc" stroke-width="1.6"/>
+<text x="805" y="682" font-size="22" font-weight="700" fill="#5e4290" text-anchor="middle">적합한 묶음 없음</text>
+<text x="805" y="712" font-size="18" font-weight="500" fill="#425e61" text-anchor="middle">새 대기 묶음 생성</text>
+</svg>

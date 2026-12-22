@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="871" viewBox="0 0 1120 871" role="img" aria-labelledby="title desc" font-family="Pretendard, Noto Sans CJK KR, Malgun Gothic, sans-serif">
+<title id="title">비교 중 새 질문 묶음이 생긴 경우</title>
+<desc id="desc">모델 응답을 기다리는 동안 후보가 변하면 벡터를 재사용해 다시 비교한다.</desc>
+<defs><marker id="tip" refX="10" refY="6" markerWidth="12" markerHeight="12" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0 L11 6 L0 12 Z" fill="#496960"/></marker></defs>
+<rect x="1" y="1" width="1118" height="869" rx="22" fill="#f7faf9" stroke="#d4e4df" stroke-width="1.6"/>
+<rect x="30" y="24" width="58" height="36" rx="10" fill="#09664f" stroke="none" stroke-width="1.6"/>
+<text x="59" y="50" font-size="21" font-weight="700" fill="white" text-anchor="middle">07</text>
+<text x="105" y="51" font-size="26" font-weight="750" fill="#102f2c" text-anchor="start">비교 중 새 질문 묶음이 생긴 경우</text>
+<text x="1088" y="49" font-size="18" font-weight="600" fill="#425e61" text-anchor="end">시퀀스 다이어그램</text>
+<path d="M180 138 L180 839" fill="none" stroke="#b1c9c2" stroke-width="2.2" stroke-linejoin="round" stroke-dasharray="7 5"/>
+<rect x="59" y="77" width="242" height="60" rx="14" fill="#e1f5eb" stroke="#88cbb0" stroke-width="1.6"/>
+<text x="180" y="115" font-size="22" font-weight="700" fill="#09664f" text-anchor="middle">분류 워커</text>
+<path d="M560 138 L560 839" fill="none" stroke="#b1c9c2" stroke-width="2.2" stroke-linejoin="round" stroke-dasharray="7 5"/>
+<rect x="439" y="77" width="242" height="60" rx="14" fill="#e7f0fe" stroke="#9ebee6" stroke-width="1.6"/>
+<text x="560" y="115" font-size="22" font-weight="700" fill="#2c5488" text-anchor="middle">PostgreSQL</text>
+<path d="M940 138 L940 839" fill="none" stroke="#b1c9c2" stroke-width="2.2" stroke-linejoin="round" stroke-dasharray="7 5"/>
+<rect x="819" y="77" width="242" height="60" rx="14" fill="#f2edfb" stroke="#b9abdc" stroke-width="1.6"/>
+<text x="940" y="115" font-size="22" font-weight="700" fill="#5e4290" text-anchor="middle">모델 API</text>
+<path d="M180 192 L560 192" fill="none" stroke="#496960" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#tip)"/>
+<rect x="222" y="158" width="297" height="30" rx="3" fill="#f7faf9" stroke="none" stroke-width="1.6"/>
+<text x="370" y="181" font-size="20" font-weight="550" fill="#102f2c" text-anchor="middle">처리할 질문과 작업 기한 확보</text>
+<path d="M180 255 L940 255" fill="none" stroke="#496960" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#tip)"/>
+<rect x="463" y="221" width="195" height="30" rx="3" fill="#f7faf9" stroke="none" stroke-width="1.6"/>
+<text x="560" y="244" font-size="20" font-weight="550" fill="#102f2c" text-anchor="middle">질문을 벡터로 변환</text>
+<path d="M940 318 L180 318" fill="none" stroke="#496960" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#tip)" stroke-dasharray="7 5"/>
+<rect x="473" y="284" width="175" height="30" rx="3" fill="#f7faf9" stroke="none" stroke-width="1.6"/>
+<text x="560" y="307" font-size="20" font-weight="550" fill="#102f2c" text-anchor="middle">질문별 벡터 반환</text>
+<path d="M180 381 L560 381" fill="none" stroke="#496960" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#tip)"/>
+<rect x="231" y="347" width="279" height="30" rx="3" fill="#f7faf9" stroke="none" stroke-width="1.6"/>
+<text x="370" y="370" font-size="20" font-weight="550" fill="#102f2c" text-anchor="middle">벡터 저장 · 기존 후보 검색</text>
+<path d="M180 444 L940 444" fill="none" stroke="#496960" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#tip)"/>
+<rect x="412" y="410" width="297" height="30" rx="3" fill="#f7faf9" stroke="none" stroke-width="1.6"/>
+<text x="560" y="433" font-size="20" font-weight="550" fill="#102f2c" text-anchor="middle">모호한 후보만 의미 비교 요청</text>
+<rect x="51" y="468" width="1018" height="51" rx="8" fill="#e6f3ee" stroke="none" stroke-width="1.6"/>
+<text x="560" y="501" font-size="20" font-weight="600" fill="#09664f" text-anchor="middle">외부 응답을 기다리는 동안 다른 작업이 새 대표 질문을 저장할 수 있다.</text>
+<path d="M940 570 L180 570" fill="none" stroke="#496960" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#tip)" stroke-dasharray="7 5"/>
+<rect x="447" y="536" width="226" height="30" rx="3" fill="#f7faf9" stroke="none" stroke-width="1.6"/>
+<text x="560" y="559" font-size="20" font-weight="550" fill="#102f2c" text-anchor="middle">기존 후보에 대한 판정</text>
+<path d="M180 633 L560 633" fill="none" stroke="#496960" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#tip)"/>
+<rect x="216" y="599" width="308" height="30" rx="3" fill="#f7faf9" stroke="none" stroke-width="1.6"/>
+<text x="370" y="622" font-size="20" font-weight="550" fill="#102f2c" text-anchor="middle">행사 잠금 후 기한·후보 재확인</text>
+<path d="M560 696 L180 696" fill="none" stroke="#496960" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#tip)" stroke-dasharray="7 5"/>
+<rect x="232" y="662" width="277" height="30" rx="3" fill="#f7faf9" stroke="none" stroke-width="1.6"/>
+<text x="370" y="685" font-size="20" font-weight="550" fill="#102f2c" text-anchor="middle">새 후보가 판단에 영향을 줌</text>
+<path d="M180 759 L560 759" fill="none" stroke="#496960" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#tip)"/>
+<rect x="222" y="725" width="297" height="30" rx="3" fill="#f7faf9" stroke="none" stroke-width="1.6"/>
+<text x="370" y="748" font-size="20" font-weight="550" fill="#102f2c" text-anchor="middle">저장한 벡터로 후보 다시 검색</text>
+<rect x="51" y="783" width="1018" height="51" rx="8" fill="#e6f3ee" stroke="none" stroke-width="1.6"/>
+<text x="560" y="816" font-size="20" font-weight="600" fill="#09664f" text-anchor="middle">다시 비교한 뒤 판단이 유효한 질문부터 묶음과 고유 질문자 수를 반영한다.</text>
+</svg>

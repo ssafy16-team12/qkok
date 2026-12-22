@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="745" viewBox="0 0 1120 745" role="img" aria-labelledby="title desc" font-family="Pretendard, Noto Sans CJK KR, Malgun Gothic, sans-serif">
+<title id="title">행사 종료 요청과 마지막 접수 위치</title>
+<desc id="desc">Redis에서 새 채팅을 차단하고 DB에서 행사와 답변 상태 및 경품을 정리한다.</desc>
+<defs><marker id="tip" refX="10" refY="6" markerWidth="12" markerHeight="12" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0 L11 6 L0 12 Z" fill="#496960"/></marker></defs>
+<rect x="1" y="1" width="1118" height="743" rx="22" fill="#f7faf9" stroke="#d4e4df" stroke-width="1.6"/>
+<rect x="30" y="24" width="58" height="36" rx="10" fill="#09664f" stroke="none" stroke-width="1.6"/>
+<text x="59" y="50" font-size="21" font-weight="700" fill="white" text-anchor="middle">11</text>
+<text x="105" y="51" font-size="26" font-weight="750" fill="#102f2c" text-anchor="start">행사 종료 요청과 마지막 접수 위치</text>
+<text x="1088" y="49" font-size="18" font-weight="600" fill="#425e61" text-anchor="end">시퀀스 다이어그램</text>
+<path d="M154 138 L154 713" fill="none" stroke="#b1c9c2" stroke-width="2.2" stroke-linejoin="round" stroke-dasharray="7 5"/>
+<rect x="33" y="77" width="242" height="60" rx="14" fill="#e1f5eb" stroke="#88cbb0" stroke-width="1.6"/>
+<text x="154" y="115" font-size="22" font-weight="700" fill="#09664f" text-anchor="middle">호스트</text>
+<path d="M425 138 L425 713" fill="none" stroke="#b1c9c2" stroke-width="2.2" stroke-linejoin="round" stroke-dasharray="7 5"/>
+<rect x="304" y="77" width="242" height="60" rx="14" fill="#e7f0fe" stroke="#9ebee6" stroke-width="1.6"/>
+<text x="425" y="115" font-size="22" font-weight="700" fill="#2c5488" text-anchor="middle">API 서버</text>
+<path d="M695 138 L695 713" fill="none" stroke="#b1c9c2" stroke-width="2.2" stroke-linejoin="round" stroke-dasharray="7 5"/>
+<rect x="574" y="77" width="242" height="60" rx="14" fill="#f2edfb" stroke="#b9abdc" stroke-width="1.6"/>
+<text x="695" y="115" font-size="22" font-weight="700" fill="#5e4290" text-anchor="middle">PostgreSQL</text>
+<path d="M966 138 L966 713" fill="none" stroke="#b1c9c2" stroke-width="2.2" stroke-linejoin="round" stroke-dasharray="7 5"/>
+<rect x="845" y="77" width="242" height="60" rx="14" fill="#faf0da" stroke="#dfc283" stroke-width="1.6"/>
+<text x="966" y="115" font-size="22" font-weight="700" fill="#805011" text-anchor="middle">Redis</text>
+<path d="M154 192 L425 192" fill="none" stroke="#496960" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#tip)"/>
+<rect x="212" y="158" width="155" height="30" rx="3" fill="#f7faf9" stroke="none" stroke-width="1.6"/>
+<text x="289" y="181" font-size="20" font-weight="550" fill="#102f2c" text-anchor="middle">행사 종료 요청</text>
+<path d="M425 255 L695 255" fill="none" stroke="#496960" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#tip)"/>
+<rect x="411" y="221" width="299" height="30" rx="3" fill="#f7faf9" stroke="none" stroke-width="1.6"/>
+<text x="560" y="244" font-size="20" font-weight="550" fill="#102f2c" text-anchor="middle">행사 잠금 · 권한과 상태 확인</text>
+<path d="M425 318 L966 318" fill="none" stroke="#496960" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#tip)"/>
+<rect x="516" y="284" width="359" height="30" rx="3" fill="#f7faf9" stroke="none" stroke-width="1.6"/>
+<text x="695" y="307" font-size="20" font-weight="550" fill="#102f2c" text-anchor="middle">신규 채팅 차단 및 마지막 위치 확인</text>
+<path d="M966 381 L425 381" fill="none" stroke="#496960" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#tip)" stroke-dasharray="7 5"/>
+<rect x="607" y="347" width="177" height="30" rx="3" fill="#f7faf9" stroke="none" stroke-width="1.6"/>
+<text x="695" y="370" font-size="20" font-weight="550" fill="#102f2c" text-anchor="middle">마지막 스트림 ID</text>
+<path d="M425 444 L695 444" fill="none" stroke="#496960" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#tip)"/>
+<rect x="422" y="410" width="277" height="30" rx="3" fill="#f7faf9" stroke="none" stroke-width="1.6"/>
+<text x="560" y="433" font-size="20" font-weight="550" fill="#102f2c" text-anchor="middle">종료 시각·마지막 위치 기록</text>
+<rect x="51" y="468" width="1018" height="51" rx="8" fill="#e6f3ee" stroke="none" stroke-width="1.6"/>
+<text x="560" y="501" font-size="20" font-weight="600" fill="#09664f" text-anchor="middle">DB에서 진행 중인 답변을 완료하고, 준비 중이거나 열려 있는 경품을 취소한다.</text>
+<path d="M695 570 L425 570" fill="none" stroke="#496960" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#tip)" stroke-dasharray="7 5"/>
+<rect x="457" y="536" width="206" height="30" rx="3" fill="#f7faf9" stroke="none" stroke-width="1.6"/>
+<text x="560" y="559" font-size="20" font-weight="550" fill="#102f2c" text-anchor="middle">행사 상태 변경 확정</text>
+<path d="M425 633 L154 633" fill="none" stroke="#496960" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#tip)" stroke-dasharray="7 5"/>
+<rect x="186" y="599" width="206" height="30" rx="3" fill="#f7faf9" stroke="none" stroke-width="1.6"/>
+<text x="289" y="622" font-size="20" font-weight="550" fill="#102f2c" text-anchor="middle">최초 종료 시각 반환</text>
+<rect x="51" y="657" width="1018" height="51" rx="8" fill="#e6f3ee" stroke="none" stroke-width="1.6"/>
+<text x="560" y="690" font-size="20" font-weight="600" fill="#09664f" text-anchor="middle">이미 마감한 랜덤 경품은 이전 마감 위치를 유지한다. 그 위치까지 저장되면 추첨을 마친다.</text>
+</svg>

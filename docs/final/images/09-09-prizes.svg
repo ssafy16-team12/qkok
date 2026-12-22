@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="746" viewBox="0 0 1120 746" role="img" aria-labelledby="title desc" font-family="Pretendard, Noto Sans CJK KR, Malgun Gothic, sans-serif">
+<title id="title">선착순과 랜덤 추첨이 당첨자를 정하는 기준</title>
+<desc id="desc">선착순은 시작 후의 유효 순번을 따르고 랜덤은 마감까지의 고유 후보를 추첨한다. 두 방식 모두 당첨과 쿠폰을 함께 저장한다.</desc>
+<defs><marker id="tip" refX="10" refY="6" markerWidth="12" markerHeight="12" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0 L11 6 L0 12 Z" fill="#496960"/></marker></defs>
+<rect x="1" y="1" width="1118" height="744" rx="22" fill="#f7faf9" stroke="#d4e4df" stroke-width="1.6"/>
+<rect x="30" y="24" width="58" height="36" rx="10" fill="#09664f" stroke="none" stroke-width="1.6"/>
+<text x="59" y="50" font-size="21" font-weight="700" fill="white" text-anchor="middle">09</text>
+<text x="105" y="51" font-size="26" font-weight="750" fill="#102f2c" text-anchor="start">선착순과 랜덤 추첨이 당첨자를 정하는 기준</text>
+<text x="288" y="115" font-size="23" font-weight="700" fill="#09664f" text-anchor="middle">선착순  ·  시작 이후의 순서</text>
+<rect x="48" y="152" width="480" height="84" rx="14" fill="#e1f5eb" stroke="#88cbb0" stroke-width="1.6"/>
+<text x="288" y="189" font-size="22" font-weight="700" fill="#09664f" text-anchor="middle">시작 시 상한 확정</text>
+<text x="288" y="219" font-size="18" font-weight="500" fill="#425e61" text-anchor="middle">설정 정원과 가용 재고 중 작은 값</text>
+<path d="M288 236 L288 288" fill="none" stroke="#496960" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#tip)"/>
+<rect x="48" y="290" width="480" height="84" rx="14" fill="#e1f5eb" stroke="#88cbb0" stroke-width="1.6"/>
+<text x="288" y="327" font-size="22" font-weight="700" fill="#09664f" text-anchor="middle">시작 경계 이후 채팅을 순번대로 검사</text>
+<text x="288" y="357" font-size="18" font-weight="500" fill="#425e61" text-anchor="middle">호스트와 같은 경품의 기존 당첨자 제외</text>
+<path d="M288 374 L288 426" fill="none" stroke="#496960" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#tip)"/>
+<rect x="48" y="428" width="480" height="84" rx="14" fill="#e1f5eb" stroke="#88cbb0" stroke-width="1.6"/>
+<text x="288" y="465" font-size="22" font-weight="700" fill="#09664f" text-anchor="middle">유효한 순번에 한 자리씩 배정</text>
+<text x="288" y="495" font-size="18" font-weight="500" fill="#425e61" text-anchor="middle">상한 도달 또는 유효 재고 소진 시 마감</text>
+<path d="M288 512 L288 550 L560 550" fill="none" stroke="#496960" stroke-width="2.2" stroke-linejoin="round"/>
+<text x="832" y="115" font-size="23" font-weight="700" fill="#2c5488" text-anchor="middle">랜덤  ·  마감까지의 후보</text>
+<rect x="592" y="152" width="480" height="84" rx="14" fill="#e7f0fe" stroke="#9ebee6" stroke-width="1.6"/>
+<text x="832" y="189" font-size="22" font-weight="700" fill="#2c5488" text-anchor="middle">마감 시 마지막 접수 위치 고정</text>
+<text x="832" y="219" font-size="18" font-weight="500" fill="#425e61" text-anchor="middle">해당 위치까지 채팅 저장을 기다림</text>
+<path d="M832 236 L832 288" fill="none" stroke="#496960" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#tip)"/>
+<rect x="592" y="290" width="480" height="84" rx="14" fill="#e7f0fe" stroke="#9ebee6" stroke-width="1.6"/>
+<text x="832" y="327" font-size="22" font-weight="700" fill="#2c5488" text-anchor="middle">마감 범위의 후보 명단 확정</text>
+<text x="832" y="357" font-size="18" font-weight="500" fill="#425e61" text-anchor="middle">호스트 제외 · 같은 사용자 한 명으로 집계</text>
+<path d="M832 374 L832 426" fill="none" stroke="#496960" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#tip)"/>
+<rect x="592" y="428" width="480" height="84" rx="14" fill="#e7f0fe" stroke="#9ebee6" stroke-width="1.6"/>
+<text x="832" y="465" font-size="22" font-weight="700" fill="#2c5488" text-anchor="middle">중복 없이 무작위 선정</text>
+<text x="832" y="495" font-size="18" font-weight="500" fill="#425e61" text-anchor="middle">정원·후보 수·가용 재고 중 가장 작은 수</text>
+<path d="M832 512 L832 550 L560 550" fill="none" stroke="#496960" stroke-width="2.2" stroke-linejoin="round"/>
+<path d="M560 550 L560 590" fill="none" stroke="#496960" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#tip)"/>
+<rect x="171" y="592" width="778" height="84" rx="14" fill="#f2edfb" stroke="#b9abdc" stroke-width="1.6"/>
+<text x="560" y="629" font-size="22" font-weight="700" fill="#5e4290" text-anchor="middle">당첨자별로 쿠폰 한 장을 배정하고 알림 두 건을 기록</text>
+<text x="560" y="659" font-size="18" font-weight="500" fill="#425e61" text-anchor="middle">당첨 · 쿠폰 · 알림을 하나의 트랜잭션으로 확정</text>
+<text x="560" y="719" font-size="19" font-weight="500" fill="#425e61" text-anchor="middle">당첨자가 없으면 배정할 쿠폰과 개인 알림도 없다.</text>
+</svg>

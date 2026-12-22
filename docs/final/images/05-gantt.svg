@@ -1,0 +1,180 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1260 1000" width="1260" height="1000" font-family="Noto Sans CJK KR, Malgun Gothic, sans-serif" role="img">
+<title>기획 일정과 개발 결과 확인일</title>
+<rect x="0" y="0" width="1260" height="1000" rx="0" fill="#fff"/>
+<text x="28" y="46" font-size="27" fill="#132f31" font-weight="700" text-anchor="start">QKok    /    개발 일정</text>
+<text x="1224" y="44" font-size="18" fill="#132f31" font-weight="500" text-anchor="end">2026. 11. 23    —    12. 24</text>
+<rect x="24" y="72" width="1212" height="47" rx="8" fill="#103930"/>
+<text x="44" y="101" font-size="16" fill="#fff" font-weight="500" text-anchor="start">작업</text>
+<text x="1020" y="101" font-size="16" fill="#fff" font-weight="500" text-anchor="start">관측일 · 상태</text>
+<text x="289" y="100" font-size="13" fill="#ffffff" font-weight="500" text-anchor="middle">23</text>
+<text x="311" y="100" font-size="13" fill="#ffffff" font-weight="500" text-anchor="middle">24</text>
+<text x="333" y="100" font-size="13" fill="#ffffff" font-weight="500" text-anchor="middle">25</text>
+<text x="355" y="100" font-size="13" fill="#ffffff" font-weight="500" text-anchor="middle">26</text>
+<text x="377" y="100" font-size="13" fill="#ffffff" font-weight="500" text-anchor="middle">27</text>
+<rect x="388" y="119" width="22" height="832" rx="0" fill="#f1f5f7"/>
+<text x="399" y="100" font-size="13" fill="#aff1cc" font-weight="500" text-anchor="middle">28</text>
+<rect x="410" y="119" width="22" height="832" rx="0" fill="#f1f5f7"/>
+<text x="421" y="100" font-size="13" fill="#aff1cc" font-weight="500" text-anchor="middle">29</text>
+<text x="443" y="100" font-size="13" fill="#ffffff" font-weight="500" text-anchor="middle">30</text>
+<text x="465" y="100" font-size="13" fill="#ffffff" font-weight="500" text-anchor="middle">1</text>
+<text x="487" y="100" font-size="13" fill="#ffffff" font-weight="500" text-anchor="middle">2</text>
+<text x="509" y="100" font-size="13" fill="#ffffff" font-weight="500" text-anchor="middle">3</text>
+<text x="531" y="100" font-size="13" fill="#ffffff" font-weight="500" text-anchor="middle">4</text>
+<rect x="542" y="119" width="22" height="832" rx="0" fill="#f1f5f7"/>
+<text x="553" y="100" font-size="13" fill="#aff1cc" font-weight="500" text-anchor="middle">5</text>
+<rect x="564" y="119" width="22" height="832" rx="0" fill="#f1f5f7"/>
+<text x="575" y="100" font-size="13" fill="#aff1cc" font-weight="500" text-anchor="middle">6</text>
+<text x="597" y="100" font-size="13" fill="#ffffff" font-weight="500" text-anchor="middle">7</text>
+<text x="619" y="100" font-size="13" fill="#ffffff" font-weight="500" text-anchor="middle">8</text>
+<text x="641" y="100" font-size="13" fill="#ffffff" font-weight="500" text-anchor="middle">9</text>
+<text x="663" y="100" font-size="13" fill="#ffffff" font-weight="500" text-anchor="middle">10</text>
+<text x="685" y="100" font-size="13" fill="#ffffff" font-weight="500" text-anchor="middle">11</text>
+<rect x="696" y="119" width="22" height="832" rx="0" fill="#f1f5f7"/>
+<text x="707" y="100" font-size="13" fill="#aff1cc" font-weight="500" text-anchor="middle">12</text>
+<rect x="718" y="119" width="22" height="832" rx="0" fill="#f1f5f7"/>
+<text x="729" y="100" font-size="13" fill="#aff1cc" font-weight="500" text-anchor="middle">13</text>
+<text x="751" y="100" font-size="13" fill="#ffffff" font-weight="500" text-anchor="middle">14</text>
+<text x="773" y="100" font-size="13" fill="#ffffff" font-weight="500" text-anchor="middle">15</text>
+<text x="795" y="100" font-size="13" fill="#ffffff" font-weight="500" text-anchor="middle">16</text>
+<text x="817" y="100" font-size="13" fill="#ffffff" font-weight="500" text-anchor="middle">17</text>
+<text x="839" y="100" font-size="13" fill="#ffffff" font-weight="500" text-anchor="middle">18</text>
+<rect x="850" y="119" width="22" height="832" rx="0" fill="#f1f5f7"/>
+<text x="861" y="100" font-size="13" fill="#aff1cc" font-weight="500" text-anchor="middle">19</text>
+<rect x="872" y="119" width="22" height="832" rx="0" fill="#f1f5f7"/>
+<text x="883" y="100" font-size="13" fill="#aff1cc" font-weight="500" text-anchor="middle">20</text>
+<text x="905" y="100" font-size="13" fill="#ffffff" font-weight="500" text-anchor="middle">21</text>
+<text x="927" y="100" font-size="13" fill="#ffffff" font-weight="500" text-anchor="middle">22</text>
+<text x="949" y="100" font-size="13" fill="#ffffff" font-weight="500" text-anchor="middle">23</text>
+<text x="971" y="100" font-size="13" fill="#ffffff" font-weight="500" text-anchor="middle">24</text>
+<rect x="24" y="120" width="1212" height="1" rx="0" fill="#e4eeeb"/>
+<text x="40" y="141" font-size="14" fill="#367062" font-weight="700" text-anchor="start">1.1</text>
+<text x="96" y="141" font-size="15" fill="#132f31" font-weight="500" text-anchor="start">서비스 기획</text>
+<rect x="279" y="128" width="174" height="16" rx="5" fill="#128369"/>
+<text x="1020" y="141" font-size="14" fill="#132f31" font-weight="500" text-anchor="start">서비스 정의</text>
+<rect x="24" y="152" width="1212" height="1" rx="0" fill="#e4eeeb"/>
+<text x="40" y="173" font-size="14" fill="#367062" font-weight="700" text-anchor="start">1.2</text>
+<text x="96" y="173" font-size="15" fill="#132f31" font-weight="500" text-anchor="start">요구사항 정의</text>
+<rect x="433" y="160" width="196" height="16" rx="5" fill="#128369"/>
+<text x="1020" y="173" font-size="14" fill="#132f31" font-weight="500" text-anchor="start">12/08 · 12/21</text>
+<rect x="24" y="184" width="1212" height="1" rx="0" fill="#e4eeeb"/>
+<text x="40" y="205" font-size="14" fill="#367062" font-weight="700" text-anchor="start">2.1</text>
+<text x="96" y="205" font-size="15" fill="#132f31" font-weight="500" text-anchor="start">아키텍처</text>
+<rect x="455" y="192" width="152" height="16" rx="5" fill="#128369"/>
+<text x="1020" y="205" font-size="14" fill="#132f31" font-weight="500" text-anchor="start">12/08</text>
+<rect x="24" y="216" width="1212" height="1" rx="0" fill="#e4eeeb"/>
+<text x="40" y="237" font-size="14" fill="#367062" font-weight="700" text-anchor="start">2.2</text>
+<text x="96" y="237" font-size="15" fill="#132f31" font-weight="500" text-anchor="start">데이터 모델</text>
+<rect x="477" y="224" width="42" height="16" rx="5" fill="#128369"/>
+<text x="1020" y="237" font-size="14" fill="#132f31" font-weight="500" text-anchor="start">12/10</text>
+<rect x="24" y="248" width="1212" height="1" rx="0" fill="#e4eeeb"/>
+<text x="40" y="269" font-size="14" fill="#367062" font-weight="700" text-anchor="start">2.3</text>
+<text x="96" y="269" font-size="15" fill="#132f31" font-weight="500" text-anchor="start">화면 설계</text>
+<rect x="433" y="256" width="240" height="16" rx="5" fill="#128369"/>
+<text x="1020" y="269" font-size="14" fill="#132f31" font-weight="500" text-anchor="start">12/21~22</text>
+<rect x="24" y="280" width="1212" height="1" rx="0" fill="#e4eeeb"/>
+<text x="40" y="301" font-size="14" fill="#367062" font-weight="700" text-anchor="start">2.4</text>
+<text x="96" y="301" font-size="15" fill="#132f31" font-weight="500" text-anchor="start">연동 규약</text>
+<rect x="521" y="288" width="152" height="16" rx="5" fill="#128369"/>
+<text x="1020" y="301" font-size="14" fill="#132f31" font-weight="500" text-anchor="start">12/08~21</text>
+<rect x="24" y="312" width="1212" height="1" rx="0" fill="#e4eeeb"/>
+<text x="40" y="333" font-size="14" fill="#367062" font-weight="700" text-anchor="start">2.5</text>
+<text x="96" y="333" font-size="15" fill="#132f31" font-weight="500" text-anchor="start">중간 점검</text>
+<rect x="609" y="320" width="64" height="16" rx="5" fill="#128369"/>
+<text x="1020" y="333" font-size="14" fill="#132f31" font-weight="500" text-anchor="start">12/10</text>
+<rect x="24" y="344" width="1212" height="1" rx="0" fill="#e4eeeb"/>
+<text x="40" y="365" font-size="14" fill="#367062" font-weight="700" text-anchor="start">3.1</text>
+<text x="96" y="365" font-size="15" fill="#132f31" font-weight="500" text-anchor="start">개발 환경과 CI</text>
+<rect x="521" y="352" width="108" height="16" rx="5" fill="#128369"/>
+<text x="1020" y="365" font-size="14" fill="#132f31" font-weight="500" text-anchor="start">12/08</text>
+<rect x="24" y="376" width="1212" height="1" rx="0" fill="#e4eeeb"/>
+<text x="40" y="397" font-size="14" fill="#367062" font-weight="700" text-anchor="start">3.2</text>
+<text x="96" y="397" font-size="15" fill="#132f31" font-weight="500" text-anchor="start">인증과 오류</text>
+<rect x="587" y="384" width="108" height="16" rx="5" fill="#128369"/>
+<text x="1020" y="397" font-size="14" fill="#132f31" font-weight="500" text-anchor="start">12/10</text>
+<rect x="24" y="408" width="1212" height="1" rx="0" fill="#e4eeeb"/>
+<text x="40" y="429" font-size="14" fill="#367062" font-weight="700" text-anchor="start">3.3</text>
+<text x="96" y="429" font-size="15" fill="#132f31" font-weight="500" text-anchor="start">행사 생성</text>
+<rect x="587" y="416" width="108" height="16" rx="5" fill="#128369"/>
+<text x="1020" y="429" font-size="14" fill="#132f31" font-weight="500" text-anchor="start">12/11</text>
+<rect x="24" y="440" width="1212" height="1" rx="0" fill="#e4eeeb"/>
+<text x="40" y="461" font-size="14" fill="#367062" font-weight="700" text-anchor="start">3.4</text>
+<text x="96" y="461" font-size="15" fill="#132f31" font-weight="500" text-anchor="start">로그인과 행사 운영</text>
+<rect x="587" y="448" width="108" height="16" rx="5" fill="#128369"/>
+<text x="1020" y="461" font-size="14" fill="#132f31" font-weight="500" text-anchor="start">12/18~22</text>
+<rect x="24" y="472" width="1212" height="1" rx="0" fill="#e4eeeb"/>
+<text x="40" y="493" font-size="14" fill="#367062" font-weight="700" text-anchor="start">3.5</text>
+<text x="96" y="493" font-size="15" fill="#132f31" font-weight="500" text-anchor="start">AI 질문과 답변</text>
+<rect x="587" y="480" width="108" height="16" rx="5" fill="#128369"/>
+<text x="1020" y="493" font-size="14" fill="#132f31" font-weight="500" text-anchor="start">12/18~22</text>
+<rect x="24" y="504" width="1212" height="1" rx="0" fill="#e4eeeb"/>
+<text x="40" y="525" font-size="14" fill="#367062" font-weight="700" text-anchor="start">3.6</text>
+<text x="96" y="525" font-size="15" fill="#132f31" font-weight="500" text-anchor="start">채팅 접수와 전파</text>
+<rect x="587" y="512" width="108" height="16" rx="5" fill="#128369"/>
+<text x="1020" y="525" font-size="14" fill="#132f31" font-weight="500" text-anchor="start">12/18~21</text>
+<rect x="24" y="536" width="1212" height="1" rx="0" fill="#e4eeeb"/>
+<text x="40" y="557" font-size="14" fill="#367062" font-weight="700" text-anchor="start">3.7</text>
+<text x="96" y="557" font-size="15" fill="#132f31" font-weight="500" text-anchor="start">푸시와 내 알림</text>
+<rect x="587" y="544" width="108" height="16" rx="5" fill="#128369"/>
+<text x="1020" y="557" font-size="14" fill="#132f31" font-weight="500" text-anchor="start">12/20~21</text>
+<rect x="24" y="568" width="1212" height="1" rx="0" fill="#e4eeeb"/>
+<text x="40" y="589" font-size="14" fill="#367062" font-weight="700" text-anchor="start">3.8</text>
+<text x="96" y="589" font-size="15" fill="#132f31" font-weight="500" text-anchor="start">DB 마이그레이션</text>
+<rect x="587" y="576" width="108" height="16" rx="5" fill="#128369"/>
+<text x="1020" y="589" font-size="14" fill="#132f31" font-weight="500" text-anchor="start">12/10~22</text>
+<rect x="24" y="600" width="1212" height="1" rx="0" fill="#e4eeeb"/>
+<text x="40" y="621" font-size="14" fill="#367062" font-weight="700" text-anchor="start">3.9</text>
+<text x="96" y="621" font-size="15" fill="#132f31" font-weight="500" text-anchor="start">채팅 저장과 복구</text>
+<rect x="587" y="608" width="108" height="16" rx="5" fill="#128369"/>
+<text x="1020" y="621" font-size="14" fill="#132f31" font-weight="500" text-anchor="start">12/19~21</text>
+<rect x="24" y="632" width="1212" height="1" rx="0" fill="#e4eeeb"/>
+<text x="40" y="653" font-size="14" fill="#367062" font-weight="700" text-anchor="start">3.10</text>
+<text x="96" y="653" font-size="15" fill="#132f31" font-weight="500" text-anchor="start">경품과 쿠폰</text>
+<rect x="587" y="640" width="108" height="16" rx="5" fill="#128369"/>
+<text x="1020" y="653" font-size="14" fill="#132f31" font-weight="500" text-anchor="start">12/19~21</text>
+<rect x="24" y="664" width="1212" height="1" rx="0" fill="#e4eeeb"/>
+<text x="40" y="685" font-size="14" fill="#367062" font-weight="700" text-anchor="start">3.11</text>
+<text x="96" y="685" font-size="15" fill="#132f31" font-weight="500" text-anchor="start">프런트엔드</text>
+<rect x="587" y="672" width="108" height="16" rx="5" fill="#128369"/>
+<text x="1020" y="685" font-size="14" fill="#132f31" font-weight="500" text-anchor="start">12/21~22</text>
+<rect x="24" y="696" width="1212" height="1" rx="0" fill="#e4eeeb"/>
+<text x="40" y="717" font-size="14" fill="#367062" font-weight="700" text-anchor="start">4.1</text>
+<text x="96" y="717" font-size="15" fill="#132f31" font-weight="500" text-anchor="start">기능 연동</text>
+<rect x="653" y="704" width="42" height="16" rx="5" fill="#128369"/>
+<text x="1020" y="717" font-size="14" fill="#132f31" font-weight="500" text-anchor="start">12/19~21</text>
+<rect x="24" y="728" width="1212" height="1" rx="0" fill="#e4eeeb"/>
+<text x="40" y="749" font-size="14" fill="#367062" font-weight="700" text-anchor="start">4.2</text>
+<text x="96" y="749" font-size="15" fill="#132f31" font-weight="500" text-anchor="start">검증 환경</text>
+<rect x="653" y="736" width="130" height="16" rx="5" fill="#128369"/>
+<text x="1020" y="749" font-size="14" fill="#132f31" font-weight="500" text-anchor="start">12/21~22</text>
+<rect x="24" y="760" width="1212" height="1" rx="0" fill="#e4eeeb"/>
+<text x="40" y="781" font-size="14" fill="#367062" font-weight="700" text-anchor="start">4.3</text>
+<text x="96" y="781" font-size="15" fill="#132f31" font-weight="500" text-anchor="start">시나리오 회귀</text>
+<rect x="741" y="768" width="42" height="16" rx="5" fill="#128369"/>
+<text x="1020" y="781" font-size="14" fill="#132f31" font-weight="500" text-anchor="start">12/21~22</text>
+<rect x="24" y="792" width="1212" height="1" rx="0" fill="#e4eeeb"/>
+<text x="40" y="813" font-size="14" fill="#367062" font-weight="700" text-anchor="start">5.1</text>
+<text x="96" y="813" font-size="15" fill="#132f31" font-weight="500" text-anchor="start">AI 평가</text>
+<rect x="785" y="800" width="64" height="16" rx="5" fill="#128369"/>
+<text x="1020" y="813" font-size="14" fill="#132f31" font-weight="500" text-anchor="start">12/20~22</text>
+<rect x="24" y="824" width="1212" height="1" rx="0" fill="#e4eeeb"/>
+<text x="40" y="845" font-size="14" fill="#367062" font-weight="700" text-anchor="start">5.2</text>
+<text x="96" y="845" font-size="15" fill="#132f31" font-weight="500" text-anchor="start">부하와 정합성</text>
+<rect x="785" y="832" width="64" height="16" rx="5" fill="#128369"/>
+<text x="1020" y="845" font-size="14" fill="#132f31" font-weight="500" text-anchor="start">12/21~22</text>
+<rect x="24" y="856" width="1212" height="1" rx="0" fill="#e4eeeb"/>
+<text x="40" y="877" font-size="14" fill="#367062" font-weight="700" text-anchor="start">5.3</text>
+<text x="96" y="877" font-size="15" fill="#132f31" font-weight="500" text-anchor="start">회원 관리 보완</text>
+<rect x="917" y="864" width="20" height="16" rx="5" fill="#bb742b"/>
+<text x="1020" y="877" font-size="14" fill="#132f31" font-weight="500" text-anchor="start">12/22</text>
+<rect x="24" y="888" width="1212" height="1" rx="0" fill="#e4eeeb"/>
+<text x="40" y="909" font-size="14" fill="#367062" font-weight="700" text-anchor="start">6.1</text>
+<text x="96" y="909" font-size="15" fill="#132f31" font-weight="500" text-anchor="start">발표 리허설</text>
+<rect x="895" y="896" width="64" height="16" rx="5" fill="#5767ae"/>
+<text x="1020" y="909" font-size="14" fill="#132f31" font-weight="500" text-anchor="start">진행 중</text>
+<rect x="24" y="920" width="1212" height="1" rx="0" fill="#e4eeeb"/>
+<text x="40" y="941" font-size="14" fill="#367062" font-weight="700" text-anchor="start">6.2</text>
+<text x="96" y="941" font-size="15" fill="#132f31" font-weight="500" text-anchor="start">최종 발표</text>
+<rect x="961" y="928" width="20" height="16" rx="5" fill="#5767ae"/>
+<text x="1020" y="941" font-size="14" fill="#132f31" font-weight="500" text-anchor="start">예정</text>
+<text x="38" y="983" font-size="15" fill="#132f31" font-weight="500" text-anchor="start">초록  기획 당시 일정       주황  추가 작업일       보라  리허설과 발표 계획        /        오른쪽 열은 확인 시점</text>
+</svg>

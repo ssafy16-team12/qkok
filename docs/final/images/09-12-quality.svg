@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="521" viewBox="0 0 1120 521" role="img" aria-labelledby="title desc" font-family="Pretendard, Noto Sans CJK KR, Malgun Gothic, sans-serif">
+<title id="title">질문 판별과 묶기 정확도 비교</title>
+<desc id="desc">판별 정밀도 81.6에서 94.1, 재현율 96.9에서 100. 묶기 쌍 정밀도 88.8에서 100, 쌍 재현율 35.1에서 93.8로 향상됐다.</desc>
+<defs><marker id="tip" refX="10" refY="6" markerWidth="12" markerHeight="12" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0 L11 6 L0 12 Z" fill="#496960"/></marker></defs>
+<rect x="1" y="1" width="1118" height="519" rx="22" fill="#f7faf9" stroke="#d4e4df" stroke-width="1.6"/>
+<rect x="30" y="24" width="58" height="36" rx="10" fill="#09664f" stroke="none" stroke-width="1.6"/>
+<text x="59" y="50" font-size="21" font-weight="700" fill="white" text-anchor="middle">12</text>
+<text x="105" y="51" font-size="26" font-weight="750" fill="#102f2c" text-anchor="start">질문 판별과 묶기 정확도 비교</text>
+<rect x="786" y="32" width="19" height="19" rx="4" fill="#94aab9" stroke="none" stroke-width="1.6"/>
+<text x="816" y="49" font-size="18" font-weight="600" fill="#425e61" text-anchor="start">개선 전</text>
+<rect x="930" y="32" width="19" height="19" rx="4" fill="#09664f" stroke="none" stroke-width="1.6"/>
+<text x="960" y="49" font-size="18" font-weight="600" fill="#425e61" text-anchor="start">개선 후</text>
+<path d="M286 112 L286 463" fill="none" stroke="#ccdcd7" stroke-width="2.2" stroke-linejoin="round" stroke-dasharray="7 5"/>
+<text x="286" y="100" font-size="17" font-weight="500" fill="#425e61" text-anchor="middle">0%</text>
+<path d="M460 112 L460 463" fill="none" stroke="#ccdcd7" stroke-width="2.2" stroke-linejoin="round" stroke-dasharray="7 5"/>
+<text x="460" y="100" font-size="17" font-weight="500" fill="#425e61" text-anchor="middle">25%</text>
+<path d="M634 112 L634 463" fill="none" stroke="#ccdcd7" stroke-width="2.2" stroke-linejoin="round" stroke-dasharray="7 5"/>
+<text x="634" y="100" font-size="17" font-weight="500" fill="#425e61" text-anchor="middle">50%</text>
+<path d="M808 112 L808 463" fill="none" stroke="#ccdcd7" stroke-width="2.2" stroke-linejoin="round" stroke-dasharray="7 5"/>
+<text x="808" y="100" font-size="17" font-weight="500" fill="#425e61" text-anchor="middle">75%</text>
+<path d="M982 112 L982 463" fill="none" stroke="#ccdcd7" stroke-width="2.2" stroke-linejoin="round" stroke-dasharray="7 5"/>
+<text x="982" y="100" font-size="17" font-weight="500" fill="#425e61" text-anchor="middle">100%</text>
+<text x="42" y="167" font-size="21" font-weight="650" fill="#102f2c" text-anchor="start">판별  ·  정밀도</text>
+<rect x="286" y="135" width="567.9" height="21" rx="4" fill="#94aab9" stroke="none" stroke-width="1.6"/>
+<text x="867.9" y="153" font-size="19" font-weight="650" fill="#425e61" text-anchor="start">81.6%</text>
+<rect x="286" y="165" width="654.9" height="21" rx="4" fill="#09664f" stroke="none" stroke-width="1.6"/>
+<text x="954.9" y="183" font-size="19" font-weight="650" fill="#09664f" text-anchor="start">94.1%</text>
+<text x="42" y="259" font-size="21" font-weight="650" fill="#102f2c" text-anchor="start">판별  ·  재현율</text>
+<rect x="286" y="227" width="674.4" height="21" rx="4" fill="#94aab9" stroke="none" stroke-width="1.6"/>
+<text x="974.4" y="245" font-size="19" font-weight="650" fill="#425e61" text-anchor="start">96.9%</text>
+<rect x="286" y="257" width="696.0" height="21" rx="4" fill="#09664f" stroke="none" stroke-width="1.6"/>
+<text x="996.0" y="275" font-size="19" font-weight="650" fill="#09664f" text-anchor="start">100.0%</text>
+<text x="42" y="351" font-size="21" font-weight="650" fill="#102f2c" text-anchor="start">묶기  ·  쌍 정밀도</text>
+<rect x="286" y="319" width="618.0" height="21" rx="4" fill="#94aab9" stroke="none" stroke-width="1.6"/>
+<text x="918.0" y="337" font-size="19" font-weight="650" fill="#425e61" text-anchor="start">88.8%</text>
+<rect x="286" y="349" width="696.0" height="21" rx="4" fill="#09664f" stroke="none" stroke-width="1.6"/>
+<text x="996.0" y="367" font-size="19" font-weight="650" fill="#09664f" text-anchor="start">100.0%</text>
+<text x="42" y="443" font-size="21" font-weight="650" fill="#102f2c" text-anchor="start">묶기  ·  쌍 재현율</text>
+<rect x="286" y="411" width="244.3" height="21" rx="4" fill="#94aab9" stroke="none" stroke-width="1.6"/>
+<text x="544.3" y="429" font-size="19" font-weight="650" fill="#425e61" text-anchor="start">35.1%</text>
+<rect x="286" y="441" width="652.8" height="21" rx="4" fill="#09664f" stroke="none" stroke-width="1.6"/>
+<text x="952.8" y="459" font-size="19" font-weight="650" fill="#09664f" text-anchor="start">93.8%</text>
+<text x="560" y="498" font-size="18" font-weight="500" fill="#425e61" text-anchor="middle">판별은 80문장, 묶기는 같은 행사 안에서 구성한 756쌍을 기준으로 비교했다.</text>
+</svg>
