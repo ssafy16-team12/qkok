@@ -34,12 +34,16 @@ record SemanticReview(Question question, List<Question> candidates) {
 			}
 		}
 
-		/** 반영 직전에 다시 읽은 후보가 바뀌었으면 이전 선택을 사용하지 않는다. */
+		boolean covers(SemanticReview current) {
+			return request.question.equals(current.question) && request.candidates.containsAll(current.candidates)
+				&& selected.map(current.candidates::contains).orElse(true);
+		}
+
 		Optional<Question> selectedFor(SemanticReview current) {
-			if (!request.question.equals(current.question) || !request.candidates.containsAll(current.candidates)) {
+			if (!covers(current)) {
 				return Optional.empty();
 			}
-			return selected.filter(current.candidates::contains);
+			return selected;
 		}
 	}
 }

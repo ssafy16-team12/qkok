@@ -24,5 +24,5 @@
 ## 자동으로 확정되지 않을 때
 
 - 기존 small 행사에서는 규칙으로 결정하지 못하면 새 묶음을 만든다.
-- large 행사에서는 [SemanticCandidates](../../backend/src/main/java/com/team12/platform/question/classifier/SemanticCandidates.java)가 유효한 구성원 전체를 검사한다. 하나라도 명백히 충돌하면 규칙과 재판정에서 모두 제외한다. 상대 날짜만 한쪽에서 생략된 경우에는 자동 편입을 허용하지 않는다.
+- large 행사에서는 [SemanticCandidates](../../backend/src/main/java/com/team12/platform/question/classifier/SemanticCandidates.java)가 유효한 구성원 전체를 검사한다. 하나라도 명백히 충돌하면 규칙과 재판정에서 모두 제외한다. 상대 날짜만 한쪽에서 생략됐거나 발표 자료의 수령 경로를 장소·방법·링크로 다르게 물은 경우에는 자동 편입을 허용하지 않고 [의미 재판정 후보](qa-127-semantic-review.md#후보가-달라지는-경우와-추적-qa-184)로만 허용한다.
 - 규칙으로 정해진 묶음이 없고 유효한 대표가 있는 상위 세 후보 중 최고 구성원 점수가 0.35 이상인 적격 묶음이 있으면 [선택적 의미 재판정](qa-127-semantic-review.md#한쪽에서만-날짜를-생략한-질문-qa-153)을 거친다. 0.35는 검색 하한이다.
