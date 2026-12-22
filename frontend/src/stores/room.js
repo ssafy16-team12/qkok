@@ -11,6 +11,13 @@ export const useRoomStore = defineStore('room', () => {
   const rooms = ref({})
   // 행사 ID → 다시 읽는 동안 도착한 방 이벤트 목록들. 응답에 덧씌운다.
   const loading = new Map()
+  // 행사 ID → 방문 세대. 다시 들어오거나 계정이 바뀌면 올려 이전 방문의 늦은 응답을 버린다.
+  const generations = new Map()
+  let epoch = 0
+
+  function generation(id) {
+    return `${epoch}:${generations.get(id) ?? 0}`
+  }
 
   function room(id) {
     return rooms.value[id] ?? null
@@ -18,17 +25,26 @@ export const useRoomStore = defineStore('room', () => {
 
   /** 행사방에 들어올 때 이전에 본 상태를 버리고 서버 상태부터 다시 읽는다. */
   function reset(id) {
+    generations.set(id, (generations.get(id) ?? 0) + 1)
+    loading.delete(id)
     delete rooms.value[id]
   }
 
-  /** 행사와 활성 경품을 읽는다. 읽는 동안 받은 종료·경품 이벤트가 응답보다 최신이므로 덧씌운다. */
+  /**
+   * 행사와 활성 경품을 읽는다. 읽는 동안 받은 종료·경품 이벤트가 응답보다 최신이므로 덧씌운다.
+   * 그사이 방을 다시 열었으면(reset) 이 응답은 이전 방문의 것이라 반영하지 않는다.
+   */
   async function load(id) {
+    const started = generation(id)
     const during = []
     const pending = loading.get(id) ?? new Set()
     loading.set(id, pending)
     pending.add(during)
     try {
       const loaded = await api.get(`/api/events/${id}`)
+      if (generation(id) !== started) {
+        return room(id)
+      }
       const ended = during.some((message) => message.type === 'EVENT_ENDED')
       rooms.value[id] = {
         event: ended ? { ...loaded, status: 'ENDED' } : loaded,
@@ -61,6 +77,8 @@ export const useRoomStore = defineStore('room', () => {
 
   /** 계정이 바뀌면 다 버린다. */
   function $reset() {
+    epoch += 1
+    loading.clear()
     rooms.value = {}
   }
 

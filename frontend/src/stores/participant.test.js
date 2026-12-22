@@ -153,3 +153,33 @@ test('현황판과 내 질문은 행사별로 따로 보관한다', async () => 
   expect(questions.byEvent[7]).toEqual([{ questionId: 1 }])
   expect(fetch.mock.calls[2][0]).toBe('/api/me/questions?eventId=7')
 })
+
+test('방을 나갔다 다시 열면 이전 방문의 늦은 응답이 새 상태를 덮어쓰지 않는다', async () => {
+  const rooms = useRoomStore()
+  let resolveOld
+  fetch
+    .mockReturnValueOnce(new Promise((done) => (resolveOld = done)))
+    .mockReturnValueOnce(reply(200, roomResponse('ENDED')))
+
+  rooms.reset(7)
+  const oldVisit = rooms.load(7)
+  rooms.reset(7)
+  await rooms.load(7)
+  resolveOld(new Response(JSON.stringify(roomResponse('LIVE'))))
+  await oldVisit
+
+  expect(rooms.room(7).event.status).toBe('ENDED')
+})
+
+test('계정 데이터를 비운 뒤 도착한 행사방 응답은 반영하지 않는다', async () => {
+  const rooms = useRoomStore()
+  let resolve
+  fetch.mockReturnValueOnce(new Promise((done) => (resolve = done)))
+
+  const loading = rooms.load(7)
+  rooms.$reset()
+  resolve(new Response(JSON.stringify(roomResponse())))
+  await loading
+
+  expect(rooms.room(7)).toBeNull()
+})
