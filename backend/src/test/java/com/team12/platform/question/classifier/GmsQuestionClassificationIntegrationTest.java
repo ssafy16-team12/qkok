@@ -111,11 +111,12 @@ class GmsQuestionClassificationIntegrationTest {
 		assertThat(storedChat.register(room, 1)).isFalse();
 		long first = saveAndRegister(1, participant, "문의 sample@example.com 행사 일정 확인해 주세요");
 		long second = saveAndRegister(2, otherParticipant, "행사 일정은 언제인가요?");
-		long rejected = saveAndRegister(3, participant, "응원합니다 오늘도 최고");
+		long rejected = saveAndRegister(3, participant, "다들 응원해 주세요!");
 		long repeatedAsker = saveAndRegister(4, participant, "행사 일정을 알려주세요");
 		long unrelated = saveAndRegister(5, participant, "주차는 가능한가요?");
 		long hostChat = saveAndRegister(6, host, "호스트 채팅인가요?");
 		long ignored = saveAndRegister(7, participant, "ㅋㅋㅋ");
+		long statement = saveAndRegister(8, participant, "응원합니다 오늘도 최고");
 
 		classifier.processRoom(room);
 
@@ -129,6 +130,7 @@ class GmsQuestionClassificationIntegrationTest {
 		assertThat(source(second)).isEqualTo("RULE");
 		assertThat(stage(hostChat)).isNull();
 		assertThat(stage(ignored)).isNull();
+		assertThat(stage(statement)).isNull();
 		assertThat(jdbc.queryForMap("""
 			SELECT asker_count, representative_text FROM question_groups WHERE id = ?
 			""", group)).containsEntry("asker_count", 2)

@@ -203,7 +203,7 @@ class QuestionChatStreamIntegrationTest {
 
 	@Test
 	void liveRedisDeliveryAndConcurrentRecoveryInsertOnlyOnce() throws Exception {
-		saveChat(7, participant, "질문이 있나요?");
+		saveChat(7, participant, "행사 종료는 몇 시인가요?");
 		publish("7");
 		var start = new CyclicBarrier(3);
 		try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
@@ -362,6 +362,7 @@ class QuestionChatStreamIntegrationTest {
 	@Test
 	void acknowledgesRepeatedEntriesWithoutHidingRequestsOrRecreatingNoiseDuringRecovery() {
 		var texts = List.of("받고 싶어요", "응모합니다", "응모합니다", "오늘 발표 기대돼요", "소리 잘 들려요",
+			"기억이 나요", "와 신나요", "저요?", "응모합니다?", "뭐지?", "ㅁㄴㅇ치ㅏㅢㅏ므치ㅏ므치마느ㅏ밍ㅁㄴ?",
 			"저도 응모할 수 있나요?", "발표 자료 받고 싶어요");
 		for (int index = 0; index < texts.size(); index++) {
 			saveChat(index + 1, participant, texts.get(index));

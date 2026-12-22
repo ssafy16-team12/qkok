@@ -36,7 +36,7 @@ final class WorkerEmbeddings {
 	}
 
 	static List<String> readQuestions(Path path) throws IOException {
-		// 원본 표본의 후보·점수는 읽지 않는다. 물음표가 있는 질문만 사용해 GPT 판별과 분리한다.
+		// 원본 표본의 후보·점수는 읽지 않는다. 물음표 형식을 통일하고 판별기 없이 임베딩을 직접 호출한다.
 		var texts = new ArrayList<String>();
 		int expected = 0;
 		String split = "";

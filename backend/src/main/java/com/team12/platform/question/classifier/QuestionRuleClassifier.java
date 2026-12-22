@@ -5,13 +5,32 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 public final class QuestionRuleClassifier {
-	private static final int MIN_AMBIGUOUS_LENGTH = 5;
 	private static final Pattern URL = Pattern.compile("(?i)(?:https?://|www\\.)[^\\s\\p{Z}<>\"\\[\\]]+");
 	private static final Pattern MEANINGFUL_CHARACTER = Pattern.compile(
 		"[\\p{L}\\p{N}&&[^\\p{InHangul_Jamo}\\p{InHangul_Compatibility_Jamo}"
 			+ "\\p{InHangul_Jamo_Extended_A}\\p{InHangul_Jamo_Extended_B}]]");
+	// 대상과 묻는 내용이 모두 분명한 경우에만 모델 판별을 생략한다.
+	private static final Pattern EVENT_TOPIC = Pattern.compile(
+		"행사|세션|강연|발표|온라인|중계|티켓|촬영|사진|영상|간식|식사|휴식|알림|채택|시작|종료|마감|접수|입장|신청|등록|추첨|응모|당첨|경품|쿠폰|주차|"
+			+ "자료|슬라이드|다시보기|녹화|다운로드|링크|일정|시간|시각|장소|위치|화장실|요금|비용|이유|원리|차이|기준|[0-9]+부");
+	private static final Pattern FACT = Pattern.compile("언제(?!나)|어디|몇[시분명개번일]|얼마(?!나)|어떻게|무엇");
+	private static final Pattern AVAILABILITY = Pattern.compile(
+		"(?:가능한가요|가능합니까|수있나요|수있을까요|도되나요|도될까요|도됩니까|알림[이도]?오나요|(?:링크|비용|요금|주차비)[가도]?있나요)\\z");
+	private static final Pattern INFORMATION_REQUEST = Pattern.compile(
+		"(?:방법|절차|조건|자격)(?:(?:을|를|도)?(?:좀)?알려주세요|(?:이|가)?궁금(?:합니다|해요))\\z");
+	private static final Pattern AUDIENCE = Pattern.compile(
+		"다들|여러분|친구야|(?:^|\\s)(?:너|형|누나|오빠|언니)(?:\\s|[,!])|(?:^|\\s)@[\\p{L}\\p{N}]+");
 	private static final Pattern QUESTION_ENDING = Pattern.compile(
-		"(?:나요|까요|인가요|은가요|는가요|건가요|습니까|입니까|합니까|됩니까|는지요|인지요)[\\p{P}\\p{S}\\p{M}\\s]*\\z");
+		"(?:[하되있없받주보오끝나가치시리셨됐했]나요|까요|[인은는건한뭔떤]가요|습니까|입니까|합니까|됩니까|는지요|인지요)\\z");
+	private static final Pattern FACT_ENDING = Pattern.compile(
+		"(?:(?:어디|얼마|언제)(?:예요|에요|인가요|죠)|(?:어디서|언제|어떻게)(?:확인|조회|수령|신청)해요|몇명(?:을|이나)?뽑아요)\\z");
+	private static final Pattern DIRECT_ENDING = Pattern.compile(
+		"(?:요|죠|까|언제|어디|몇[시분명개번일]|얼마(?!나)|어떻게|무엇)\\z");
+	private static final Pattern TRAILING = Pattern.compile("[\\p{P}\\p{S}\\p{M}\\s]+\\z");
+	private static final Pattern QUESTION_MARK = Pattern.compile("[?❓❔]");
+	private static final Pattern CONTEXT_FREE = Pattern.compile(
+		"네|저요|응|왜|뭐|헐|진짜|뭐지|뭐야|이게뭐야|왜요|주세요|해줘|부탁해|할까요|이게맞아"
+			+ "|신나요|기억이나요|언제|어디|어디서|어디에|어디에서|누구야|무엇을|얼마예요");
 	private static final Pattern QUESTION_WORD = Pattern.compile(
 		"(?<![\\p{L}\\p{N}])(?:언제(?:부터|까지|쯤|예요|야|요)?"
 			+ "|어디(?:서|에(?:서|는|도)?|로|까지|부터|쯤|야|예요|요)?"
@@ -19,7 +38,10 @@ public final class QuestionRuleClassifier {
 			+ "|무엇(?:을|이|이야|이에요|이죠|요)?|뭐(?:가|를|야|지|죠|요)?|왜(?:요)?|어떻게"
 			+ "|얼마(?:나|에|씩|쯤|야|예요|요)?|몇(?:\\h*[시명개번](?:에(?:요)?|예요|부터|까지|쯤|야|요)?)?"
 			+ "|어느|어떤|무슨)(?![\\p{L}\\p{N}])");
-	private static final Pattern REQUEST_PHRASE = Pattern.compile("주세요|해줘|알려줘|보여줘|부탁");
+	private static final Pattern REQUEST_PHRASE = Pattern.compile(
+		"주세요|주실|해줘|알려줘|보여줘|부탁|궁금|알고싶|받고싶|하는지|확인요|확인해|방법|조건|문의|가능한지");
+	private static final Pattern ENGLISH = Pattern.compile(
+		"(?i)^(?:how|where|when|why|what|who|can|could|is|are|do|does|will|please)\\s+");
 
 	private static final Pattern SPACING = Pattern.compile("[\\s\\p{Z}]+");
 	// NFKC 변환 후의 ㅋ·ㅎ, 이모지와 문장 부호는 반응 끝에서만 무시한다.
@@ -39,21 +61,38 @@ public final class QuestionRuleClassifier {
 		String normalized = Normalizer.normalize(text, Normalizer.Form.NFKC);
 		String message = removeUrls(normalized).strip();
 
-		// 물음표가 있어도 본문이 기호나 자모뿐인 채팅은 제외합니다.
-		if (!MEANINGFUL_CHARACTER.matcher(message).find()) {
+		String compact = SPACING.matcher(message).replaceAll("");
+		String body = TRAILING.matcher(compact).replaceFirst("");
+		if (!MEANINGFUL_CHARACTER.matcher(body).find() || ENTRY.matcher(body).matches()
+			|| CONTEXT_FREE.matcher(body).matches()) {
 			return Decision.DROP;
 		}
-		if (message.contains("?") || message.contains("❓") || message.contains("❔")
-			|| QUESTION_ENDING.matcher(message).find()) {
+
+		boolean marked = QUESTION_MARK.matcher(compact.substring(body.length())).find();
+		if (!marked && REACTION.matcher(compact).matches()) {
+			return Decision.DROP;
+		}
+		boolean topic = EVENT_TOPIC.matcher(body).find();
+		boolean audience = AUDIENCE.matcher(message).find();
+		boolean request = REQUEST_PHRASE.matcher(body).find();
+		// 청중에게 말을 걸면서 행사 문의나 조치 요청도 함께 한 경우에는 모델이 구분한다.
+		if (audience && !topic && !request) {
+			return Decision.DROP;
+		}
+
+		boolean ending = QUESTION_ENDING.matcher(body).find();
+		boolean fact = FACT.matcher(body).find();
+		boolean directFact = fact && (ending || FACT_ENDING.matcher(body).find()
+			|| marked && DIRECT_ENDING.matcher(body).find());
+		boolean specificRequest = AVAILABILITY.matcher(body).find() || INFORMATION_REQUEST.matcher(body).find();
+		if (topic && (directFact || specificRequest) && !audience) {
 			return Decision.QUESTION;
 		}
-		// 단어가 겹치는 문의나 자료 요청까지 버리지 않도록 문장 전체만 비교한다.
-		String compact = SPACING.matcher(message).replaceAll("");
-		if (ENTRY.matcher(compact).matches() || REACTION.matcher(compact).matches()) {
-			return Decision.DROP;
-		}
-		if (message.codePointCount(0, message.length()) >= MIN_AMBIGUOUS_LENGTH
-			|| QUESTION_WORD.matcher(message).find() || REQUEST_PHRASE.matcher(message).find()) {
+
+		// 물음표나 길이만으로 분류하지 않는다. 낯선 발표 주제도 의문문이나 요청이면 검토한다.
+		if (fact || ending || QUESTION_WORD.matcher(message).find() || request
+			|| ENGLISH.matcher(message).find() || marked && DIRECT_ENDING.matcher(body).find()
+			|| topic && QUESTION_MARK.matcher(body).find()) {
 			return Decision.AMBIGUOUS;
 		}
 		return Decision.DROP;
