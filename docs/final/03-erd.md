@@ -1,8 +1,22 @@
 # 03　데이터 모델과 ERD
 
-[목차](README.md) · [전체 DDL](07-schema.sql) · [예시 레코드](dataset/sample-data.sql)
+[목차](README.md) · [PostgreSQL DDL](07-schema.sql) · [예시 레코드](dataset/sample-data.sql)
 
 PostgreSQL 16과 pgvector에 마이그레이션을 적용한 뒤 실제 제약에서 추출했다. 기획 당시 11개 테이블에 저장 커서, 삭제 대기 이미지, 기기별 구독을 더해 **14개 테이블과 외래 키 24개**를 사용한다. V17은 회원의 탈퇴 시각을 추가한다.
+
+## 호스트 답변 초안 DB
+
+[MySQL 8.4 스키마](07-schema-mysql.sql)는 호스트가 생성한 AI 답변 초안을 별도로 기록한다. 아래 PostgreSQL 관계도의 행사·질문 묶음·회원과 번호로 연결하며, 서로 다른 DB 사이에 외래 키를 만들지 않는다. 한 묶음에 여러 초안이 생길 수 있다.
+
+| ai_answer_drafts의 열 | 형식 | 의미 |
+| --- | --- | --- |
+| id | BIGINT, 기본 키 | 자동 증가하는 초안 번호 |
+| event_id · group_id · host_user_id | BIGINT | 행사, 대표 질문이 속한 묶음, 요청한 호스트의 번호 |
+| instruction · draft | VARCHAR(300) · TEXT | 개인정보를 가린 요청과 생성된 초안 |
+| model · latency_ms | VARCHAR(50) · INT | 작성 모델과 호출 소요 시간(ms) |
+| created_at | DATETIME(6) | 생성 시각(UTC) |
+
+모든 열은 필수다. 요청 내용이 없으면 빈 문자열을 저장한다. 묶음별 생성 순 조회를 위해 그룹 번호와 생성 시각에 복합 인덱스를 둔다.
 
 ## 관계도 읽기
 

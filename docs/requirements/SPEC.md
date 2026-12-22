@@ -842,7 +842,7 @@ CREATE INDEX idx_notifications_event ON notifications (event_id);
 | POST /api/events | 로그인 | `{title}` | `201 Created`, `{id, joinCode}`; `joinUrl`은 [추후 구현 ROOM-09]. `SCHEDULED` 상태의 행사와 호스트의 입장 기록을 같은 PostgreSQL 트랜잭션에서 생성한다. Redis 분류 그룹의 초기화 책임과 실행 시점은 QA-12와 연동해 확정한다. [ROOM-01 상세 설계](../design/room-01-event-creation.md) |
 | GET /api/events/by-code/{joinCode} | 누구나 | — | `{id, title, status}` (입장 화면용) |
 | GET /api/events/{id} | 기존 참여자 | — | `200 OK`, `{id, title, status, myRole, activeGiveaways}`. `ENDED` 행사도 입장 기록이 있는 사용자만 이 경로에서 조회할 수 있다. 미입장 사용자는 `403 NOT_JOINED`. 활성 경품은 입장 응답과 같은 기준으로 복원한다. |
-| GET /api/me/events | 로그인 | — | `200 OK`, `[{id, title, status, myRole, joinedAt}]`. 본인이 입장한 행사(직접 연 행사 포함, `myRole`이 `HOST`)를 최근 입장 순(같으면 행사 ID 내림차순)으로 최대 50개. 종료된 행사도 포함하며, 화면은 각 행사의 `GET /api/events/{id}`와 현황판으로 이어진다. 없으면 빈 배열. 비로그인 `401`. 50개를 넘는 이력의 페이지 나누기는 [추후 구현]. 조회 인덱스는 V16(6.5) |
+| GET /api/me/events | 로그인 | — | `200 OK`, `[{id, title, status, myRole, joinedAt}]`. 본인이 입장한 행사(직접 연 행사 포함, `myRole`이 `HOST`)를 최근 입장 순(같으면 행사 ID 내림차순)으로 최대 50개. 종료된 행사도 포함하며, 화면은 각 행사의 `GET /api/events/{id}`와 현황판으로 이어진다. 진행 중인 행사는 기존 입장 기록으로 코드를 다시 입력하지 않고 각자의 역할에 맞는 화면을 연다. 없으면 빈 배열. 비로그인 `401`. 50개를 넘는 이력의 페이지 나누기는 [추후 구현]. 조회 인덱스는 V16(6.5) |
 | **[추후 구현 ROOM-07]** PATCH /api/events/{id} | 호스트 | `{title}` | |
 | POST /api/events/{id}/start | 호스트 | — | `200 OK`, `{id, status, startedAt}`. `SCHEDULED`에서 `LIVE`로 바꿀 때만 서버의 시작 시각을 기록한다. 이미 `LIVE`이면 기존 시작 시각을 반환하고 `ENDED`이면 `409 INVALID_STATE`를 반환한다. |
 | POST /api/events/{id}/end | 호스트 | 본문 없음 | `200 OK`, `{id, status: "ENDED", endedAt}`. 채팅 접수를 차단하고 종료 경계·시각, 진행 중인 답변 자동 완료와 준비·진행 경품 취소를 함께 확정한다. 종료 재요청에는 최초 결과를 반환한다. 상세 규칙은 16.11을 따른다. |
@@ -1675,6 +1675,8 @@ UPDATE notifications
 - 수평 확장 시 Redis 읽기 요청·전송량·지연과 Persister·AI 처리에 미치는 영향.
 
 **[구현, CHAT-02]** 노드는 자기 연결에서 처음 구독 승인한 방부터 읽기 시작한다. 같은 연결의 SUBSCRIBE는 서버에서 병렬로 처리되므로 방 구독과 개인 결과 구독이 모두 브로커에 등록된 뒤에 경계를 정한다. 개인 결과는 `convertAndSendToUser`가 아니라 세션별 실제 주소로 보내 그 연결이 닫혀도 같은 계정의 다른 탭으로 넘어가지 않게 한다. 커서는 그때 Stream의 마지막 ID이고 메모리에만 둔다(재시작하면 새로 구독한 시점부터 다시 시작). 브로커가 구독을 등록한 뒤(`afterMessageHandled`)에 커서를 잡고 `room:{r}:seq`를 읽어 `ROOM_JOINED.fromSeq`로 보낸다. 그래서 `fromSeq`보다 큰 seq는 모두 구독 등록 뒤에 접수되어 커서 뒤에 있고, 그 묶음이 나갈 때 새 구독자는 이미 등록되어 있다. 역압, 방 읽기 중단(구독자 0명), 노드 재시작 중 누락 보충은 하지 않는다.
+
+참여자 웹앱은 실제로 연 행사방을 사용자·행사 번호로 구분한다. 같은 행사의 내 질문과 경품 현황, 알림 목록과 당첨함을 오갈 때는 채팅 구독, 메시지와 읽던 위치를 유지한다. 홈으로 나가거나 다른 행사 또는 계정으로 이동하면 이전 구독을 닫는다. 이 화면 보관은 새 구독 이전의 채팅을 조회하는 기능과 구분한다.
 
 구독 승인 전 접수된 메시지가 서버 배치에 남아 있어도 새 구독자에게 표시하지 않는다. 승인 이후 정상 수신은 20장에서 대조한다. 본인 접수 응답과 배치의 `seq` 병합·중복 제거는 [추후 구현 CHAT-12], REST 이력과 클라이언트 누락 보충은 [추후 구현 CHAT-03·04]이다.
 

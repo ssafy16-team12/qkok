@@ -21,7 +21,7 @@
 <text x="966" y="115" font-size="22" font-weight="700" fill="#805011" text-anchor="middle">비공개 저장소</text>
 <path d="M154 192 L425 192" fill="none" stroke="#496960" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#tip)"/>
 <rect x="196" y="158" width="186" height="30" rx="3" fill="#f7faf9" stroke="none" stroke-width="1.6"/>
-<text x="289" y="181" font-size="20" font-weight="550" fill="#102f2c" text-anchor="middle">내 당첨 목록 조회</text>
+<text x="289" y="181" font-size="20" font-weight="550" fill="#102f2c" text-anchor="middle">당첨함 조회</text>
 <path d="M425 255 L695 255" fill="none" stroke="#496960" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#tip)"/>
 <rect x="417" y="221" width="286" height="30" rx="3" fill="#f7faf9" stroke="none" stroke-width="1.6"/>
 <text x="560" y="244" font-size="20" font-weight="550" fill="#102f2c" text-anchor="middle">로그인한 회원의 내역만 조회</text>

@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1480" height="1376" viewBox="0 0 1480 1376" role="img" aria-labelledby="title desc" font-family="Pretendard, Noto Sans CJK KR, Malgun Gothic, sans-serif" text-anchor="middle">
+<svg xmlns="http://www.w3.org/2000/svg" width="1480" height="1449" viewBox="0 0 1480 1449" role="img" aria-labelledby="title desc" font-family="Pretendard, Noto Sans CJK KR, Malgun Gothic, sans-serif" text-anchor="middle">
   <title id="title">큐콕 유스케이스 다이어그램</title>
   <desc id="desc">한 사용자가 행사마다 참여자 또는 호스트가 된다. 두 역할 모두 채팅과 현황 조회를 이용한다. 행사 개설과 입장은 입장 기록 등록을 포함한다. 당첨 내역 조회는 쿠폰 열기와 수령 확인으로 확장된다. 새 답변을 시작하면 질문자 알림을 기록한다.</desc>
   <defs>
@@ -12,8 +12,8 @@
       <path d="M2 1 L15 8 L2 15" fill="none" stroke="#7048ac" stroke-width="2"/>
     </marker>
   </defs>
-  <rect width="1480" height="1376" rx="24" fill="white"/>
-  <rect x="154" y="196" width="1172" height="1072" rx="18" fill="#f8fafc" stroke="#486455" stroke-width="2"/>
+  <rect width="1480" height="1449" rx="24" fill="white"/>
+  <rect x="154" y="196" width="1172" height="1145" rx="18" fill="#f8fafc" stroke="#486455" stroke-width="2"/>
   <path d="M155 507 H1325 V851 H155 Z" fill="#eef9f4"/>
   <path d="M155 507 H1325 M155 851 H1325 M740 851 V1267" stroke="#d3e3df" stroke-width="2" fill="none"/>
   <!-- 행사별 두 역할은 공통 사용자의 특수화다. -->
@@ -74,12 +74,12 @@
   <ellipse cx="740" cy="792" rx="137" ry="40" fill="#fff" stroke="#3c9075" stroke-width="2"/>
   <text x="740" y="783" font-size="17" font-weight="650" fill="#135444" text-anchor="middle">UC11</text>
   <text x="740" y="811" font-size="22" font-weight="600" fill="#135444" text-anchor="middle">경품 현황 조회</text>
-  <text x="188" y="887" font-size="20" font-weight="700" fill="#276951" text-anchor="start">참여자  ·  내 당첨</text>
+  <text x="188" y="887" font-size="20" font-weight="700" fill="#276951" text-anchor="start">참여자  ·  당첨함</text>
   <text x="1180" y="885" font-size="20" font-weight="700" fill="#395b86" text-anchor="end">호스트  ·  행사 운영</text>
   <path d="M115 814 L170 1064 H198" fill="none" stroke="#526576" stroke-linejoin="round" stroke-width="2.3"/>
   <ellipse cx="310" cy="1064" rx="112" ry="40" fill="#fff" stroke="#3c9075" stroke-width="2"/>
   <text x="310" y="1055" font-size="17" font-weight="650" fill="#135444" text-anchor="middle">UC12</text>
-  <text x="310" y="1083" font-size="22" font-weight="600" fill="#135444" text-anchor="middle">내 당첨 조회</text>
+  <text x="310" y="1083" font-size="22" font-weight="600" fill="#135444" text-anchor="middle">당첨함 조회</text>
   <ellipse cx="598" cy="962" rx="109" ry="40" fill="#fff" stroke="#8867b7" stroke-width="2"/>
   <text x="598" y="970" font-size="22" font-weight="600" fill="#66389d" text-anchor="middle">쿠폰 열기</text>
   <ellipse cx="598" cy="1166" rx="109" ry="40" fill="#fff" stroke="#8867b7" stroke-width="2"/>
@@ -104,20 +104,24 @@
   <text x="1126" y="1100" font-size="22" font-weight="600" fill="#224775" text-anchor="middle">답변 완료</text>
   <path d="M1365 814 L1244 1154 H1236" fill="none" stroke="#526576" stroke-linejoin="round" stroke-width="2.3"/>
   <ellipse cx="1126" cy="1154" rx="110" ry="33" fill="#fff" stroke="#6687b5" stroke-width="2"/>
-  <text x="1126" y="1145" font-size="17" font-weight="650" fill="#224775" text-anchor="middle">UC09</text>
-  <text x="1126" y="1173" font-size="22" font-weight="600" fill="#224775" text-anchor="middle">경품 운영·추첨</text>
+  <text x="1126" y="1145" font-size="17" font-weight="650" fill="#224775" text-anchor="middle">UC08c</text>
+  <text x="1126" y="1173" font-size="22" font-weight="600" fill="#224775" text-anchor="middle">AI 초안 검토</text>
   <path d="M1365 814 L1244 1227 H1236" fill="none" stroke="#526576" stroke-linejoin="round" stroke-width="2.3"/>
   <ellipse cx="1126" cy="1227" rx="110" ry="33" fill="#fff" stroke="#6687b5" stroke-width="2"/>
-  <text x="1126" y="1218" font-size="17" font-weight="650" fill="#224775" text-anchor="middle">UC10</text>
-  <text x="1126" y="1246" font-size="22" font-weight="600" fill="#224775" text-anchor="middle">쿠폰 재고 관리</text>
+  <text x="1126" y="1218" font-size="17" font-weight="650" fill="#224775" text-anchor="middle">UC09</text>
+  <text x="1126" y="1246" font-size="22" font-weight="600" fill="#224775" text-anchor="middle">경품 운영·추첨</text>
+  <path d="M1365 814 L1244 1300 H1236" fill="none" stroke="#526576" stroke-linejoin="round" stroke-width="2.3"/>
+  <ellipse cx="1126" cy="1300" rx="110" ry="33" fill="#fff" stroke="#6687b5" stroke-width="2"/>
+  <text x="1126" y="1291" font-size="17" font-weight="650" fill="#224775" text-anchor="middle">UC10</text>
+  <text x="1126" y="1319" font-size="22" font-weight="600" fill="#224775" text-anchor="middle">쿠폰 재고 관리</text>
   <ellipse cx="840" cy="1008" rx="92" ry="40" fill="#fff" stroke="#15946d" stroke-width="2"/>
   <text x="840" y="1016" font-size="22" font-weight="600" fill="#087655" text-anchor="middle">질문자 알림 기록</text>
   <path d="M1016 1008 H933" fill="none" stroke="#087655" stroke-linejoin="round" stroke-width="2.3" marker-end="url(#head)" stroke-dasharray="8 6"/>
   <text x="974" y="982" font-size="20" font-weight="700" fill="#087655" text-anchor="middle">«include»</text>
-  <path d="M164 1320 H238" fill="none" stroke="#526576" stroke-linejoin="round" stroke-width="2.3" marker-end="url(#parent)"/>
-  <text x="254" y="1327" font-size="21" font-weight="600" fill="#384f62" text-anchor="start">공통 역할</text>
-  <path d="M457 1320 H527" fill="none" stroke="#087655" stroke-linejoin="round" stroke-width="2.3" marker-end="url(#head)" stroke-dasharray="8 6"/>
-  <text x="543" y="1327" font-size="21" font-weight="600" fill="#087655" text-anchor="start">«include»  필수 동작을 가리킴</text>
-  <path d="M918 1320 H988" fill="none" stroke="#7048ac" stroke-linejoin="round" stroke-width="2.3" marker-end="url(#extra)" stroke-dasharray="8 6"/>
-  <text x="1004" y="1327" font-size="21" font-weight="600" fill="#7048ac" text-anchor="start">«extend»  기본 기능을 가리킴</text>
+  <path d="M164 1393 H238" fill="none" stroke="#526576" stroke-linejoin="round" stroke-width="2.3" marker-end="url(#parent)"/>
+  <text x="254" y="1400" font-size="21" font-weight="600" fill="#384f62" text-anchor="start">공통 역할</text>
+  <path d="M457 1393 H527" fill="none" stroke="#087655" stroke-linejoin="round" stroke-width="2.3" marker-end="url(#head)" stroke-dasharray="8 6"/>
+  <text x="543" y="1400" font-size="21" font-weight="600" fill="#087655" text-anchor="start">«include»  필수 동작을 가리킴</text>
+  <path d="M918 1393 H988" fill="none" stroke="#7048ac" stroke-linejoin="round" stroke-width="2.3" marker-end="url(#extra)" stroke-dasharray="8 6"/>
+  <text x="1004" y="1400" font-size="21" font-weight="600" fill="#7048ac" text-anchor="start">«extend»  기본 기능을 가리킴</text>
 </svg>

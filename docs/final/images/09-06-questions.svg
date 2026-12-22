@@ -19,7 +19,7 @@
 <path d="M560 141 L560 168 L928 168 L928 195" fill="none" stroke="#496960" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#tip)"/>
 <rect x="770" y="197" width="316" height="84" rx="14" fill="#f2edfb" stroke="#b9abdc" stroke-width="1.6"/>
 <text x="928" y="234" font-size="22" font-weight="700" fill="#5e4290" text-anchor="middle">의도가 모호한 문장</text>
-<text x="928" y="264" font-size="18" font-weight="500" fill="#425e61" text-anchor="middle">“자료 링크 부탁드려요”</text>
+<text x="928" y="264" font-size="18" font-weight="500" fill="#425e61" text-anchor="middle">“음량 올려 주세요”</text>
 <path d="M192 281 L192 333" fill="none" stroke="#496960" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#tip)"/>
 <rect x="34" y="335" width="316" height="60" rx="14" fill="#faf0da" stroke="#dfc283" stroke-width="1.6"/>
 <text x="192" y="373" font-size="22" font-weight="700" fill="#805011" text-anchor="middle">일반 채팅으로 유지</text>
