@@ -7,6 +7,7 @@ import {
   NICKNAME_MIN,
   logout,
   session,
+  unconfirmedWithdrawalRoute,
   updateNickname,
   validNickname,
   withdraw,
@@ -71,11 +72,22 @@ function onLogout() {
   })
 }
 
-function onWithdraw() {
-  return run(async () => {
+async function onWithdraw() {
+  busy.value = true
+  error.value = ''
+  try {
     await withdraw()
     router.replace({ name: 'login' })
-  })
+  } catch (failure) {
+    const unconfirmed = unconfirmedWithdrawalRoute(failure)
+    if (unconfirmed) {
+      router.replace(unconfirmed)
+      return
+    }
+    error.value = failure.message
+  } finally {
+    busy.value = false
+  }
 }
 </script>
 

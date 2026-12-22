@@ -57,6 +57,19 @@ export async function logout() {
  * 그 응답을 받은 뒤의 401만 완료로 본다. 다른 실패(인증 확인 503, 응답 유실) 뒤의 401은 계정이 남아 있을 수 있어
  * 완료로 보지 않는다.
  */
+export const WITHDRAWAL_UNCONFIRMED = 'WITHDRAWAL_UNCONFIRMED'
+
+/**
+ * 탈퇴가 확인되지 않은 채 로그인이 풀리면 전역 401 처리가 먼저 로그인 화면으로 보낸다.
+ * 화면 안의 오류 문구는 이동하면서 사라지므로 로그인 화면이 안내를 띄우도록 주소에 담아 보낸다.
+ * 다시 로그인하면 마이페이지로 돌아와 계정이 남았는지 확인할 수 있다.
+ */
+export function unconfirmedWithdrawalRoute(error) {
+  return error instanceof ApiError && error.code === WITHDRAWAL_UNCONFIRMED
+    ? { name: 'login', query: { withdrawal: 'unconfirmed', next: '/me' } }
+    : null
+}
+
 export async function withdraw() {
   await endSession(
     () => api.delete('/api/me'),
@@ -64,7 +77,7 @@ export async function withdraw() {
     () =>
       new ApiError(
         401,
-        'WITHDRAWAL_UNCONFIRMED',
+        WITHDRAWAL_UNCONFIRMED,
         '탈퇴가 끝났는지 확인하지 못했어요. 다시 로그인해 확인해 주세요.',
       ),
   )

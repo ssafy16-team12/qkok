@@ -1,12 +1,13 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 
-import { clearCsrfToken } from '../api/http.js'
+import { ApiError, clearCsrfToken } from '../api/http.js'
 import {
   logout,
   safePath,
   session,
   startLogin,
   takeNextPath,
+  unconfirmedWithdrawalRoute,
   updateNickname,
   validNickname,
   withdraw,
@@ -196,4 +197,22 @@ test('탈퇴 전 실패(인증 확인 503, 응답 유실) 뒤 재시도의 401�
     })
     expect(fetch).toHaveBeenCalledTimes(3)
   }
+})
+
+test('탈퇴를 확인하지 못했으면 로그인 화면에 안내를 넘기고 다시 로그인하면 마이페이지로 돌아온다', async () => {
+  session.user = { id: 1, nickname: '민지' }
+  fetch
+    .mockReturnValueOnce(reply(200, { token: 't' }))
+    .mockReturnValueOnce(reply(503, { code: 'AUTH_UNAVAILABLE', message: 'x' }))
+    .mockReturnValueOnce(reply(401, { code: 'UNAUTHENTICATED', message: 'x' }))
+
+  const failure = await withdraw().catch((error) => error)
+
+  expect(unconfirmedWithdrawalRoute(failure)).toEqual({
+    name: 'login',
+    query: { withdrawal: 'unconfirmed', next: '/me' },
+  })
+  expect(
+    unconfirmedWithdrawalRoute(new ApiError(409, 'ACTIVE_HOSTED_EVENT', 'x')),
+  ).toBeNull()
 })
