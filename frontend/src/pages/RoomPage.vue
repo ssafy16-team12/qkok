@@ -46,7 +46,7 @@ import { useSessionStore } from '../stores/session.js'
 import { useWinsStore } from '../stores/wins.js'
 
 // 행사방(C5, C6, C13, C14). 행사 상태 복원(ROOM-06), 채팅(CHAT-01, 02, 12), 경품 배너(PRIZE-04, 05).
-// AppRoot는 알림 목록을 보는 동안에도 같은 행사방을 유지하고, 다른 방으로 이동하면 해제한다.
+// AppRoot는 같은 행사의 탭과 알림·당첨함을 오갈 때 이 화면과 구독을 유지한다.
 // 행사와 활성 경품은 room store, 채팅 타임라인은 이 화면의 연결과 수명이 같아 화면에 둔다.
 const route = useRoute()
 const router = useRouter()

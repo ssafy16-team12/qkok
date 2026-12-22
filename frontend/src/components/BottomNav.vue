@@ -32,7 +32,7 @@ const groups = {
     ['host-event', '행사 관리', 'manage'],
   ],
 }
-// 알림 화면에서 보관 중인 방도 원래 행사 링크를 유지한다.
+// 다른 탭이나 알림에서 보관 중인 방도 원래 행사 링크를 유지한다.
 const params =
   props.group === 'account' ? {} : { eventId: route.params.eventId }
 </script>

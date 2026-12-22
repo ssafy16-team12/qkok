@@ -42,6 +42,8 @@ beforeEach(() => {
   )
   vi.spyOn(api, 'get').mockImplementation(async (path) => {
     if (path === '/api/me/notifications') return { items: [] }
+    if (path.startsWith('/api/me/questions?')) return []
+    if (path.endsWith('/board')) return { giveaways: [] }
     if (path.startsWith('/api/me/wins')) return wins
     if (path === '/api/me/events') return []
     return { myRole: role, status: 'LIVE', title: '시연', activeGiveaways: [] }
@@ -70,6 +72,7 @@ beforeEach(() => {
 
 afterEach(() => {
   app.unmount()
+  root.remove()
   delete HTMLDialogElement.prototype.showModal
   delete HTMLDialogElement.prototype.close
   vi.restoreAllMocks()
@@ -111,6 +114,89 @@ test('알림을 보는 동안에도 기존 구독으로 받고 돌아오면 이�
   expect(
     [...root.querySelectorAll('.chat__text')].map((el) => el.textContent),
   ).toEqual(['대화 5', '대화 6'])
+})
+
+async function follow(selector, name) {
+  root.querySelector(selector).click()
+  await vi.waitFor(() => expect(router.currentRoute.value.name).toBe(name))
+  await nextTick()
+}
+
+test('내 질문과 경품 탭을 오가도 작성 중인 문장과 기존 구독을 유지한다', async () => {
+  await enter(room + '?source=join')
+  batch(5)
+  const input = root.querySelector('#chat-input')
+  input.value = '진행 시간은'
+  input.dispatchEvent(new Event('input'))
+  await follow('.bottom-nav a[href="/events/7/questions"]', 'my-questions')
+  expect(disconnect).not.toHaveBeenCalled()
+  batch(5, 6)
+  await follow('.bottom-nav a[href="/events/7/board"]', 'board')
+  batch(6, 7)
+  await follow('.bottom-nav a[href="/events/7"]', 'room')
+  expect(root.querySelector('#chat-input').value).toBe('진행 시간은')
+  expect(
+    [...root.querySelectorAll('.chat__text')].map((el) => el.textContent),
+  ).toEqual(['대화 5', '대화 6', '대화 7'])
+  expect(createChatConnection).toHaveBeenCalledOnce()
+  expect(disconnect).not.toHaveBeenCalled()
+})
+
+test('위로 올려 읽다가 탭을 바꾸면 채팅 행의 이전 위치를 복원한다', async () => {
+  document.body.append(root)
+  await enter()
+  batch(5, 6)
+  await nextTick()
+  const list = root.querySelector('.chat__list')
+  // jsdom에는 레이아웃이 없으므로 첫 메시지가 위로 10px 가려진 상황을 재현한다.
+  Object.defineProperty(list, 'scrollHeight', { value: 900 })
+  list.scrollTop = 200
+  list.dispatchEvent(new Event('scroll'))
+  const row = list.firstElementChild
+  vi.spyOn(row, 'getBoundingClientRect')
+    .mockReturnValueOnce({ top: -10, bottom: 30 })
+    .mockReturnValue({ top: 190, bottom: 230 })
+  await router.push(room + '/questions')
+  list.scrollTop = 0
+  batch(7)
+  await enter()
+  expect(list.scrollTop).toBe(200)
+})
+
+test.each([
+  ['ANSWER_STARTED', 'my-questions'],
+  ['WON', 'my-wins'],
+])(
+  '알림에서 %s 상세 화면을 보고 돌아와도 같은 방으로 복귀한다',
+  async (type, name) => {
+    await enter()
+    batch(5)
+    api.get.mockResolvedValueOnce({
+      items: [{ id: 1, type, eventId: 7, createdAt: new Date().toISOString() }],
+    })
+    await follow('.bell', 'notifications')
+    await follow('.notices a.qk-row', name)
+    batch(6)
+    await follow('[aria-label="뒤로"]', 'room')
+    expect(root.querySelectorAll('.chat__item')).toHaveLength(2)
+    expect(createChatConnection).toHaveBeenCalledOnce()
+    expect(disconnect).not.toHaveBeenCalled()
+  },
+)
+
+test('상세 화면 직접 접근은 구독을 만들지 않고 다른 행사 탭으로 이동하면 이전 방을 닫는다', async () => {
+  await router.push(room + '/board')
+  await router.push(room + '/questions')
+  expect(createChatConnection).not.toHaveBeenCalled()
+  await enter()
+  batch(5)
+  await router.push(room + '/board')
+  expect(disconnect).not.toHaveBeenCalled()
+  await router.push('/events/8/questions')
+  expect(disconnect).toHaveBeenCalledOnce()
+  await enter()
+  expect(root.querySelector('.chat__item')).toBeNull()
+  expect(createChatConnection).toHaveBeenCalledTimes(2)
 })
 
 test('알림 주소만으로 방을 열지 않고, 다른 행사에서는 이전 채팅을 버린다', async () => {
@@ -204,6 +290,24 @@ test('알림에서 돌아오면 보관한 채팅방에 신규 당첨만 표시�
   expect(root.querySelector('dialog a').textContent).toBe('당첨함 보기')
 })
 
+test('경품 탭에서 도착한 당첨은 채팅으로 돌아온 뒤 한 번만 표시한다', async () => {
+  await enter()
+  batch(5)
+  await router.push(room + '/board')
+  wins = [{ ...firstWin, status: 'COUPON_PENDING' }]
+  receive(draw)
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  expect(showDialog).not.toHaveBeenCalled()
+  await follow('[aria-label="뒤로"]', 'room')
+  await vi.waitFor(() => expect(showDialog).toHaveBeenCalledOnce())
+  await follow('dialog a', 'my-wins')
+  await follow('[aria-label="뒤로"]', 'room')
+  expect(root.querySelector('dialog')).toBeNull()
+  expect(showDialog).toHaveBeenCalledOnce()
+  expect(root.querySelector('.chat__text').textContent).toBe('대화 5')
+  expect(createChatConnection).toHaveBeenCalledOnce()
+})
+
 test('빠른 응모는 작성 중인 채팅을 지우지 않고 열린 경품에 일반 채팅 한 건을 보낸다', async () => {
   await enter()
   const input = root.querySelector('#chat-input')
@@ -249,6 +353,10 @@ test('당첨함은 본인에게 배정된 쿠폰만 열고 주소에 임의로 �
   expect(
     api.get.mock.calls.filter(([path]) => path.endsWith('/coupon')),
   ).toEqual([['/api/me/wins/9/coupon']])
+  expect(root.querySelector('[aria-label="뒤로"]').getAttribute('href')).toBe(
+    '/',
+  )
+  expect(createChatConnection).not.toHaveBeenCalled()
 })
 
 test('알림에서 돌아올 때 현재 행사에서 새로 시작한 답변만 내 질문으로 연결한다', async () => {

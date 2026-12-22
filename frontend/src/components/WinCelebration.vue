@@ -37,6 +37,7 @@ onMounted(() => dialog.value.showModal())
         <RouterLink
           class="qk-btn qk-btn--ink qk-btn--block"
           :to="{ name: 'my-wins', query: { winnerId: win.winnerId } }"
+          @click="$emit('dismiss')"
           >{{
             win.status === 'COUPON_PENDING' ? '당첨함 보기' : '쿠폰 열기'
           }}</RouterLink
