@@ -13,14 +13,14 @@ import org.springframework.messaging.simp.SimpMessageSendingOperations;
 class ChatBroadcasterTest {
 	private final StringRedisTemplate redis = mock(StringRedisTemplate.class);
 	private final SimpMessageSendingOperations messaging = mock(SimpMessageSendingOperations.class);
-	private final ChatBroadcaster broadcaster = new ChatBroadcaster(redis, messaging);
+	private final ChatBroadcaster broadcaster = new ChatBroadcaster(redis, mock(RecentChatHistory.class), messaging);
 
 	@Test
 	@DisplayName("경계 순번을 읽지 못하면 그 세션에만 ROOM_JOIN_FAILED를 보낸다")
 	void notifiesJoinFailureToSession() {
 		when(redis.opsForStream()).thenThrow(new RedisConnectionFailureException("down"));
 
-		broadcaster.join(7L, "session-1");
+		broadcaster.join(7L, "session-1", 42L);
 
 		verify(messaging).convertAndSend("/queue/events-user" + "session-1",
 			new ChatBroadcaster.RoomJoinFailed("ROOM_JOIN_FAILED", 7L));

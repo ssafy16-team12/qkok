@@ -43,7 +43,7 @@
   <img src="docs/images/readme/chat.gif" width="620" alt="행사에 참여한 사람들의 인사와 질문이 두 화면에 같은 순서로 도착합니다.">
 </p>
 
-> **[실시간 전파](backend/src/main/java/com/team12/platform/chat/ws/ChatBroadcaster.java) · [화면 전환](frontend/src/pages/RoomPage.vue)** · 서버는 Redis에 접수한 채팅을 순번대로 묶어 WebSocket으로 보냅니다. 참여자가 같은 행사 안에서 탭을 옮겨도 웹앱은 채팅 구독을 유지합니다.
+> **[실시간 전파](backend/src/main/java/com/team12/platform/chat/ws/ChatBroadcaster.java) · [화면 전환](frontend/src/pages/RoomPage.vue)** · 입장하거나 재연결하면 [최근 채팅 50건까지 복원](docs/design/chat-205-recent-messages.md)하고 실시간 채팅과 순번별로 합쳐 한 번씩 보여 줍니다. 참여자가 같은 행사 안에서 탭을 옮겨도 웹앱은 채팅 구독을 유지합니다.
 
 ### 🧩 질문 판별과 유사 질문 묶기
 

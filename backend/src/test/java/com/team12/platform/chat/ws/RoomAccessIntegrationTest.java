@@ -69,7 +69,8 @@ class RoomAccessIntegrationTest {
 		@Autowired
 		DataSource dataSource) {
 		database.execute("CREATE SCHEMA " + SCHEMA);
-		new ResourceDatabasePopulator(new ClassPathResource("db/migration/V2__create_core_schema.sql"))
+		new ResourceDatabasePopulator(new ClassPathResource("db/migration/V2__create_core_schema.sql"),
+			new ClassPathResource("db/migration/V6__add_room_cursor.sql"))
 			.execute(dataSource);
 	}
 

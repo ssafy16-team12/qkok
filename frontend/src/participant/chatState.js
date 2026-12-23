@@ -1,5 +1,5 @@
 // 행사방 채팅 상태(SPEC 9.2, CHAT-12).
-// - 방 구독 승인(ROOM_JOINED)의 fromSeq보다 큰 채팅만 보인다. 승인 전에 온 묶음은 보관했다가 걸러 낸다.
+// - 구독 승인 시점까지는 개인 이력, 이후에는 실시간 묶음을 표시한다. 승인 전에 온 묶음은 보관했다가 걸러 낸다.
 // - 실시간 묶음과 내 접수 응답(CHAT_ACCEPTED)을 seq로 합쳐 한 번씩, 접수 순서대로 보인다.
 // - 아직 응답이 없거나 거절된 내 채팅은 맨 아래에 따로 보인다.
 // - 연결이 끊겨 응답을 못 받은 채팅은 NO_RESPONSE로 바꿔 같은 clientMsgId로 다시 보낼 수 있게 한다.
@@ -13,7 +13,8 @@ export function createChatState(myUserId) {
   return {
     myUserId,
     fromSeq: null,
-    buffered: [],
+    historyEnd: null,
+    buffered: new Map(),
     earlyAccepts: [],
     bySeq: new Map(),
     pending: new Map(),
@@ -25,13 +26,22 @@ export function resetBoundary(state) {
   state.fromSeq = null
 }
 
-export function roomJoined(state, fromSeq) {
+export function roomJoined(state, fromSeq, recent = []) {
   state.fromSeq = fromSeq
+  // 구독 경계 이전은 서버가 이 연결에 보낸 최근 이력만 신뢰한다.
+  // 내 전송 응답을 놓친 경우 같은 문장이 아닌 정확한 전송 ID로 대기 행을 정리한다.
+  for (const { ownClientMsgId, ...item } of recent) {
+    if (item.seq > fromSeq) continue
+    const mine = item.userId === state.myUserId
+    if (mine && ownClientMsgId) state.pending.delete(ownClientMsgId)
+    state.bySeq.set(item.seq, { ...item, mine })
+    state.historyEnd = item.seq
+  }
   const waiting = state.buffered
   const early = state.earlyAccepts
-  state.buffered = []
+  state.buffered = new Map()
   state.earlyAccepts = []
-  addItems(state, waiting)
+  addItems(state, waiting.values())
   for (const reply of early) {
     accepted(state, reply)
   }
@@ -39,7 +49,9 @@ export function roomJoined(state, fromSeq) {
 
 export function chatBatch(state, items) {
   if (state.fromSeq === null) {
-    state.buffered.push(...items)
+    // 늦은 과거 묶음이 먼저 도착한 새 채팅을 밀어내지 않도록 순번으로 제한한다.
+    for (const item of items) state.buffered.set(item.seq, item)
+    trim(state.buffered)
     return
   }
   addItems(state, items)
@@ -101,7 +113,7 @@ export function accepted(state, reply) {
       acceptedAt,
       mine: true,
     })
-    trim(state)
+    trim(state.bySeq)
   }
 }
 
@@ -194,15 +206,15 @@ function addItems(state, items) {
       nickname: item.nickname ?? known?.nickname ?? null,
     })
   }
-  trim(state)
+  trim(state.bySeq)
 }
 
-function trim(state) {
-  if (state.bySeq.size <= MAX_MESSAGES) {
+function trim(messages) {
+  if (messages.size <= MAX_MESSAGES) {
     return
   }
-  const oldest = [...state.bySeq.keys()].sort((a, b) => a - b)
-  for (const seq of oldest.slice(0, state.bySeq.size - MAX_MESSAGES)) {
-    state.bySeq.delete(seq)
+  const oldest = [...messages.keys()].sort((a, b) => a - b)
+  for (const seq of oldest.slice(0, messages.size - MAX_MESSAGES)) {
+    messages.delete(seq)
   }
 }

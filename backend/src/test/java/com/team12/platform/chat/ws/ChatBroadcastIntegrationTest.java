@@ -85,7 +85,8 @@ class ChatBroadcastIntegrationTest {
 		@Autowired
 		DataSource dataSource) {
 		database.execute("CREATE SCHEMA " + SCHEMA);
-		new ResourceDatabasePopulator(new ClassPathResource("db/migration/V2__create_core_schema.sql"))
+		new ResourceDatabasePopulator(new ClassPathResource("db/migration/V2__create_core_schema.sql"),
+			new ClassPathResource("db/migration/V6__add_room_cursor.sql"))
 			.execute(dataSource);
 	}
 
@@ -97,7 +98,7 @@ class ChatBroadcastIntegrationTest {
 	}
 
 	@Test
-	@DisplayName("구독 승인 때 경계 순번을 받고 그 뒤 접수된 채팅만 묶음으로 받는다")
+	@DisplayName("승인 직전 DB 저장 전 채팅은 개인 이력으로, 이후 채팅은 실시간 배치로 받는다")
 	void broadcastsChatsAcceptedAfterJoin() throws Exception {
 		long hostId = insertUser("broadcast-host", "호스트");
 		long userId = insertUser("broadcast-user", "참여자");
@@ -123,6 +124,10 @@ class ChatBroadcastIntegrationTest {
 			JsonNode joined = JSON.readTree(personal.poll(5, TimeUnit.SECONDS));
 			assertThat(joined.get("type").asString()).isEqualTo("ROOM_JOINED");
 			assertThat(joined.get("fromSeq").asLong()).isEqualTo(1);
+
+			assertThat(joined.get("recent").size()).isEqualTo(1);
+			assertThat(joined.at("/recent/0/text").asString()).isEqualTo("입장 전 채팅");
+			assertThat(joined.at("/recent/0/ownClientMsgId").isNull()).isTrue();
 
 			long seq = accept(roomId, hostId, "입장 후 채팅");
 
@@ -163,9 +168,53 @@ class ChatBroadcastIntegrationTest {
 			JsonNode joined = JSON.readTree(personal.poll(5, TimeUnit.SECONDS));
 			assertThat(joined.get("type").asString()).isEqualTo("ROOM_JOINED");
 			assertThat(joined.get("roomId").asLong()).isEqualTo(roomId);
+			assertThat(joined.get("recent").size()).isZero();
 		} finally {
 			client.stop();
 		}
+	}
+
+	@Autowired
+	private RecentChatHistory history;
+
+	@Test
+	@DisplayName("정리된 Stream의 앞부분은 DB로 채우고 커서 뒤는 Redis에서 가져와 최근 50건만 복원한다")
+	void combinesStoredAndPendingWithoutDuplicates() {
+		long hostId = insertUser("history-host", "진행자");
+		long roomId = database.queryForObject("""
+			INSERT INTO chat_rooms (host_id, title, join_code, status)
+			VALUES (?, '이력', 'HIST0001', 'LIVE') RETURNING id
+			""", Long.class, hostId);
+		redis.delete(List.of(ChatKeys.seq(roomId), ChatKeys.chat(roomId), ChatKeys.ended(roomId)));
+		database.update("""
+			INSERT INTO chat_messages (chat_room_id, chat_seq, user_id, content, client_msg_id, received_at, deleted_at)
+			SELECT ?, seq, ?, '이전' || seq, 'id' || seq, now(), CASE WHEN seq = 52 THEN now() END
+			FROM generate_series(1, 52) seq
+			""", roomId, hostId);
+		database.update("INSERT INTO room_cursor (chat_room_id, last_chat_seq) VALUES (?, 52)", roomId);
+		redis.opsForValue().set(ChatKeys.seq(roomId), "51");
+		accept(roomId, hostId, "삭제된 채팅의 Redis 사본");
+		String clientMsgId = UUID.randomUUID().toString();
+		acceptance.accept(roomId, hostId, "진행자", "저장 전", clientMsgId);
+
+		var joined = history.read(roomId, hostId);
+		assertThat(joined.fromSeq()).isEqualTo(53);
+		assertThat(joined.recent()).hasSize(50);
+		assertThat(joined.recent()).extracting(RecentChatHistory.Item::seq)
+			.isSorted().doesNotHaveDuplicates().doesNotContain(52L);
+		assertThat(joined.recent().getFirst().seq()).isEqualTo(3);
+		assertThat(joined.recent().getFirst().ownClientMsgId()).isEqualTo("id3");
+		assertThat(joined.recent().getLast().ownClientMsgId()).isEqualTo(clientMsgId);
+		assertThat(joined.recent().getLast().text()).isEqualTo("저장 전");
+
+		redis.delete(List.of(ChatKeys.seq(roomId), ChatKeys.chat(roomId)));
+		var stored = history.read(roomId, hostId);
+		assertThat(stored.fromSeq()).isEqualTo(52);
+		assertThat(stored.recent()).hasSize(50);
+		assertThat(stored.recent().getLast().seq()).isEqualTo(51);
+
+		database.update("UPDATE chat_rooms SET status = 'ENDED' WHERE id = ?", roomId);
+		assertThat(history.read(roomId, hostId).recent()).isEmpty();
 	}
 
 	private long accept(long roomId, long userId, String text) {

@@ -382,3 +382,28 @@ test('알림에서 돌아올 때 현재 행사에서 새로 시작한 답변만 
     )
   }
 })
+
+test.each(['HOST', 'PARTICIPANT'])(
+  '%s가 재연결하면 지난 채팅과 새 배치가 구분되어 한 번씩 보인다',
+  async (myRole) => {
+    role = myRole
+    await enter()
+    batch(5)
+    const { onStateChange, onPersonal } = createChatConnection.mock.calls[0][0]
+    onStateChange('reconnecting')
+    onStateChange('connected')
+    batch(6, 7)
+    onPersonal({
+      type: 'ROOM_JOINED',
+      roomId: 7,
+      fromSeq: 6,
+      recent: [5, 6].map((seq) => ({ seq, userId: 2, text: `대화 ${seq}` })),
+    })
+    await nextTick()
+    expect(
+      [...root.querySelectorAll('.chat__list li')].map((el) =>
+        el.textContent.trim(),
+      ),
+    ).toEqual(['대화 5', '대화 6', '여기까지 이전 채팅', '대화 7'])
+  },
+)
