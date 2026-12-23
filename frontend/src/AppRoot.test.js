@@ -55,7 +55,7 @@ beforeEach(() => {
       subscribeRoom(roomId, handler) {
         receive = handler
         onStateChange('connected')
-        onPersonal({ type: 'ROOM_JOINED', roomId, fromSeq: 4 })
+        onPersonal?.({ type: 'ROOM_JOINED', roomId, fromSeq: 4 })
       },
       sendChat,
       connect: vi.fn(),
@@ -407,3 +407,114 @@ test.each(['HOST', 'PARTICIPANT'])(
     ).toEqual(['대화 5', '대화 6', '여기까지 이전 채팅', '대화 7'])
   },
 )
+
+function hostInventory(cards) {
+  api.get.mockImplementation(async (path) => {
+    if (path === '/api/events/7')
+      return { myRole: 'HOST', status: 'LIVE', title: '시연' }
+    if (path === '/api/events/7/giveaways') return cards
+    if (path === '/api/giveaways/8/coupons')
+      return { availableCount: 0, coupons: [] }
+    return []
+  })
+}
+
+test('호스트는 진행과 쿠폰 재고를 각각 열고 상세에서 원래 목록으로 돌아간다', async () => {
+  hostInventory([
+    {
+      id: 8,
+      type: 'FIRST_COME',
+      status: 'SCHEDULED',
+      prizeName: '커피',
+      capacity: 3,
+      availableCoupons: 0,
+    },
+    {
+      id: 9,
+      type: 'RANDOM',
+      status: 'OPEN',
+      prizeName: '치킨',
+      capacity: 1,
+      availableCoupons: 1,
+    },
+    {
+      id: 10,
+      type: 'RANDOM',
+      status: 'DRAWN',
+      prizeName: '케이크',
+      capacity: 2,
+      availableCoupons: 2,
+    },
+  ])
+  const base = '/host/events/7'
+  await router.push(base)
+  await vi.waitFor(() =>
+    expect(root.querySelector('main a[href$="/coupons"]')).toBeTruthy(),
+  )
+  const link = (path) => root.querySelector(`main a[href="${base}/${path}"]`)
+  expect(link('giveaways').textContent).toContain('선착순·추첨')
+  expect(link('coupons').textContent).toContain('쿠폰 관리')
+  link('coupons').click()
+  await vi.waitFor(() =>
+    expect(root.querySelector('.stock strong')?.textContent).toBe('1장'),
+  )
+  expect(root.textContent).not.toContain('응모 마감하고 추첨')
+  expect(root.textContent).not.toContain('지금 시작')
+  expect(api.get).not.toHaveBeenCalledWith('/api/giveaways/8/coupons')
+  const back = () =>
+    root.querySelector('.host-header__back').getAttribute('href')
+  link('giveaways/8/coupons?from=coupons').click()
+  await vi.waitFor(() =>
+    expect(root.querySelector('#coupon-code')).toBeTruthy(),
+  )
+  expect(back()).toBe(base + '/coupons')
+  await router.push(base + '/giveaways')
+  await vi.waitFor(() =>
+    expect(root.textContent).toContain('응모 마감하고 추첨'),
+  )
+  expect(root.textContent).toContain('지금 시작')
+  link('giveaways/8/coupons').click()
+  await vi.waitFor(() =>
+    expect(root.querySelector('#coupon-code')).toBeTruthy(),
+  )
+  expect(back()).toBe(base + '/giveaways')
+})
+
+test('쿠폰 관리에서 진행 중인 선착순은 재고만 조회한다', async () => {
+  hostInventory([
+    {
+      id: 8,
+      type: 'FIRST_COME',
+      status: 'OPEN',
+      prizeName: '커피',
+      capacity: 2,
+      availableCoupons: 1,
+      winnerCount: 1,
+    },
+  ])
+  await router.push('/host/events/7/coupons')
+  await vi.waitFor(() => expect(root.textContent).toContain('조회만 가능'))
+  root.querySelector('.inventory a').click()
+  await vi.waitFor(() =>
+    expect(root.textContent).toContain('진행 중인 선착순에는'),
+  )
+  expect(root.querySelector('input[type="file"], .coupons__delete')).toBeNull()
+})
+
+test('호스트가 아닌 사용자는 쿠폰 관리 주소를 직접 열어도 재고를 요청하지 않는다', async () => {
+  await router.push('/host/events/7/coupons')
+  await vi.waitFor(() => expect(root.textContent).toContain('행사 호스트만'))
+  expect(api.get).not.toHaveBeenCalledWith('/api/events/7/giveaways')
+  expect(root.querySelector('.stock')).toBeNull()
+})
+
+test('비어 있는 쿠폰 관리 화면에서 선착순·추첨으로 이동할 수 있다', async () => {
+  hostInventory([])
+  await router.push('/host/events/7/coupons')
+  await vi.waitFor(() =>
+    expect(root.textContent).toContain('쿠폰을 등록할 대상이 없어요'),
+  )
+  expect(root.querySelector('main a').getAttribute('href')).toBe(
+    '/host/events/7/giveaways',
+  )
+})

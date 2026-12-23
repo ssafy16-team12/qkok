@@ -1,5 +1,6 @@
 <script setup>
 import { computed, onBeforeUnmount, ref } from 'vue'
+import { useRoute } from 'vue-router'
 
 import KokArt from '../../components/KokArt.vue'
 import HostHeader from '../../components/host/HostHeader.vue'
@@ -19,6 +20,11 @@ const props = defineProps({
   eventId: { type: String, required: true },
   giveawayId: { type: String, required: true },
 })
+
+const route = useRoute()
+const backName = computed(() =>
+  route.query.from === 'coupons' ? 'host-coupon-list' : 'host-giveaways',
+)
 
 const ACCEPT = 'image/png,image/jpeg'
 
@@ -151,8 +157,8 @@ onBeforeUnmount(() => {
 <template>
   <div class="host-page">
     <HostHeader
-      :back="{ name: 'host-giveaways', params: { eventId } }"
-      title="쿠폰 등록"
+      :back="{ name: backName, params: { eventId } }"
+      :title="locked ? '쿠폰 현황' : '쿠폰 등록'"
     />
     <main class="host-main coupons">
       <p v-if="problem" class="qk-error" role="alert">{{ problem }}</p>
@@ -175,7 +181,12 @@ onBeforeUnmount(() => {
         </span>
       </div>
 
-      <form class="qk-card coupons__form" @submit.prevent="register">
+      <p v-if="permissions.reason" class="qk-muted">{{ permissions.reason }}</p>
+      <form
+        v-if="!locked"
+        class="qk-card coupons__form"
+        @submit.prevent="register"
+      >
         <div class="coupons__inputs">
           <label
             class="coupons__image"
@@ -224,10 +235,7 @@ onBeforeUnmount(() => {
         >
           {{ submitting ? '등록하는 중…' : '등록하기' }}
         </button>
-        <span v-if="permissions.reason" class="qk-error coupons__hint">
-          {{ permissions.reason }}
-        </span>
-        <span v-else class="coupons__hint">
+        <span class="coupons__hint">
           이미지 한 장마다 코드를 하나씩 입력해요. 같은 코드는 다시 등록되지
           않아요.
         </span>

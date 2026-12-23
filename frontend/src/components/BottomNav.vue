@@ -11,6 +11,7 @@ const icons = {
   chat: 'M21 12a8 8 0 0 1-11.5 7.2L4 21l1.5-5A8 8 0 1 1 21 12z',
   question:
     'M9 9a3 3 0 1 1 4 2.8c-.8.4-1 1-1 2M12 17.5v.1M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z',
+  coupon: 'M3 5h18v5a2 2 0 0 0 0 4v5H3v-5a2 2 0 0 0 0-4zM15 5v2m0 4v2m0 4v2',
   manage:
     'M4 7h10M18 7h2M4 17h2M10 17h10M18 7a2 2 0 1 1-4 0 2 2 0 0 1 4 0zM10 17a2 2 0 1 1-4 0 2 2 0 0 1 4 0z',
 }
@@ -28,7 +29,8 @@ const groups = {
   ],
   host: [
     ['host-questions', '질문', 'question'],
-    ['host-giveaways', '경품', 'gift'],
+    ['host-giveaways', '선착순·추첨', 'gift'],
+    ['host-coupon-list', '쿠폰', 'coupon'],
     ['host-event', '행사 관리', 'manage'],
   ],
 }
@@ -68,7 +70,7 @@ const params =
   background: var(--qk-surface);
   flex: none;
   display: flex;
-  padding: 0 8px max(env(safe-area-inset-bottom), 14px);
+  padding: 0 8px max(env(safe-area-inset-bottom), 8px);
   border-top: 1px solid var(--qk-divider);
   color: var(--qk-text-muted);
 }
@@ -79,7 +81,7 @@ a {
   justify-content: center;
   flex-direction: column;
   gap: 3px;
-  min-height: 56px;
+  min-height: 52px;
   font-weight: 500;
   font-size: 12px;
 }

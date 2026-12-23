@@ -97,7 +97,7 @@ test('대시보드 요약은 진행 중 선착순을 먼저, 쿠폰은 끝나지
 
   expect(giveawaySummary(cards)).toBe('선착순 진행 중, 18 / 30명')
   expect(giveawaySummary([cards[1]])).toBe('랜덤 응모 받는 중 1개')
-  expect(giveawaySummary([])).toBe('아직 경품이 없어요')
+  expect(giveawaySummary([])).toBe('선착순이나 랜덤 추첨을 만들어 보세요')
   expect(availableCouponTotal(cards)).toBe(15)
 })
 

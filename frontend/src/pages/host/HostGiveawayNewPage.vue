@@ -63,11 +63,11 @@ async function create() {
     <HostHeader
       :back="{ name: 'host-giveaways', params: { eventId } }"
       close
-      title="경품 만들기"
+      title="선착순·추첨 만들기"
     />
     <form class="host-main new" @submit.prevent="create">
       <fieldset class="host-field new__types">
-        <legend>추첨 방식</legend>
+        <legend>당첨 방식</legend>
         <div class="new__grid">
           <button
             type="button"
@@ -146,7 +146,7 @@ async function create() {
         <span>
           {{
             type === 'FIRST_COME'
-              ? '경품을 만든 뒤 쿠폰을 등록해야 시작할 수 있어요.'
+              ? '쿠폰을 한 장 이상 등록해야 시작할 수 있어요.'
               : '랜덤 추첨은 만들면 바로 응모를 받아요. 마감 전까지 쿠폰을 등록해 주세요.'
           }}
           실제 당첨 인원은 당첨 인원과 쿠폰 수 중 적은 쪽이에요.
