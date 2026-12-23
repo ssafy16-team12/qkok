@@ -151,11 +151,11 @@ async function run(action) {
               class="qk-row"
               ><KokArt />
               <div>
-                경품 운영<small>{{ giveawaySummary(giveaways) }}</small>
+                선착순·추첨<small>{{ giveawaySummary(giveaways) }}</small>
               </div></RouterLink
             >
             <RouterLink
-              :to="{ name: 'host-giveaways', params: { eventId } }"
+              :to="{ name: 'host-coupon-list', params: { eventId } }"
               class="qk-row"
               ><KokArt name="ticket" />
               <div>
@@ -186,7 +186,7 @@ async function run(action) {
             <KokArt name="goodbye" motion="nod" :size="100" />
             <h2 id="end-title">행사를 종료할까요?</h2>
             <p class="qk-muted">
-              채팅이 닫히고 진행 중인 경품과 답변도 함께 끝나요.
+              채팅이 닫히고 진행 중인 선착순·추첨과 답변도 함께 끝나요.
             </p>
             <div class="actions">
               <button
@@ -220,8 +220,8 @@ async function run(action) {
         <section v-else class="qk-sheet">
           <h2>참여 코드를 공유해 주세요</h2>
           <p class="qk-muted">
-            지금은 입장만 할 수 있어요. 행사를 시작하면 채팅이 열리고 경품과
-            쿠폰을 등록할 수 있어요.
+            지금은 입장만 할 수 있어요. 행사를 시작하면 채팅이 열리고
+            선착순·추첨을 만들 수 있어요.
           </p>
           <button
             class="qk-btn qk-btn--ink qk-btn--block"

@@ -4,42 +4,27 @@ import { computed, ref } from 'vue'
 import BottomNav from '../../components/BottomNav.vue'
 import KokArt from '../../components/KokArt.vue'
 import HostHeader from '../../components/host/HostHeader.vue'
-import { errorMessage, useHostEvent } from '../../host/event.js'
-import { useLiveRefresh } from '../../host/live.js'
-import { giveawayCard, sortGiveaways } from '../../host/model.js'
+import { errorMessage } from '../../host/event.js'
+import { useHostGiveawayList } from '../../host/giveaways.js'
+import { giveawayCard } from '../../host/model.js'
 import { useHostGiveawaysStore } from '../../stores/hostGiveaways.js'
 
-// C19 경품 운영(PRIZE-02·04·08)
+// C19 선착순·추첨(PRIZE-02·04·08)
 const props = defineProps({ eventId: { type: String, required: true } })
 
-const { problem, load: loadEvent, live } = useHostEvent(props.eventId)
+const {
+  cards,
+  loaded,
+  live,
+  error: loadError,
+  refresh,
+} = useHostGiveawayList(props.eventId)
 const hostGiveaways = useHostGiveawaysStore()
-const cards = computed(() => hostGiveaways.list(props.eventId))
-// 대시보드에서 이미 읽었으면 그 목록을 먼저 보인다.
-const loaded = ref(hostGiveaways.loaded(props.eventId))
 const error = ref('')
 const busy = ref(null)
-
 const views = computed(() =>
-  sortGiveaways(cards.value).map((card) =>
-    giveawayCard(card, { roomLive: live.value }),
-  ),
+  cards.value.map((card) => giveawayCard(card, { roomLive: live.value })),
 )
-
-async function load() {
-  await loadEvent()
-  if (problem.value) {
-    return
-  }
-  try {
-    await hostGiveaways.load(props.eventId)
-    loaded.value = true
-  } catch (failure) {
-    error.value = errorMessage(failure)
-  }
-}
-
-const { refresh } = useLiveRefresh(load, { roomId: props.eventId })
 
 async function act(view) {
   if (busy.value !== null || !view.action || view.action.disabled) {
@@ -73,109 +58,110 @@ async function act(view) {
   <div class="host-page">
     <HostHeader
       :back="{ name: 'host-event', params: { eventId } }"
-      title="경품 운영"
+      title="선착순·추첨"
     >
       <template #action>
         <RouterLink
-          v-if="live"
+          v-if="live && !loadError"
           :to="{ name: 'host-giveaway-new', params: { eventId } }"
           class="qk-btn qk-btn--ink giveaways__add"
         >
-          + 경품 추가
+          + 새로 만들기
         </RouterLink>
       </template>
     </HostHeader>
 
     <main class="host-main">
-      <p v-if="problem" class="qk-error" role="alert">{{ problem }}</p>
-      <p v-if="error" class="qk-error" role="alert">{{ error }}</p>
-      <p v-if="!problem && !live && loaded" class="qk-muted">
-        행사가 진행 중일 때만 경품을 만들고 시작할 수 있어요
-      </p>
-      <p v-if="loaded && views.length === 0" class="qk-muted giveaways__empty">
-        <KokArt :size="138" /><br />아직 경품이 없어요. 경품을 추가해 보세요.
-      </p>
+      <p v-if="loadError" class="qk-error" role="alert">{{ loadError }}</p>
+      <p v-else-if="!loaded" role="status">목록을 불러오고 있어요</p>
+      <template v-else>
+        <p v-if="error" class="qk-error" role="alert">{{ error }}</p>
+        <p v-if="!live" class="qk-muted">
+          행사가 진행 중일 때만 선착순·추첨을 만들고 시작할 수 있어요
+        </p>
+        <p v-else-if="views.length === 0" class="qk-muted giveaways__empty">
+          <KokArt :size="138" /><br />선착순이나 랜덤 추첨을 만들어 보세요.
+        </p>
 
-      <article
-        v-for="(view, index) in views"
-        :key="view.id"
-        class="qk-card giveaways__card"
-        :class="{ featured: index === 0 }"
-      >
-        <div class="giveaways__meta">
-          <span class="host-tag" :class="{ 'host-tag--muted': !view.active }">{{
-            view.typeLabel
-          }}</span>
-          <span v-if="view.active" class="giveaways__live">
-            <span class="giveaways__dot" aria-hidden="true" />{{
-              view.statusLabel
-            }}
-          </span>
-          <span v-else class="giveaways__status">{{ view.statusLabel }}</span>
-        </div>
-        <strong class="giveaways__name">{{ view.prizeName }}</strong>
-
-        <div v-if="index === 0" class="prizes">
-          <KokArt
-            :name="view.action?.kind === 'start' ? 'sleep' : 'kok'"
-            size="38%"
-          />
-          <KokArt :prize="view.prizeName" size="48%" motion="float" />
-        </div>
-        <template v-if="view.progress !== null">
-          <div
-            class="giveaways__bar"
-            role="progressbar"
-            :aria-valuenow="Math.round(view.progress * 100)"
-            aria-valuemin="0"
-            aria-valuemax="100"
-          >
-            <div :style="{ width: `${view.progress * 100}%` }" />
-          </div>
-          <div class="giveaways__row">
-            <span>{{ view.detail }}</span>
-            <strong>{{ view.winners }}명 당첨</strong>
-          </div>
-          <span class="giveaways__note">{{ view.note }}</span>
-        </template>
-        <span v-else class="giveaways__detail">{{ view.detail }}</span>
-
-        <span v-if="view.warning" class="qk-error giveaways__detail">{{
-          view.warning
-        }}</span>
-
-        <div
-          v-if="view.action || view.canManageCoupons"
-          class="giveaways__actions"
+        <article
+          v-for="(view, index) in views"
+          :key="view.id"
+          class="qk-card giveaways__card"
+          :class="{ featured: index === 0 }"
         >
-          <button
-            v-if="view.action"
-            class="qk-btn giveaways__btn"
-            :class="{
-              'qk-btn--secondary':
-                view.action.kind === 'start' && view.action.disabled,
-            }"
-            :disabled="view.action.disabled || busy !== null"
-            @click="act(view)"
-          >
-            {{ busy === view.id ? '처리 중…' : view.action.label }}
-          </button>
-          <RouterLink
-            v-if="view.canManageCoupons"
-            :to="{
-              name: 'host-coupons',
-              params: { eventId, giveawayId: view.id },
-            }"
-            class="host-btn-outline giveaways__btn"
-          >
-            {{ view.warning ? '쿠폰 등록' : '쿠폰 관리' }}
-          </RouterLink>
-        </div>
-      </article>
+          <div class="giveaways__meta">
+            <span
+              class="host-tag"
+              :class="{ 'host-tag--muted': !view.active }"
+              >{{ view.typeLabel }}</span
+            >
+            <span v-if="view.active" class="giveaways__live">
+              <span class="giveaways__dot" aria-hidden="true" />{{
+                view.statusLabel
+              }}
+            </span>
+            <span v-else class="giveaways__status">{{ view.statusLabel }}</span>
+          </div>
+          <strong class="giveaways__name">{{ view.prizeName }}</strong>
 
-      <p class="giveaways__footnote">
-        선착순은 한 번에 하나만 진행할 수 있어요
-      </p>
+          <div v-if="index === 0" class="prizes">
+            <KokArt
+              :name="view.action?.kind === 'start' ? 'sleep' : 'kok'"
+              size="38%"
+            />
+            <KokArt :prize="view.prizeName" size="48%" motion="float" />
+          </div>
+          <template v-if="view.progress !== null">
+            <div
+              class="giveaways__bar"
+              role="progressbar"
+              :aria-valuenow="Math.round(view.progress * 100)"
+              aria-valuemin="0"
+              aria-valuemax="100"
+            >
+              <div :style="{ width: `${view.progress * 100}%` }" />
+            </div>
+            <div class="giveaways__row">
+              <span>{{ view.detail }}</span>
+              <strong>{{ view.winners }}명 당첨</strong>
+            </div>
+            <span class="giveaways__note">{{ view.note }}</span>
+          </template>
+          <span v-else class="giveaways__detail">{{ view.detail }}</span>
+
+          <span v-if="view.warning" class="qk-error giveaways__detail">{{
+            view.warning
+          }}</span>
+
+          <div v-if="view.action" class="giveaways__actions">
+            <button
+              class="qk-btn giveaways__btn"
+              :class="{
+                'qk-btn--secondary':
+                  view.action.kind === 'start' && view.action.disabled,
+              }"
+              :disabled="view.action.disabled || busy !== null"
+              @click="act(view)"
+            >
+              {{ busy === view.id ? '처리 중…' : view.action.label }}
+            </button>
+            <RouterLink
+              v-if="view.canManageCoupons && view.availableCoupons === 0"
+              :to="{
+                name: 'host-coupons',
+                params: { eventId, giveawayId: view.id },
+              }"
+              class="host-btn-outline giveaways__btn"
+            >
+              쿠폰 등록
+            </RouterLink>
+          </div>
+        </article>
+
+        <p v-if="live" class="giveaways__footnote">
+          선착순은 한 번에 하나만 진행할 수 있어요
+        </p>
+      </template>
     </main>
     <BottomNav group="host" />
   </div>

@@ -38,6 +38,13 @@ export const hostRoutes = [
     meta: host,
   },
   {
+    path: '/host/events/:eventId(\\d+)/coupons',
+    name: 'host-coupon-list',
+    component: () => import('../pages/host/HostCouponListPage.vue'),
+    props: true,
+    meta: host,
+  },
+  {
     path: '/host/events/:eventId(\\d+)/giveaways/:giveawayId(\\d+)/coupons',
     name: 'host-coupons',
     component: () => import('../pages/host/HostCouponsPage.vue'),

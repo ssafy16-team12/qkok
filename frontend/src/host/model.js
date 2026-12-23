@@ -29,7 +29,7 @@ export function couponPermissions(card) {
       canRegister: false,
       canDelete: true,
       reason:
-        '끝난 경품에는 쿠폰을 등록할 수 없어요. 배정되지 않은 쿠폰은 삭제할 수 있어요',
+        '종료 후에는 쿠폰을 등록할 수 없어요. 배정되지 않은 쿠폰은 삭제할 수 있어요',
     }
   }
   return { canRegister: true, canDelete: true, reason: '' }
@@ -50,6 +50,7 @@ export function giveawayCard(card, { roomLive = true } = {}) {
     progress: null,
     action: null,
     canManageCoupons: couponPermissions(card).canDelete,
+    availableCoupons: card.availableCoupons,
   }
   switch (card.status) {
     case 'SCHEDULED': {
@@ -140,7 +141,9 @@ export function giveawaySummary(cards) {
   if (random > 0) {
     return `랜덤 응모 받는 중 ${random}개`
   }
-  return cards.length > 0 ? `경품 ${cards.length}개` : '아직 경품이 없어요'
+  return cards.length > 0
+    ? `전체 ${cards.length}건`
+    : '선착순이나 랜덤 추첨을 만들어 보세요'
 }
 
 /** 대시보드 쿠폰 요약. 아직 끝나지 않은 경품의 배정 가능 쿠폰 합. */
