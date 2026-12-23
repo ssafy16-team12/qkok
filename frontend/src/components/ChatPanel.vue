@@ -17,6 +17,7 @@ import KokArt from './KokArt.vue'
 // 채팅 목록과 입력창(C5, C6). 상태 관리는 화면(RoomPage)이 하고 여기는 보여 주기만 한다.
 const props = defineProps({
   quick: Boolean,
+  historyEnd: { type: Number, default: null },
   items: { type: Array, required: true },
   disabled: { type: Boolean, default: false },
   cooldown: { type: Number, default: 0 },
@@ -132,45 +133,48 @@ function nameColor(name) {
       aria-live="polite"
       @scroll.passive="onScroll"
     >
-      <li
-        v-for="item in items"
-        :key="item.seq ?? item.clientMsgId"
-        class="chat__item"
-        :class="{ 'chat__item--mine': item.mine || item.clientMsgId }"
-      >
-        <template v-if="item.mine || item.clientMsgId">
-          <span
-            class="chat__bubble"
-            :class="{ 'chat__bubble--failed': item.status === 'failed' }"
-          >
-            {{ item.text }}
-          </span>
-          <span v-if="item.status === 'sending'" class="chat__meta"
-            >보내는 중</span
-          >
-          <span
-            v-else-if="item.status === 'failed'"
-            class="chat__meta qk-error"
-          >
-            <KokArt name="offline" :size="44" />{{ reasonText(item.reason) }}
-            <button
-              class="chat__retry"
-              :disabled="disabled || cooldown > 0"
-              @click="emit('resend', item)"
+      <template v-for="item in items" :key="item.seq ?? item.clientMsgId">
+        <li
+          class="chat__item"
+          :class="{ 'chat__item--mine': item.mine || item.clientMsgId }"
+        >
+          <template v-if="item.mine || item.clientMsgId">
+            <span
+              class="chat__bubble"
+              :class="{ 'chat__bubble--failed': item.status === 'failed' }"
             >
-              다시 보내기
-            </button>
-          </span>
-        </template>
-        <template v-else>
-          <span class="chat__body">
-            <span class="chat__name" :style="nameColor(item.nickname)">{{
-              item.nickname
-            }}</span>
-            <span class="chat__text">{{ item.text }}</span>
-          </span>
-        </template>
-      </li>
+              {{ item.text }}
+            </span>
+            <span v-if="item.status === 'sending'" class="chat__meta"
+              >보내는 중</span
+            >
+            <span
+              v-else-if="item.status === 'failed'"
+              class="chat__meta qk-error"
+            >
+              <KokArt name="offline" :size="44" />{{ reasonText(item.reason) }}
+              <button
+                class="chat__retry"
+                :disabled="disabled || cooldown > 0"
+                @click="emit('resend', item)"
+              >
+                다시 보내기
+              </button>
+            </span>
+          </template>
+          <template v-else>
+            <span class="chat__body">
+              <span class="chat__name" :style="nameColor(item.nickname)">{{
+                item.nickname
+              }}</span>
+              <span class="chat__text">{{ item.text }}</span>
+            </span>
+          </template>
+        </li>
+        <li v-if="item.seq === historyEnd" class="chat__boundary">
+          여기까지 이전 채팅
+        </li>
+      </template>
     </ol>
     <p v-if="cooldown > 0" class="chat__cooldown" role="status">
       채팅을 너무 빨리 보냈어요. <b>{{ cooldown }}초</b> 뒤에 다시 보낼 수
@@ -241,6 +245,21 @@ function nameColor(name) {
   display: flex;
   flex-direction: column;
   gap: 14px;
+}
+
+.chat__boundary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.8rem;
+  color: var(--qk-text-muted);
+}
+
+.chat__boundary::before,
+.chat__boundary::after {
+  content: '';
+  flex: 1;
+  border-top: 1px solid var(--qk-line-strong);
 }
 
 .chat__item {

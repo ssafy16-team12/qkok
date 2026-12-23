@@ -12,6 +12,7 @@ import {
   scrollKey,
   rejected,
   roomJoined,
+  resetBoundary,
   sending,
   timeline,
 } from './chatState.js'
@@ -215,4 +216,60 @@ test('방 구독 재시도는 점점 늘어나는 간격에 흔들림을 섞고 
   expect(joinRetryDelay(0, () => 0)).toBe(500)
   expect(joinRetryDelay(3, () => 1)).toBe(8000)
   expect(joinRetryDelay(20, () => 1)).toBe(30000)
+})
+
+test('첫 입장 시 승인 경계까지 50건을 복원하고 대기 중인 실시간 묶음의 중복을 거른다', () => {
+  const state = createChatState(1)
+  chatBatch(state, [item(9), item(60), item(61)])
+  roomJoined(
+    state,
+    60,
+    Array.from({ length: 50 }, (_, i) => item(i + 11)),
+  )
+  chatBatch(state, [item(60), item(61), item(62)])
+  expect(timeline(state).map((m) => m.seq)).toEqual(
+    Array.from({ length: 52 }, (_, i) => i + 11),
+  )
+  expect(state.historyEnd).toBe(60)
+})
+
+test('재구독 때 기존 행과 내 접수 응답 사이에 빠진 순번도 채운다', () => {
+  const state = createChatState(1)
+  roomJoined(state, 1, [item(1)])
+  sending(state, 'mine', '자료')
+  accepted(state, { clientMsgId: 'mine', seq: 4, acceptedAt: 'x' })
+  resetBoundary(state)
+  chatBatch(state, [item(6), item(5)])
+  roomJoined(state, 5, [item(2), item(3), item(4, 1, '자료'), item(5)])
+  expect(timeline(state).map((m) => m.seq)).toEqual([1, 2, 3, 4, 5, 6])
+  expect(timeline(state)[3]).toMatchObject({ mine: true, nickname: 'u1' })
+})
+
+test('응답이 유실된 내 채팅은 본인 이력의 전송 ID로만 정리한다', () => {
+  const state = createChatState(1)
+  roomJoined(state, 0)
+  sending(state, 'a', '안녕')
+  sending(state, 'b', '안녕')
+  markUnconfirmed(state)
+  resetBoundary(state)
+  roomJoined(state, 2, [
+    { ...item(1, 1, '안녕'), ownClientMsgId: 'a' },
+    item(2, 2, '안녕'),
+  ])
+  expect(timeline(state)).toMatchObject([
+    { seq: 1, mine: true },
+    { seq: 2, mine: false },
+    { clientMsgId: 'b', status: 'failed' },
+  ])
+})
+
+test('승인 대기 중 뒤늦은 과거 묶음이 최신 채팅을 밀어내지 않는다', () => {
+  const state = createChatState(1)
+  chatBatch(state, [item(501), item(502)])
+  chatBatch(
+    state,
+    Array.from({ length: 500 }, (_, i) => item(i + 1)),
+  )
+  roomJoined(state, 500, [item(500)])
+  expect(timeline(state).map((m) => m.seq)).toEqual([500, 501, 502])
 })

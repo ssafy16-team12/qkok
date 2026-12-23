@@ -50,7 +50,7 @@ class RoomAccessGuardTest {
 		guard.preSend(frame(StompCommand.SUBSCRIBE, "/topic/events/7"), null);
 
 		assertThat(session.get(RoomAccessGuard.JOINED_ROOMS)).isEqualTo(Map.of(7L, "철수"));
-		verify(broadcaster, never()).join(anyLong(), any());
+		verify(broadcaster, never()).join(anyLong(), any(), anyLong());
 	}
 
 	@Test
@@ -61,10 +61,10 @@ class RoomAccessGuardTest {
 
 		guard.afterMessageHandled(subscribe, null, mock(MessageHandler.class), null);
 		guard.afterMessageHandled(subscribe, null, mock(SimpleBrokerMessageHandler.class), new RuntimeException());
-		verify(broadcaster, never()).join(anyLong(), any());
+		verify(broadcaster, never()).join(anyLong(), any(), anyLong());
 
 		guard.afterMessageHandled(subscribe, null, mock(SimpleBrokerMessageHandler.class), null);
-		verify(broadcaster).join(eq(7L), any());
+		verify(broadcaster).join(eq(7L), any(), eq(42L));
 	}
 
 	@Test
@@ -72,11 +72,11 @@ class RoomAccessGuardTest {
 	void waitsForPersonalSubscriptionBeforeJoining() {
 		guard.afterMessageHandled(frame(StompCommand.SUBSCRIBE, "/topic/events/7"), null,
 			mock(SimpleBrokerMessageHandler.class), null);
-		verify(broadcaster, never()).join(anyLong(), any());
+		verify(broadcaster, never()).join(anyLong(), any(), anyLong());
 
 		registerPersonal();
 
-		verify(broadcaster).join(eq(7L), any());
+		verify(broadcaster).join(eq(7L), any(), eq(42L));
 	}
 
 	@Test
@@ -90,10 +90,10 @@ class RoomAccessGuardTest {
 
 		guard.afterMessageHandled(frame(StompCommand.SUBSCRIBE, "/topic/events/7"), null,
 			mock(SimpleBrokerMessageHandler.class), null);
-		verify(broadcaster, never()).join(anyLong(), any());
+		verify(broadcaster, never()).join(anyLong(), any(), anyLong());
 
 		registerPersonal();
-		verify(broadcaster).join(eq(7L), any());
+		verify(broadcaster).join(eq(7L), any(), eq(42L));
 	}
 
 	private void registerPersonal() {

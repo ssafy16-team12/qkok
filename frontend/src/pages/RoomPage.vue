@@ -225,7 +225,7 @@ function onPersonal(message) {
   switch (message.type) {
     case 'ROOM_JOINED':
       if (message.roomId === id) {
-        roomJoined(chat, message.fromSeq)
+        roomJoined(chat, message.fromSeq, message.recent)
         joined.value = true
         joinFailures = 0
         // 처음 읽은 뒤부터 구독 승인 전까지(재연결이면 끊긴 동안) 놓친 종료와 경품 변화는
@@ -453,6 +453,7 @@ function bannerText(giveaway) {
         <ChatPanel
           :quick="event.myRole !== 'HOST' && banner[0]?.status === 'OPEN'"
           :items="items"
+          :history-end="chat.historyEnd"
           :disabled="!connected || !joined"
           :cooldown="cooldown"
           @send="send"

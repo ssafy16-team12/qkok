@@ -91,7 +91,7 @@ class RoomAccessGuard implements ExecutorChannelInterceptor {
 			}
 		}
 		for (long roomId : ready) {
-			broadcaster.join(roomId, accessor.getSessionId());
+			broadcaster.join(roomId, accessor.getSessionId(), principal(accessor).userId());
 		}
 	}
 
