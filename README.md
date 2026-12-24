@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="#-주요-기능">🎬 시연</a> ·
+  <a href="#-주요-기능">🎬 주요 기능</a> ·
   <a href="#-서비스-아키텍처">🌐 아키텍처</a> ·
   <a href="#-기술-스택">🧰 기술 스택</a> ·
   <a href="#-성능과-트러블슈팅">📊 성능</a> ·
@@ -21,6 +21,12 @@
   <a href="docs/requirements/SPEC_요약.md">📖 서비스 소개</a> ·
   <a href="infra/README.md">🚀 로컬 실행</a> ·
   <a href="https://github.com/ssafy16-team12/qkok-traffic-generator">🧪 부하 시험</a>
+</p>
+
+<p align="center">
+  <a href="docs/final/Qkok-UCC.mp4">▶ 시연 UCC (2분 30초)</a> ·
+  <a href="docs/final/261224_16기_광주_4반_관통PJT_최승언_조민주_조용현.pdf">발표 자료 (PDF)</a> ·
+  <a href="docs/final/README.md">최종 산출물 전체 보기</a>
 </p>
 
 ## 🎬 주요 기능
